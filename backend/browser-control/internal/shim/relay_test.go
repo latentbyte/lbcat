@@ -103,3 +103,31 @@ func TestRelayBothReturnsWhenDaemonDisconnects(t *testing.T) {
 		}
 	})
 }
+
+func TestHandshakeForwardsAckToBrowser(t *testing.T) {
+	shimEnd, daemonEnd := net.Pipe()
+	defer shimEnd.Close()
+	defer daemonEnd.Close()
+	go func() {
+		hs, err := protocol.ReadFrame(daemonEnd)
+		if err != nil || !strings.Contains(string(hs), `"browser":"zen"`) {
+			t.Errorf("daemon got handshake %s, err %v", hs, err)
+			return
+		}
+		_ = protocol.WriteJSON(daemonEnd, &protocol.HandshakeAck{ID: "shim-handshake", Type: protocol.MsgHandshakeAck, ConnID: "zen-01"})
+	}()
+
+	var browserOut bytes.Buffer
+	hs := protocol.Handshake{ID: "shim-handshake", Type: protocol.MsgHandshake, Role: protocol.RoleBrowser, Browser: "zen"}
+	if err := handshake(shimEnd, &browserOut, &hs); err != nil {
+		t.Fatal(err)
+	}
+	var ack protocol.HandshakeAck
+	frame, err := protocol.ReadFrame(&browserOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(frame, &ack); err != nil || ack.Type != protocol.MsgHandshakeAck || ack.ConnID != "zen-01" {
+		t.Fatalf("browser got %s, err %v", frame, err)
+	}
+}

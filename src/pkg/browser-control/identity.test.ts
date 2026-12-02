@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  BROWSER_CONTROL_CONNECTED_BROWSER_KEY,
   BROWSER_CONTROL_IDENTITY_OVERRIDE_KEY,
   browserAppNameFromBrowserName,
   browserIdentityFromUserAgent,
+  browserNameFromConnectionId,
+  detectBrowserControlIdentity,
   getBrowserControlIdentityOverride,
   resolveBrowserControlIdentity,
   setBrowserControlIdentityOverride,
+  setConnectedBrowserName,
 } from "./identity";
 
 function stubStorage(initial: Record<string, unknown> = {}) {
@@ -66,5 +70,48 @@ describe("browser control identity", () => {
 
     expect(values[BROWSER_CONTROL_IDENTITY_OVERRIDE_KEY]).toEqual({ browserName: "zen" });
     await expect(getBrowserControlIdentityOverride()).resolves.toEqual({ browserName: "zen" });
+  });
+
+  it("从守护进程分配的连接 ID 取浏览器名", () => {
+    expect(browserNameFromConnectionId("zen-01")).toBe("zen");
+    expect(browserNameFromConnectionId("chrome")).toBe("chrome");
+    expect(browserNameFromConnectionId("")).toBe("");
+  });
+
+  it("Zen 的 UA 与 Firefox 相同时，以 shim 报告的浏览器为准", async () => {
+    const values = stubStorage();
+
+    await setConnectedBrowserName("zen");
+
+    expect(values[BROWSER_CONTROL_CONNECTED_BROWSER_KEY]).toBe("zen");
+    await expect(detectBrowserControlIdentity("Mozilla/5.0 Firefox/123.0")).resolves.toEqual({
+      browserName: "zen",
+      appName: "Zen",
+    });
+    await expect(resolveBrowserControlIdentity("Mozilla/5.0 Firefox/123.0")).resolves.toEqual({
+      browserName: "zen",
+      appName: "Zen",
+    });
+  });
+
+  it("手动覆盖优先于 shim 报告的浏览器", async () => {
+    stubStorage({
+      [BROWSER_CONTROL_CONNECTED_BROWSER_KEY]: "zen",
+      [BROWSER_CONTROL_IDENTITY_OVERRIDE_KEY]: { browserName: "floorp" },
+    });
+
+    await expect(resolveBrowserControlIdentity("Mozilla/5.0 Firefox/123.0")).resolves.toEqual({
+      browserName: "floorp",
+      appName: "Floorp",
+    });
+  });
+
+  it("未连接过 shim 时退回 UA 检测", async () => {
+    stubStorage();
+
+    await expect(resolveBrowserControlIdentity("Mozilla/5.0 Firefox/123.0")).resolves.toEqual({
+      browserName: "firefox",
+      appName: "Firefox",
+    });
   });
 });

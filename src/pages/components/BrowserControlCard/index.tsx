@@ -1,9 +1,10 @@
 import { Button, Card, Input, Space, Typography } from "@arco-design/web-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   browserAppNameFromBrowserName,
   browserIdentityFromUserAgent,
   clearBrowserControlIdentityOverride,
+  detectBrowserControlIdentity,
   getBrowserControlIdentityOverride,
   setBrowserControlIdentityOverride,
   type BrowserControlIdentityOverride,
@@ -12,7 +13,7 @@ import {
 const emptyOverride: BrowserControlIdentityOverride = {};
 
 function BrowserControlCard() {
-  const detected = useMemo(() => browserIdentityFromUserAgent(), []);
+  const [detected, setDetected] = useState(() => browserIdentityFromUserAgent());
   const [override, setOverride] = useState<BrowserControlIdentityOverride>(emptyOverride);
   const [savedLabel, setSavedLabel] = useState("");
   const [expanded, setExpanded] = useState(false);
@@ -21,6 +22,9 @@ function BrowserControlCard() {
     let mounted = true;
     void getBrowserControlIdentityOverride().then((value) => {
       if (mounted) setOverride(value);
+    });
+    void detectBrowserControlIdentity().then((value) => {
+      if (mounted) setDetected(value);
     });
     return () => {
       mounted = false;

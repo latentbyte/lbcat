@@ -5,7 +5,9 @@
 import { ScriptDAO, ScriptCodeDAO, SCRIPT_STATUS_ENABLE, type Script } from "@App/app/repo/scripts";
 import {
   browserIdentityFromUserAgent,
+  browserNameFromConnectionId,
   resolveBrowserControlIdentity,
+  setConnectedBrowserName,
   type BrowserControlIdentity,
 } from "@App/pkg/browser-control/identity";
 import {
@@ -1486,9 +1488,16 @@ interface Envelope {
     cmd?: string;
     args?: Record<string, unknown>;
   };
+  // 仅 handshake-ack：守护进程为这次连接分配的 ID，如 "zen-01"
+  conn_id?: string;
 }
 
 async function onMessage(envelope: Envelope) {
+  if (envelope?.type === "handshake-ack") {
+    const browserName = browserNameFromConnectionId(envelope.conn_id ?? "");
+    if (browserName) await setConnectedBrowserName(browserName);
+    return;
+  }
   if (!envelope || envelope.type !== "request") return;
 
   const { id, payload } = envelope;

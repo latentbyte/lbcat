@@ -44,13 +44,8 @@ func Run(cfg Config) error {
 		Profile:         cfg.Profile,
 		ManifestVersion: cfg.ManifestVersion,
 	}
-	if err := protocol.WriteJSON(conn, &hs); err != nil {
-		return fmt.Errorf("sending handshake: %w", err)
-	}
-
-	// wait for ack
-	if _, err := protocol.ReadFrame(conn); err != nil {
-		return fmt.Errorf("reading handshake ack: %w", err)
+	if err := handshake(conn, os.Stdout, &hs); err != nil {
+		return err
 	}
 
 	// ensure offload directory exists
@@ -60,6 +55,22 @@ func Run(cfg Config) error {
 	}
 
 	relayBoth(os.Stdin, os.Stdout, conn, offloadDir)
+	return nil
+}
+
+// handshake identifies the shim to the daemon and passes the ack on to the extension: the daemon-assigned
+// conn ID ("zen-01") names the browser by its process, which the extension cannot tell from its user agent
+func handshake(daemon io.ReadWriter, browserOut io.Writer, hs *protocol.Handshake) error {
+	if err := protocol.WriteJSON(daemon, hs); err != nil {
+		return fmt.Errorf("sending handshake: %w", err)
+	}
+	ack, err := protocol.ReadFrame(daemon)
+	if err != nil {
+		return fmt.Errorf("reading handshake ack: %w", err)
+	}
+	if err := protocol.WriteFrame(browserOut, ack); err != nil {
+		return fmt.Errorf("forwarding handshake ack: %w", err)
+	}
 	return nil
 }
 

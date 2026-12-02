@@ -310,7 +310,8 @@ describe("原生消息并发控制", () => {
   let dispatch: (message: {
     id: string;
     type: string;
-    payload: { cmd: string; args: Record<string, unknown> };
+    payload?: { cmd: string; args: Record<string, unknown> };
+    conn_id?: string;
   }) => Promise<void>;
   let activeTab: number;
 
@@ -369,8 +370,9 @@ describe("原生消息并发控制", () => {
               callback?.(result);
               return result;
             }),
-            set: vi.fn(async (value: Record<string, unknown>) => {
+            set: vi.fn(async (value: Record<string, unknown>, callback?: () => void) => {
               Object.assign(values, structuredClone(value));
+              callback?.();
             }),
           };
         })(),
@@ -1423,6 +1425,15 @@ describe("原生消息并发控制", () => {
     expect(await listed("chrome-list")).toEqual([201, 900, 202, 102]);
     await chrome.storage.local.set({ "browserControl.identityOverride": { browserName: "zen" } });
     expect(await listed("zen-list")).toEqual([900, 202, 102]);
+  });
+
+  it("shim 转发的握手确认让 Firefox UA 下的 Zen 以 zen 标识标签", async () => {
+    tabsQuery.mockResolvedValue([{ id: 102, windowId: 8, url: "https://work.example/" }]);
+    await dispatch({ id: "shim-handshake", type: "handshake-ack", conn_id: "zen-01" });
+    await request("zen-ack-list", "switcher.tabs.list", {});
+    const listed = postMessage.mock.calls.map(([message]) => message).find((message) => message.id === "zen-ack-list");
+    expect(listed.payload.data).toEqual([expect.objectContaining({ id: 102, browserName: "zen", appName: "Zen" })]);
+    expect(postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ id: "shim-handshake" }));
   });
 
   it("人工切换器列表与事件标出代理管理的标签", async () => {

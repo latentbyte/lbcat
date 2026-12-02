@@ -1,4 +1,6 @@
 export const BROWSER_CONTROL_IDENTITY_OVERRIDE_KEY = "browserControl.identityOverride";
+// shim 按父进程识别的浏览器名；Zen 等 Firefox 分支的 UA 与 Firefox 无法区分
+export const BROWSER_CONTROL_CONNECTED_BROWSER_KEY = "browserControl.connectedBrowser";
 
 export type BrowserControlIdentity = {
   browserName: string;
@@ -66,28 +68,27 @@ function storageLocal(): chrome.storage.StorageArea | null {
   return globalThis.chrome?.storage?.local ?? null;
 }
 
-export async function getBrowserControlIdentityOverride(): Promise<BrowserControlIdentityOverride> {
+function getStored(key: string): Promise<unknown> {
   const storage = storageLocal();
-  if (!storage) return {};
+  if (!storage) return Promise.resolve(undefined);
   return new Promise((resolve) => {
-    storage.get(BROWSER_CONTROL_IDENTITY_OVERRIDE_KEY, (result) => {
+    storage.get(key, (result) => {
       const lastError = chrome.runtime?.lastError;
       if (lastError) {
         console.error("chrome.runtime.lastError in browser-control identity get:", lastError.message);
-        resolve({});
+        resolve(undefined);
         return;
       }
-      resolve(cleanIdentityOverride(result?.[BROWSER_CONTROL_IDENTITY_OVERRIDE_KEY]));
+      resolve(result?.[key]);
     });
   });
 }
 
-export async function setBrowserControlIdentityOverride(override: BrowserControlIdentityOverride): Promise<void> {
+function setStored(key: string, value: unknown): Promise<void> {
   const storage = storageLocal();
-  if (!storage) return;
-  const cleaned = cleanIdentityOverride(override);
+  if (!storage) return Promise.resolve();
   return new Promise((resolve, reject) => {
-    storage.set({ [BROWSER_CONTROL_IDENTITY_OVERRIDE_KEY]: cleaned }, () => {
+    storage.set({ [key]: value }, () => {
       const lastError = chrome.runtime?.lastError;
       if (lastError) {
         reject(new Error(lastError.message));
@@ -96,6 +97,32 @@ export async function setBrowserControlIdentityOverride(override: BrowserControl
       resolve();
     });
   });
+}
+
+export async function getBrowserControlIdentityOverride(): Promise<BrowserControlIdentityOverride> {
+  return cleanIdentityOverride(await getStored(BROWSER_CONTROL_IDENTITY_OVERRIDE_KEY));
+}
+
+export async function setBrowserControlIdentityOverride(override: BrowserControlIdentityOverride): Promise<void> {
+  await setStored(BROWSER_CONTROL_IDENTITY_OVERRIDE_KEY, cleanIdentityOverride(override));
+}
+
+// 守护进程分配的连接 ID 形如 "zen-01"，与 bctl 的 BrowserNameFromID 一致
+export function browserNameFromConnectionId(connId: string): string {
+  return connId.split("-", 1)[0];
+}
+
+export async function setConnectedBrowserName(browserName: string): Promise<void> {
+  await setStored(BROWSER_CONTROL_CONNECTED_BROWSER_KEY, browserName);
+}
+
+// 不含手动覆盖的检测结果：shim 报告过的浏览器优先，否则看 UA
+export async function detectBrowserControlIdentity(userAgent = navigator.userAgent): Promise<BrowserControlIdentity> {
+  const connected = await getStored(BROWSER_CONTROL_CONNECTED_BROWSER_KEY);
+  if (typeof connected === "string" && connected && connected !== "unknown") {
+    return { browserName: connected, appName: browserAppNameFromBrowserName(connected) };
+  }
+  return browserIdentityFromUserAgent(userAgent);
 }
 
 export async function clearBrowserControlIdentityOverride(): Promise<void> {
@@ -114,11 +141,9 @@ export async function clearBrowserControlIdentityOverride(): Promise<void> {
 }
 
 export async function resolveBrowserControlIdentity(userAgent = navigator.userAgent): Promise<BrowserControlIdentity> {
-  const detected = browserIdentityFromUserAgent(userAgent);
   const override = await getBrowserControlIdentityOverride();
-  const browserName = override.browserName || detected.browserName;
-  return {
-    browserName,
-    appName: override.browserName ? browserAppNameFromBrowserName(browserName) : detected.appName,
-  };
+  if (override.browserName) {
+    return { browserName: override.browserName, appName: browserAppNameFromBrowserName(override.browserName) };
+  }
+  return detectBrowserControlIdentity(userAgent);
 }
