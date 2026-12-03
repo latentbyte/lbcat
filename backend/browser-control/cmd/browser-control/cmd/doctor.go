@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/latentbyte/lbcat/backend/browser-control/internal/cli"
 	"github.com/latentbyte/lbcat/backend/browser-control/internal/protocol"
 	"github.com/spf13/cobra"
 )
@@ -105,7 +104,7 @@ Exits non-zero when a check fails.`,
 }
 
 func connectPeers() ([]string, error) {
-	c, err := cli.ConnectBrowser()
+	c, err := connectBrowser()
 	if err != nil {
 		return nil, err
 	}

@@ -104,7 +104,7 @@ var scriptListCmd = &cobra.Command{
 	Use:   "list",
 	Short: "List installed userscripts",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		c, err := cli.ConnectBrowser()
+		c, err := connectBrowser()
 		if err != nil {
 			return err
 		}
@@ -215,7 +215,7 @@ from the userscript world. With the userScripts API in use, page scripts only ru
 when both listeners are attached.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		c, err := cli.ConnectBrowser()
+		c, err := connectBrowser()
 		if err != nil {
 			return err
 		}
@@ -255,7 +255,7 @@ var scriptGetCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		uuid := args[0]
 
-		c, err := cli.ConnectBrowser()
+		c, err := connectBrowser()
 		if err != nil {
 			return err
 		}
@@ -298,7 +298,7 @@ var scriptCreateCmd = &cobra.Command{
 			return fmt.Errorf("reading file: %w", err)
 		}
 
-		c, err := cli.ConnectBrowser()
+		c, err := connectBrowser()
 		if err != nil {
 			return err
 		}
@@ -343,7 +343,7 @@ var scriptUpdateCmd = &cobra.Command{
 			return fmt.Errorf("reading file: %w", err)
 		}
 
-		c, err := cli.ConnectBrowser()
+		c, err := connectBrowser()
 		if err != nil {
 			return err
 		}
@@ -388,7 +388,7 @@ var scriptDeleteCmd = &cobra.Command{
 			return fmt.Errorf("refusing to delete script %s without --confirm", uuid)
 		}
 
-		c, err := cli.ConnectBrowser()
+		c, err := connectBrowser()
 		if err != nil {
 			return err
 		}
@@ -419,7 +419,7 @@ var scriptToggleCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		uuid := args[0]
 
-		c, err := cli.ConnectBrowser()
+		c, err := connectBrowser()
 		if err != nil {
 			return err
 		}
@@ -748,7 +748,7 @@ Examples:
 		}
 
 		// connect
-		c, err := cli.ConnectBrowser()
+		c, err := connectBrowser()
 		if err != nil {
 			return err
 		}

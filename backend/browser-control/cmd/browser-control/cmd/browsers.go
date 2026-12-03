@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/latentbyte/lbcat/backend/browser-control/internal/cli"
 	"github.com/spf13/cobra"
 )
 
@@ -13,7 +12,7 @@ var browsersCmd = &cobra.Command{
 	Aliases: []string{"browser"},
 	Short:   "List connected browser instances",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		c, err := cli.ConnectBrowser()
+		c, err := connectBrowser()
 		if err != nil {
 			return err
 		}

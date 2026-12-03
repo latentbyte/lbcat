@@ -57,14 +57,17 @@ var browserWait = 2 * time.Second
 
 const browserPoll = 100 * time.Millisecond
 
-// ConnectBrowser connects like Connect, but while no browser is registered it reconnects
-// for up to browserWait. After that it returns the client anyway so callers report their
-// usual "no browsers connected".
-func ConnectBrowser() (*Client, error) {
+// ConnectBrowser connects like Connect, but until ready accepts the connected browsers it
+// reconnects for up to browserWait; nil ready means any browser. After that it returns the
+// client anyway so callers report their usual "no browsers connected".
+func ConnectBrowser(ready func(browsers []string) bool) (*Client, error) {
+	if ready == nil {
+		ready = func(browsers []string) bool { return len(browsers) > 0 }
+	}
 	deadline := time.Now().Add(browserWait)
 	for {
 		c, err := Connect()
-		if err != nil || len(BrowserPeers(c.peers)) > 0 || !time.Now().Before(deadline) {
+		if err != nil || ready(BrowserPeers(c.peers)) || !time.Now().Before(deadline) {
 			return c, err
 		}
 		c.Close()

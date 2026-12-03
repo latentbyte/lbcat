@@ -3,6 +3,7 @@ package cli
 import (
 	"net"
 	"os"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -64,7 +65,7 @@ func TestConnectBrowserWaitsForBrowserToRegister(t *testing.T) {
 		}
 		return []string{"cli-02", "zen-01"}
 	})
-	c, err := ConnectBrowser()
+	c, err := ConnectBrowser(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +79,7 @@ func TestConnectBrowserGivesUpAfterWait(t *testing.T) {
 	withBrowserWait(t, 300*time.Millisecond)
 	fakeDaemon(t, func(int) []string { return nil })
 	start := time.Now()
-	c, err := ConnectBrowser()
+	c, err := ConnectBrowser(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,12 +95,31 @@ func TestConnectBrowserGivesUpAfterWait(t *testing.T) {
 func TestConnectBrowserReturnsAtOnceWhenBrowserIsConnected(t *testing.T) {
 	withBrowserWait(t, 2*time.Second)
 	attempts := fakeDaemon(t, func(int) []string { return []string{"zen-01"} })
-	c, err := ConnectBrowser()
+	c, err := ConnectBrowser(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
 	if attempts.Load() != 1 {
 		t.Fatalf("attempts = %d", attempts.Load())
+	}
+}
+
+func TestConnectBrowserWaitsUntilReady(t *testing.T) {
+	withBrowserWait(t, 2*time.Second)
+	// chrome is already up; the requested zen registers on the third handshake
+	attempts := fakeDaemon(t, func(attempt int) []string {
+		if attempt < 3 {
+			return []string{"chrome-01"}
+		}
+		return []string{"chrome-01", "zen-01"}
+	})
+	c, err := ConnectBrowser(func(browsers []string) bool { return slices.Contains(browsers, "zen-01") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if attempts.Load() != 3 || !slices.Contains(c.Peers(), "zen-01") {
+		t.Fatalf("peers = %v after %d attempts", c.Peers(), attempts.Load())
 	}
 }

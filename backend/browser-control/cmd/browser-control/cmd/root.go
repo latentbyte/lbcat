@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/latentbyte/lbcat/backend/browser-control/internal/cli"
@@ -50,8 +51,23 @@ func sessionFromFlag() string {
 	return id
 }
 
+// connectBrowser waits briefly for the selected browser, or any browser, to register
+func connectBrowser() (*cli.Client, error) {
+	return cli.ConnectBrowser(browserReady)
+}
+
+// browserReady reports whether resolveBrowser can stop waiting on these browsers
+func browserReady(browsers []string) bool {
+	requested := browserSelection()
+	if requested == "" {
+		return len(browsers) > 0
+	}
+	id, err := browsercontrol.ResolveBrowserAlias(requested, browsers)
+	return err != nil || slices.Contains(browsers, id)
+}
+
 func connectScoped() (*cli.Client, error) {
-	c, err := cli.ConnectBrowser()
+	c, err := connectBrowser()
 	if err != nil {
 		return nil, err
 	}
