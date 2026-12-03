@@ -112,6 +112,10 @@ name, the `ScriptCat` cloud-sync directory and backup filenames, and upstream li
 `docs.scriptcat.org`, `learn.scriptcat.org`, `github.com/scriptscat/scriptcat`). `src/pages/branding.test.ts`
 rejects the upstream name in locale copy, extension display names and the agent prompt.
 
+The update notification opens the "What's new" section of https://latentbyte.com/products/lbcat, which lists
+the notes in `release-notes/<version>/en-US.txt` once they are synced (internal `lb-release-notes` runbook).
+LBcat runs no extension version check of its own; browsers and stores deliver updates.
+
 LBcat's AMO listing is https://addons.mozilla.org/firefox/addon/lbcat/; 4.35.15 is the first version sent to the
 listed channel (earlier versions were unlisted only, so the page is not public until it is approved). Listing metadata (slug,
 categories, summary, description, links, license, reviewer notes) lives in

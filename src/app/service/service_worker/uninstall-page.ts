@@ -1,5 +1,7 @@
+import { PRODUCT_PAGE } from "./product-page";
+
 // opened by the browser after the extension is removed; the marker lets the site count uninstalls
-export const UNINSTALL_PAGE = "https://latentbyte.com/products/lbcat?from=uninstall";
+export const UNINSTALL_PAGE = `${PRODUCT_PAGE}?from=uninstall`;
 
 export function setUninstallPage() {
   chrome.runtime.setUninstallURL(UNINSTALL_PAGE, () => {

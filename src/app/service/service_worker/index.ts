@@ -1,4 +1,3 @@
-import { ExtVersion, ProjectRepo } from "@App/app/const";
 import { type Server } from "@Packages/message/server";
 import { type IMessageQueue } from "@Packages/message/message_queue";
 import { ScriptService } from "./script";
@@ -14,13 +13,12 @@ import { SubscribeService } from "./subscribe";
 import { ScriptDAO } from "@App/app/repo/scripts";
 import { SystemService } from "./system";
 import { type Logger, LoggerDAO } from "@App/app/repo/logger";
-import { initLocales, initLocalesPromise, t } from "@App/locales/locales";
+import { initLocales, initLocalesPromise } from "@App/locales/locales";
 import { onTabRemoved, onUrlNavigated, setOnUserActionDomainChanged } from "./url_monitor";
 import { LocalStorageDAO } from "@App/app/repo/localStorage";
 import { FaviconDAO } from "@App/app/repo/favicon";
 import { onRegularUpdateCheckAlarm } from "./regular_updatecheck";
 import { cacheInstance } from "@App/app/cache";
-import { InfoNotification } from "./utils";
 import { initNativeMessaging } from "./native-messaging";
 import { initAgentTabAccess } from "./agent-tab-access";
 import { initAgentGuide } from "./agent-guide";
@@ -28,6 +26,7 @@ import { AgentService } from "@App/app/service/agent/service_worker/agent";
 import { extensionEnv, getExtensionUserAgentData } from "../extension/extension_env";
 import { cleanupStaleTempStorageEntries } from "./temp";
 import { setUninstallPage } from "./uninstall-page";
+import { notifyExtensionUpdated } from "./product-page";
 
 // service worker的管理器
 export default class ServiceWorkerManager {
@@ -243,9 +242,7 @@ export default class ServiceWorkerManager {
         // 安装或更新时不自动打开页面，更新只弹出通知
         initLocalesPromise.then(() => {
           if (details.reason === "update") {
-            InfoNotification(t("ext_update_notification"), t("ext_update_notification_desc", { version: ExtVersion }), {
-              url: `${ProjectRepo}/releases`,
-            });
+            notifyExtensionUpdated();
           }
         });
 
