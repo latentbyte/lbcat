@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -48,6 +49,38 @@ func Connect() (*Client, error) {
 		return nil, err
 	}
 	return c, nil
+}
+
+// browserWait covers the gap between the extension (re)connecting, as after a popup Retry or
+// a browser start, and its shim registering with the daemon
+var browserWait = 2 * time.Second
+
+const browserPoll = 100 * time.Millisecond
+
+// ConnectBrowser connects like Connect, but while no browser is registered it reconnects
+// for up to browserWait. After that it returns the client anyway so callers report their
+// usual "no browsers connected".
+func ConnectBrowser() (*Client, error) {
+	deadline := time.Now().Add(browserWait)
+	for {
+		c, err := Connect()
+		if err != nil || len(BrowserPeers(c.peers)) > 0 || !time.Now().Before(deadline) {
+			return c, err
+		}
+		c.Close()
+		time.Sleep(browserPoll)
+	}
+}
+
+// BrowserPeers drops other CLI connections from a peer list
+func BrowserPeers(peers []string) []string {
+	browsers := make([]string, 0, len(peers))
+	for _, peer := range peers {
+		if !strings.HasPrefix(peer, string(protocol.RoleCLI)+"-") {
+			browsers = append(browsers, peer)
+		}
+	}
+	return browsers
 }
 
 func (c *Client) handshake() error {

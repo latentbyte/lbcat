@@ -51,7 +51,7 @@ func sessionFromFlag() string {
 }
 
 func connectScoped() (*cli.Client, error) {
-	c, err := cli.Connect()
+	c, err := cli.ConnectBrowser()
 	if err != nil {
 		return nil, err
 	}
@@ -87,18 +87,8 @@ func browserIDFromFlag() model.BrowserID {
 	return model.BrowserID(browserSelection())
 }
 
-func isCLIPeer(peer string) bool {
-	return strings.HasPrefix(peer, "cli-")
-}
-
 func browserPeers(peers []string) []string {
-	browsers := make([]string, 0, len(peers))
-	for _, peer := range peers {
-		if !isCLIPeer(peer) {
-			browsers = append(browsers, peer)
-		}
-	}
-	return browsers
+	return cli.BrowserPeers(peers)
 }
 
 // resolveBrowser picks a browser target: the requested ID or name, else the only connected browser.

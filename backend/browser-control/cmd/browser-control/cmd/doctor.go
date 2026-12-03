@@ -105,7 +105,7 @@ Exits non-zero when a check fails.`,
 }
 
 func connectPeers() ([]string, error) {
-	c, err := cli.Connect()
+	c, err := cli.ConnectBrowser()
 	if err != nil {
 		return nil, err
 	}

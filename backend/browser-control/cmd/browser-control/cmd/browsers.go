@@ -13,7 +13,7 @@ var browsersCmd = &cobra.Command{
 	Aliases: []string{"browser"},
 	Short:   "List connected browser instances",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		c, err := cli.Connect()
+		c, err := cli.ConnectBrowser()
 		if err != nil {
 			return err
 		}
