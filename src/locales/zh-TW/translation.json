@@ -767,7 +767,7 @@
   "agent_search_engine_tip_google": "搜尋品質更高，需要設定 Google API Key 和自訂搜尋引擎 ID。",
   "browser_control": {
     "title": "Browser Control",
-    "setup_not_installed": "使用者腳本已可使用。若要讓程式設計 Agent 使用此瀏覽器，請<link>設定 Agent 控制</link>。",
+    "setup_not_installed": "使用者腳本不需要此設定。若要讓程式設計 Agent 使用此瀏覽器，請<link>設定 Agent 控制</link>。",
     "guide_content": "Browser Control 讓程式設計 Agent 可以使用此瀏覽器。此卡片顯示是否已連線。如果顯示未安裝，請<link>設定 Agent 控制</link>。",
     "status_detail": "Browser Control：{{state}}。主機：{{host}}",
     "state": {

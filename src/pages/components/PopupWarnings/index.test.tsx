@@ -1,13 +1,15 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { initLanguage } from "@App/locales/locales";
 import PopupWarnings from "./index";
 import type * as Utils from "@App/pkg/utils/utils";
 
+const userScripts = vi.hoisted(() => ({ available: true }));
+
 vi.mock("../BrowserControlCard", () => ({ default: () => null }));
 vi.mock("@App/pkg/utils/utils", async (importOriginal) => ({
   ...(await importOriginal<typeof Utils>()),
-  checkUserScriptsAvailable: () => Promise.resolve(true),
+  checkUserScriptsAvailable: () => Promise.resolve(userScripts.available),
   isPermissionOk: () => Promise.resolve(true),
 }));
 
@@ -19,6 +21,7 @@ describe("弹窗中的浏览器控制提示", () => {
   });
 
   beforeEach(() => {
+    userScripts.available = true;
     vi.stubGlobal("chrome", { ...globalThis.chrome, action: { getBadgeText: () => Promise.resolve("") } });
   });
 
@@ -34,6 +37,17 @@ describe("弹窗中的浏览器控制提示", () => {
     expect(screen.queryByText(/Host:/)).not.toBeInTheDocument();
     const link = screen.getByRole("link", { name: /set up agent control/i });
     expect(link).toHaveAttribute("href", "https://github.com/latentbyte/lbcat#install");
+  });
+
+  it("用户脚本不可用时，Agent 设置提示不声称脚本已可运行", async () => {
+    userScripts.available = false;
+    const { container } = render(
+      <PopupWarnings isBlacklist={false} nativeStatus={{ status: "not_installed", hostName }} />
+    );
+
+    await vi.waitFor(() => expect(container.querySelector(".arco-alert-warning")).not.toBeNull());
+    expect(within(container).getByRole("link", { name: /set up agent control/i })).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/work now/i);
   });
 
   it("真正的连接错误仍显示错误详情", () => {

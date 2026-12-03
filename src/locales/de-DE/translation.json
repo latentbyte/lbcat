@@ -767,7 +767,7 @@
   "agent_search_engine_tip_google": "Hochwertige Suchergebnisse, erfordert einen Google API Key und eine benutzerdefinierte Suchmaschinen-ID.",
   "browser_control": {
     "title": "Browser Control",
-    "setup_not_installed": "Benutzerskripte funktionieren bereits. Damit Coding-Agenten diesen Browser nutzen können, <link>richten Sie die Agentensteuerung ein</link>.",
+    "setup_not_installed": "Für Benutzerskripte ist das nicht nötig. Damit Coding-Agenten diesen Browser nutzen können, <link>richten Sie die Agentensteuerung ein</link>.",
     "guide_content": "Mit Browser Control können Coding-Agenten in diesem Browser arbeiten. Diese Karte zeigt, ob die Verbindung steht. Steht hier „Nicht installiert“, <link>richten Sie die Agentensteuerung ein</link>.",
     "status_detail": "Browser Control: {{state}}. Host: {{host}}",
     "state": {

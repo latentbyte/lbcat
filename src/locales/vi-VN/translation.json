@@ -767,7 +767,7 @@
   "agent_search_engine_tip_google": "Kết quả tìm kiếm chất lượng cao, cần cấu hình Google API Key và ID công cụ tìm kiếm tùy chỉnh.",
   "browser_control": {
     "title": "Browser Control",
-    "setup_not_installed": "Script người dùng đã hoạt động. Để coding agent dùng được trình duyệt này, hãy <link>thiết lập quyền điều khiển cho agent</link>.",
+    "setup_not_installed": "Script người dùng không cần bước này. Để coding agent dùng được trình duyệt này, hãy <link>thiết lập quyền điều khiển cho agent</link>.",
     "guide_content": "Browser Control cho phép coding agent làm việc trong trình duyệt này. Thẻ này cho biết đã kết nối hay chưa. Nếu thẻ ghi Chưa cài đặt, hãy <link>thiết lập quyền điều khiển cho agent</link>.",
     "status_detail": "Browser Control: {{state}}. Host: {{host}}",
     "state": {

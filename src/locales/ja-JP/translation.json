@@ -767,7 +767,7 @@
   "agent_search_engine_tip_google": "高品質な検索結果、Google API Key とカスタム検索エンジン ID の設定が必要。",
   "browser_control": {
     "title": "Browser Control",
-    "setup_not_installed": "ユーザースクリプトは使用できます。コーディングエージェントにこのブラウザーを使わせるには、<link>エージェント制御を設定</link>してください。",
+    "setup_not_installed": "ユーザースクリプトにはこの設定は不要です。コーディングエージェントにこのブラウザーを使わせるには、<link>エージェント制御を設定</link>してください。",
     "guide_content": "Browser Controlを使うと、コーディングエージェントがこのブラウザーで作業できます。このカードに接続状態が表示されます。未インストールと表示されている場合は、<link>エージェント制御を設定</link>してください。",
     "status_detail": "Browser Control: {{state}}。ホスト: {{host}}",
     "state": {

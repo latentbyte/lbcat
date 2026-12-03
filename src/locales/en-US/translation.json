@@ -805,7 +805,7 @@
   "agent_search_engine_tip_google": "High-quality search results, requires a Google API Key and Custom Search Engine ID.",
   "browser_control": {
     "title": "Browser Control",
-    "setup_not_installed": "Userscripts work now. To let coding agents use this browser, <link>set up agent control</link>.",
+    "setup_not_installed": "Userscripts don't need this. To let coding agents use this browser, <link>set up agent control</link>.",
     "guide_content": "Browser Control lets coding agents work in this browser. This card shows whether it is connected. If it says Not installed, <link>set up agent control</link>.",
     "status_detail": "Browser Control: {{state}}. Host: {{host}}",
     "state": {
