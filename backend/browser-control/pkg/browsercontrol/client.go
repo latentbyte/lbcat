@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	internalcli "github.com/latentbyte/lbcat/backend/browser-control/internal/cli"
 	"github.com/latentbyte/lbcat/backend/browser-control/internal/protocol"
@@ -307,7 +308,11 @@ func (c *daemonClient) Subscribe(ctx context.Context, opts SubscribeOptions) (<-
 		}
 	}()
 	if wantsTabEvents(opts.Events) {
-		targets, err := (&daemonClient{cli: subscription}).browserTargets(ctx, targetOptions{BrowserID: opts.BrowserID, AllBrowsers: opts.AllBrowsers})
+		targets, err := (&daemonClient{cli: subscription}).browserTargets(ctx, targetOptions{
+			BrowserID:   opts.BrowserID,
+			AllBrowsers: opts.AllBrowsers,
+			NoWait:      opts.AllBrowsers && wantsLifecycleEvents(opts.Events),
+		})
 		if err != nil {
 			if !opts.AllBrowsers || !wantsLifecycleEvents(opts.Events) {
 				return nil, err
@@ -437,17 +442,15 @@ func (c *daemonClient) Close() error {
 type targetOptions struct {
 	BrowserID   model.BrowserID
 	AllBrowsers bool
+	// NoWait skips waiting for a browser to register, for callers that follow later connects
+	NoWait bool
 }
 
 func (c *daemonClient) browserTargets(ctx context.Context, opts targetOptions) ([]BrowserStatus, error) {
+	status, err := c.waitForTarget(ctx, opts)
 	if opts.BrowserID != "" {
-		status, err := c.Status(ctx)
 		if err == nil {
-			ids := make([]string, 0, len(status.Browsers))
-			for _, browser := range status.Browsers {
-				ids = append(ids, string(browser.ID))
-			}
-			resolved, err := ResolveBrowserAlias(string(opts.BrowserID), ids)
+			resolved, err := ResolveBrowserAlias(string(opts.BrowserID), status.browserIDs())
 			if err != nil {
 				return nil, err
 			}
@@ -461,7 +464,6 @@ func (c *daemonClient) browserTargets(ctx context.Context, opts targetOptions) (
 		return []BrowserStatus{{ID: opts.BrowserID, Name: name, AppName: appNameForBrowser(name)}}, nil
 	}
 
-	status, err := c.Status(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -472,13 +474,43 @@ func (c *daemonClient) browserTargets(ctx context.Context, opts targetOptions) (
 		return status.Browsers, nil
 	}
 	if len(status.Browsers) > 1 {
-		ids := make([]string, 0, len(status.Browsers))
-		for _, browser := range status.Browsers {
-			ids = append(ids, string(browser.ID))
-		}
-		return nil, fmt.Errorf("multiple browsers connected: %s; specify BrowserID or AllBrowsers", strings.Join(ids, ", "))
+		return nil, fmt.Errorf("multiple browsers connected: %s; specify BrowserID or AllBrowsers", strings.Join(status.browserIDs(), ", "))
 	}
 	return status.Browsers, nil
+}
+
+// waitForTarget polls the daemon for up to BrowserWait until the requested browser, or any
+// browser, has registered, as right after the extension reconnects; then returns what it has
+func (c *daemonClient) waitForTarget(ctx context.Context, opts targetOptions) (Status, error) {
+	deadline := time.Now().Add(internalcli.BrowserWait)
+	for {
+		status, err := c.Status(ctx)
+		if err != nil || opts.NoWait || targetReady(status.browserIDs(), opts.BrowserID) || !time.Now().Before(deadline) {
+			return status, err
+		}
+		select {
+		case <-ctx.Done():
+			return Status{}, ctx.Err()
+		case <-time.After(internalcli.BrowserPoll):
+		}
+	}
+}
+
+// targetReady reports whether browserTargets can stop waiting; ambiguous names fail at once
+func targetReady(connected []string, requested model.BrowserID) bool {
+	if requested == "" {
+		return len(connected) > 0
+	}
+	id, err := ResolveBrowserAlias(string(requested), connected)
+	return err != nil || slices.Contains(connected, id)
+}
+
+func (s Status) browserIDs() []string {
+	ids := make([]string, 0, len(s.Browsers))
+	for _, browser := range s.Browsers {
+		ids = append(ids, string(browser.ID))
+	}
+	return ids
 }
 
 type commandResponse[T any] struct {

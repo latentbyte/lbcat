@@ -23,7 +23,8 @@ func newSubscriptionTestBrowser(t *testing.T, respond ...func(json.RawMessage) j
 	return newNamespaceTestBrowser(t, New, "tabs.event", respond...)
 }
 
-func newNamespaceTestBrowser(t *testing.T, constructor func(context.Context) (Client, error), eventCommand string, respond ...func(json.RawMessage) json.RawMessage) (Client, func(model.EventType)) {
+// startTestDaemon serves a daemon on a fresh state dir until the test ends
+func startTestDaemon(t *testing.T) {
 	t.Helper()
 	stateDir, err := os.MkdirTemp("", "bc-sub-")
 	if err != nil {
@@ -51,17 +52,29 @@ func newNamespaceTestBrowser(t *testing.T, constructor func(context.Context) (Cl
 		}
 		server.Shutdown()
 	})
+}
+
+// connectTestBrowser registers a browser connection with the test daemon
+func connectTestBrowser(t *testing.T, name string) net.Conn {
+	t.Helper()
 	browser, err := net.Dial("unix", protocol.SocketPath())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = browser.Close() })
-	if err := protocol.WriteJSON(browser, &protocol.Handshake{ID: "test-browser", Type: protocol.MsgHandshake, Role: protocol.RoleBrowser, Browser: "zen"}); err != nil {
+	if err := protocol.WriteJSON(browser, &protocol.Handshake{ID: "test-browser", Type: protocol.MsgHandshake, Role: protocol.RoleBrowser, Browser: name}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := protocol.ReadFrame(browser); err != nil {
 		t.Fatal(err)
 	}
+	return browser
+}
+
+func newNamespaceTestBrowser(t *testing.T, constructor func(context.Context) (Client, error), eventCommand string, respond ...func(json.RawMessage) json.RawMessage) (Client, func(model.EventType)) {
+	t.Helper()
+	startTestDaemon(t)
+	browser := connectTestBrowser(t, "zen")
 	var writeMu sync.Mutex
 	go func() {
 		for {

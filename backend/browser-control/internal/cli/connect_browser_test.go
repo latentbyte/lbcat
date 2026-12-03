@@ -51,9 +51,9 @@ func fakeDaemon(t *testing.T, peersFor func(attempt int) []string) *atomic.Int32
 
 func withBrowserWait(t *testing.T, wait time.Duration) {
 	t.Helper()
-	previous := browserWait
-	browserWait = wait
-	t.Cleanup(func() { browserWait = previous })
+	previous := BrowserWait
+	BrowserWait = wait
+	t.Cleanup(func() { BrowserWait = previous })
 }
 
 func TestConnectBrowserWaitsForBrowserToRegister(t *testing.T) {

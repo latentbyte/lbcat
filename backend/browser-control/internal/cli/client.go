@@ -51,27 +51,28 @@ func Connect() (*Client, error) {
 	return c, nil
 }
 
-// browserWait covers the gap between the extension (re)connecting, as after a popup Retry or
+// BrowserWait covers the gap between the extension (re)connecting, as after a popup Retry or
 // a browser start, and its shim registering with the daemon
-var browserWait = 2 * time.Second
+var BrowserWait = 2 * time.Second
 
-const browserPoll = 100 * time.Millisecond
+// BrowserPoll is how often a BrowserWait checks again
+const BrowserPoll = 100 * time.Millisecond
 
 // ConnectBrowser connects like Connect, but until ready accepts the connected browsers it
-// reconnects for up to browserWait; nil ready means any browser. After that it returns the
+// reconnects for up to BrowserWait; nil ready means any browser. After that it returns the
 // client anyway so callers report their usual "no browsers connected".
 func ConnectBrowser(ready func(browsers []string) bool) (*Client, error) {
 	if ready == nil {
 		ready = func(browsers []string) bool { return len(browsers) > 0 }
 	}
-	deadline := time.Now().Add(browserWait)
+	deadline := time.Now().Add(BrowserWait)
 	for {
 		c, err := Connect()
 		if err != nil || ready(BrowserPeers(c.peers)) || !time.Now().Before(deadline) {
 			return c, err
 		}
 		c.Close()
-		time.Sleep(browserPoll)
+		time.Sleep(BrowserPoll)
 	}
 }
 
