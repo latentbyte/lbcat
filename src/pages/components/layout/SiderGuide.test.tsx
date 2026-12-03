@@ -1,4 +1,5 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
+import { createRef } from "react";
 import type { CallBackProps, Props as JoyrideProps } from "react-joyride";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -51,6 +52,7 @@ describe("首次使用引导", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
   it("首次打开选项页时自动开始，并在欢迎后先介绍 Agent 设置", () => {
@@ -83,6 +85,25 @@ describe("首次使用引导", () => {
     step("prev", 2);
     expect(screen.getByTestId("path")).toHaveTextContent("/setting");
     expect(joyride.stepIndex).toBe(1);
+  });
+
+  it("跳过后可以从帮助菜单再次打开引导", () => {
+    const guide = createRef<{ open: () => void }>();
+    render(
+      <MemoryRouter>
+        <SiderGuide ref={guide} />
+      </MemoryRouter>
+    );
+    step("next", 0);
+
+    act(() =>
+      joyride.callback!({ action: "skip", index: 1, lifecycle: "complete", status: "skipped" } as CallBackProps)
+    );
+    expect(joyride.run).toBe(false);
+    expect(joyride.stepIndex).toBe(0);
+
+    act(() => guide.current!.open());
+    expect(joyride.run).toBe(true);
   });
 
   it("已经看过引导时不会自动开始", () => {

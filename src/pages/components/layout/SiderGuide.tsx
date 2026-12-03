@@ -185,8 +185,11 @@ const SiderGuide: React.ForwardRefRenderFunction<{ open: () => void }, object> =
           });
         }
         if (data.status === STATUS.FINISHED || data.status === STATUS.SKIPPED) {
+          // finish / skip: 停在当前画面；重置 run，之后从帮助菜单还能再次打开引导
           setGuideMode(false);
-          // finish / skip: 停在当前画面
+          setRun(false);
+          setStepIndex(0);
+          setPendingStep(null);
         }
       }}
       locale={{
