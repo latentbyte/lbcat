@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { readFileSync } from "node:fs";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { render, setupGlobalMocks } from "@Tests/test-utils";
 import App from "@App/pages/popup/App";
@@ -163,6 +164,27 @@ describe("Popup App Component", () => {
     }
     expect(opened[0]).toContain("/issues/new?");
     expect(screen.queryByText("community")).toBeNull();
+  });
+
+  it("报告问题应在 LBcat 仓库预填模板、版本与浏览器信息", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    render(<App />);
+
+    const more = document.querySelector(".arco-icon-more-vertical")?.closest("button");
+    fireEvent.click(more!);
+    fireEvent.click(await screen.findByText("report_issue"));
+
+    const url = new URL(String(openSpy.mock.calls[0][0]));
+    expect(url.origin + url.pathname).toBe("https://github.com/latentbyte/lbcat/issues/new");
+    expect(url.searchParams.get("template")).toBe("bug_report.yaml");
+    expect(url.searchParams.get("scriptcat-version")).toBe(ExtVersion);
+    expect(url.searchParams.get("browser-version")).toBe(navigator.userAgent);
+    // 预填参数必须对应 LBcat 仓库模板里的字段 id
+    for (const template of ["bug_report.yaml", "bug_report_en.yaml"]) {
+      const yaml = readFileSync(`.github/ISSUE_TEMPLATE/${template}`, "utf8");
+      expect(yaml).toContain("id: scriptcat-version");
+      expect(yaml).toContain("id: browser-version");
+    }
   });
 
   it("should render basic UI elements", async () => {
