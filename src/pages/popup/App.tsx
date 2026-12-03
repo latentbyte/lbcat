@@ -13,7 +13,8 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ScriptMenuList from "../components/ScriptMenuList";
-import PopupWarnings, { type NativeMessagingStatusResponse } from "../components/PopupWarnings";
+import PopupWarnings from "../components/PopupWarnings";
+import { useNativeMessagingStatus } from "../components/BrowserControlSetupHint/useNativeMessagingStatus";
 import ConnectionStatusDot from "./ConnectionStatusDot";
 import AgentAccessCard from "@App/pages/components/AgentAccessCard";
 import AgentNotesCard from "@App/pages/components/AgentNotesCard";
@@ -113,10 +114,7 @@ function App() {
   const [currentUrl, setCurrentUrl] = useState("");
   const [isEnableScript, setIsEnableScript] = useState(true);
   const [isBlacklist, setIsBlacklist] = useState(false);
-  const [nativeStatus, setNativeStatus] = useState<NativeMessagingStatusResponse>({
-    status: "connecting",
-    hostName: "com.latentbyte.browser_control",
-  });
+  const { status: nativeStatus } = useNativeMessagingStatus(2000);
   const [collapseActiveKey, setCollapseActiveKey] = useState<string[]>(["script"]);
   const [defaultScriptProvider, setDefaultScriptProvider] = useState<ScriptProvider>(() => {
     cacheInstance.get<ScriptProvider>("default_script_provider").then((value) => {
@@ -169,31 +167,6 @@ function App() {
       total: enables.length, // 总数
     };
   }, [backEnables]);
-
-  useEffect(() => {
-    let mounted = true;
-    const updateNativeStatus = () => {
-      chrome.runtime.sendMessage({ type: "nativeMessaging.GET_STATUS" }, (resp: NativeMessagingStatusResponse) => {
-        if (!mounted) return;
-        const lastError = chrome.runtime.lastError;
-        if (lastError) {
-          setNativeStatus({
-            status: "error",
-            hostName: "com.latentbyte.browser_control",
-            lastError: lastError.message,
-          });
-          return;
-        }
-        setNativeStatus(resp);
-      });
-    };
-    updateNativeStatus();
-    const intervalId = window.setInterval(updateNativeStatus, 2000);
-    return () => {
-      mounted = false;
-      window.clearInterval(intervalId);
-    };
-  }, []);
 
   useEffect(() => {
     const hookMgr = new HookManager();

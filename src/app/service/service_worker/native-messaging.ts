@@ -168,9 +168,16 @@ function registerStatusListener() {
   if (statusListenerRegistered) return;
   statusListenerRegistered = true;
   chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
-    if ((message as { type?: string } | null)?.type !== "nativeMessaging.GET_STATUS") return undefined;
-    sendResponse(getNativeMessagingStatus());
-    return true;
+    const type = (message as { type?: string } | null)?.type;
+    if (type === "nativeMessaging.GET_STATUS") {
+      sendResponse(getNativeMessagingStatus());
+      return true;
+    }
+    if (type === "nativeMessaging.RECONNECT") {
+      sendResponse(retryNativeConnection());
+      return true;
+    }
+    return undefined;
   });
 }
 
@@ -1458,6 +1465,16 @@ export function disconnect() {
     port = null;
   }
   setConnectionState("disconnected");
+}
+
+// user asked to retry (options page): try now instead of waiting out the backoff
+export function retryNativeConnection(): NativeMessagingStatus {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  connect();
+  return getNativeMessagingStatus();
 }
 
 function scheduleReconnect() {

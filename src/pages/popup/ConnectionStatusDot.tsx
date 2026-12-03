@@ -1,4 +1,4 @@
-import type { NativeMessagingStatusResponse } from "@App/pages/components/PopupWarnings";
+import type { NativeMessagingStatusResponse } from "@App/pages/components/BrowserControlSetupHint";
 import { Badge, Tooltip } from "@arco-design/web-react";
 
 interface ConnectionStatusDotProps {

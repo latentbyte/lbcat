@@ -4,16 +4,7 @@ import { useTranslation } from "react-i18next";
 import { checkUserScriptsAvailable, getBrowserType, BrowserType, isPermissionOk } from "@App/pkg/utils/utils";
 import edgeMobileQrCode from "@App/assets/images/edge_mobile_qrcode.png";
 import BrowserControlCard from "../BrowserControlCard";
-
-export type NativeMessagingStatus = "connected" | "connecting" | "disconnected" | "error" | "not_installed";
-
-const AGENT_TOOLS_SETUP_URL = "https://github.com/latentbyte/lbcat#install";
-
-export interface NativeMessagingStatusResponse {
-  status: NativeMessagingStatus;
-  hostName: string;
-  lastError?: string;
-}
+import BrowserControlSetupHint, { type NativeMessagingStatusResponse } from "../BrowserControlSetupHint";
 
 interface PopupWarningsProps {
   isBlacklist: boolean;
@@ -135,34 +126,7 @@ function PopupWarnings({ isBlacklist, nativeStatus }: PopupWarningsProps) {
   return (
     <>
       <BrowserControlCard />
-      {nativeStatus.status === "not_installed" && (
-        <Alert
-          type="info"
-          showIcon={false}
-          content={
-            <div>
-              {"Userscripts work now. To let coding agents use this browser, "}
-              <a href={AGENT_TOOLS_SETUP_URL} target="_blank" rel="noreferrer">
-                {"set up agent control"}
-              </a>
-              {"."}
-            </div>
-          }
-        />
-      )}
-      {nativeStatus.status !== "connected" && nativeStatus.status !== "not_installed" && (
-        <Alert
-          type={nativeStatus.status === "connecting" ? "info" : "warning"}
-          content={
-            <div>
-              {"Browser Control"} {nativeStatus.status}
-              {". Host: "}
-              {nativeStatus.hostName}
-              {nativeStatus.lastError ? ` (${nativeStatus.lastError})` : ""}
-            </div>
-          }
-        />
-      )}
+      <BrowserControlSetupHint nativeStatus={nativeStatus} />
       {warningMessageHTML && (
         <Alert
           type="warning"

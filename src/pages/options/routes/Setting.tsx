@@ -4,6 +4,7 @@ import prettier from "prettier/standalone";
 import * as babel from "prettier/parser-babel";
 import prettierPluginEstree from "prettier/plugins/estree";
 import RuntimeSetting from "@App/pages/components/RuntimeSetting";
+import BrowserControlStatusCard from "@App/pages/components/BrowserControlStatusCard";
 import i18n from "i18next";
 import { useTranslation } from "react-i18next";
 import Logger from "@App/app/logger/logger";
@@ -400,6 +401,8 @@ function Setting() {
 
       {/* 运行时设置 */}
       <RuntimeSetting />
+
+      <BrowserControlStatusCard />
 
       {/* 安全设置 */}
       <Card title={t("security")} bordered={false}>

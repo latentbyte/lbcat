@@ -5,6 +5,8 @@ import {
   disconnect,
   initNativeMessaging,
   focusNativeTab,
+  getNativeMessagingStatus,
+  retryNativeConnection,
   limitNativeResponse,
   normalizeNativeTabEvent,
   tabToBrowserControlTab,
@@ -2177,5 +2179,53 @@ describe("原生消息并发控制", () => {
         payload: expect.objectContaining({ cmd: "page.exec", data: { result: null } }),
       })
     );
+  });
+});
+
+describe("设置页手动重连浏览器控制", () => {
+  const stubChrome = (connectNative: () => unknown) =>
+    vi.stubGlobal("chrome", {
+      action: { setBadgeText: vi.fn(), setBadgeBackgroundColor: vi.fn(), setTitle: vi.fn() },
+      runtime: { connectNative, onMessage: { addListener: vi.fn() } },
+      tabs: { onRemoved: { addListener: vi.fn(), removeListener: vi.fn() } },
+    });
+
+  afterEach(() => {
+    disconnect();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("未安装时重试立即重新连接，不等 60 秒退避", () => {
+    vi.useFakeTimers();
+    const connectNative = vi.fn(() => {
+      throw new Error("Specified native messaging host not found.");
+    });
+    stubChrome(connectNative);
+    initNativeMessaging({} as ScriptService);
+    expect(connectNative).toHaveBeenCalledTimes(1);
+    expect(getNativeMessagingStatus().status).toBe("not_installed");
+
+    const status = retryNativeConnection();
+
+    expect(connectNative).toHaveBeenCalledTimes(2);
+    expect(status.status).toBe("not_installed");
+    // 退避计时器只保留一个
+    vi.advanceTimersByTime(60_000);
+    expect(connectNative).toHaveBeenCalledTimes(3);
+  });
+
+  it("已连接时重试不重复建立连接", () => {
+    const connectNative = vi.fn(() => ({
+      postMessage: vi.fn(),
+      disconnect: vi.fn(),
+      onMessage: { addListener: vi.fn() },
+      onDisconnect: { addListener: vi.fn() },
+    }));
+    stubChrome(connectNative);
+    initNativeMessaging({} as ScriptService);
+
+    expect(retryNativeConnection().status).toBe("connected");
+    expect(connectNative).toHaveBeenCalledTimes(1);
   });
 });
