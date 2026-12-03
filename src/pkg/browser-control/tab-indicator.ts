@@ -56,7 +56,7 @@ export class TabIndicatorController {
   private restored = new Set<number>();
   // 所有设置过标签专属徽标且尚未关闭的标签
   private painted = new Set<number>();
-  // resume 读取旧记录之前不写入，避免覆盖上一进程的记录
+  // resume 读取旧记录之前不写入，避免覆盖上一进程的记录；读取失败时本进程不再写入，保留旧记录
   private resumed = false;
 
   constructor(

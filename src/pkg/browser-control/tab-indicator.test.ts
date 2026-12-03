@@ -139,6 +139,24 @@ describe("服务进程重启后的徽标", () => {
     expect(after.deps.setBadge).toHaveBeenCalledWith(2, { text: "●", color: "#4CAF50", title: "connected" });
   });
 
+  it("读取旧记录期间绘制的标签不会被覆盖或重复恢复", async () => {
+    const store = { tabs: [1, 2] };
+    const { deps, instance } = controller(store);
+    let release!: () => void;
+    deps.loadPaintedTabs.mockImplementationOnce(
+      () => new Promise<number[]>((resolve) => (release = () => resolve([...store.tabs])))
+    );
+    const resumed = instance.resume();
+    instance.apply(new Map([[2, owned("s2", "claude")]]));
+    expect(deps.savePaintedTabs).not.toHaveBeenCalled();
+    deps.setBadge.mockClear();
+    release();
+    await resumed;
+    expect(deps.setBadge).toHaveBeenCalledTimes(1);
+    expect(deps.setBadge).toHaveBeenCalledWith(1, { text: "●", color: "#4CAF50", title: "connected" });
+    expect(store.tabs.sort()).toEqual([1, 2]);
+  });
+
   it("重启前已关闭的标签不再跟踪", async () => {
     const store = { tabs: [7] };
     const { deps, instance } = controller(store);
