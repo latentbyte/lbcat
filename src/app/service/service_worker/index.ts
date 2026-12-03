@@ -27,6 +27,7 @@ import { extensionEnv, getExtensionUserAgentData } from "../extension/extension_
 import { cleanupStaleTempStorageEntries } from "./temp";
 import { setUninstallPage } from "./uninstall-page";
 import { notifyExtensionUpdated } from "./product-page";
+import { openFirstRunPage } from "./first-run";
 
 // service worker的管理器
 export default class ServiceWorkerManager {
@@ -239,7 +240,10 @@ export default class ServiceWorkerManager {
           console.error("chrome.runtime.lastError in chrome.runtime.onInstalled:", lastError);
           // chrome.runtime.onInstalled API出错不进行后续处理
         }
-        // 安装或更新时不自动打开页面，更新只弹出通知
+        // 安装时打开一次选项页（首次引导从 Agent 设置开始），更新只弹出通知
+        if (details.reason === "install") {
+          openFirstRunPage();
+        }
         initLocalesPromise.then(() => {
           if (details.reason === "update") {
             notifyExtensionUpdated();
