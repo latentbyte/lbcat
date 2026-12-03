@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import type { CallBackProps, Props as JoyrideProps } from "react-joyride";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { initLanguage } from "@App/locales/locales";
 import SiderGuide, { type GuideStep } from "./SiderGuide";
@@ -24,6 +24,10 @@ function renderGuide() {
     <MemoryRouter initialEntries={["/"]}>
       <SiderGuide />
       <CurrentPath />
+      <Routes>
+        <Route path="/" element={<div className="menu-script" />} />
+        <Route path="/setting" element={<div className="browser-control-status" />} />
+      </Routes>
     </MemoryRouter>
   );
 }
@@ -62,12 +66,15 @@ describe("首次使用引导", () => {
     );
   });
 
-  it("下一步和上一步都会切到目标所在的页面", () => {
+  it("下一步和上一步都会切到目标所在的页面，并把目标滚到可见处", () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
     renderGuide();
 
     step("next", 0);
     expect(screen.getByTestId("path")).toHaveTextContent("/setting");
     expect(joyride.stepIndex).toBe(1);
+    expect(scrollIntoView.mock.contexts.at(-1)).toHaveClass("browser-control-status");
 
     step("next", 1);
     expect(screen.getByTestId("path")).toHaveTextContent(/^\/$/);

@@ -11,9 +11,17 @@ import { AgentSetupLinkText } from "../BrowserControlSetupHint";
 // each step names the options route its target lives on, so next and back land on the right page
 export type GuideStep = Step & { route: string };
 
+// Joyride's own scrolling moves the whole layout, so bring targets below the fold (the Browser Control card) into view here
+function scrollToTarget(target: Step["target"] | undefined) {
+  if (typeof target === "string" && target !== "body") {
+    document.querySelector(target)?.scrollIntoView({ block: "center" });
+  }
+}
+
 const SiderGuide: React.ForwardRefRenderFunction<{ open: () => void }, object> = (_props, ref) => {
   const { t } = useTranslation();
   const [stepIndex, setStepIndex] = useState(0);
+  const [pendingStep, setPendingStep] = useState<number | null>(null);
   const [initRoute, setInitRoute] = useState<Partial<Path>>({ pathname: "/" });
   const [run, setRun] = useState(false);
   const navigate = useNavigate();
@@ -52,8 +60,6 @@ const SiderGuide: React.ForwardRefRenderFunction<{ open: () => void }, object> =
       content: <AgentSetupLinkText text={t("browser_control.guide_content")} />,
       target: ".browser-control-status",
       placement: "top",
-      // the card sits below the other settings
-      disableScrolling: false,
     },
     {
       route: "/",
@@ -126,6 +132,18 @@ const SiderGuide: React.ForwardRefRenderFunction<{ open: () => void }, object> =
     },
   ];
 
+  // Joyride looks for the next target as soon as stepIndex changes, so wait until its route has rendered
+  const pending = pendingStep === null ? undefined : steps[pendingStep];
+  const pendingRoute = pending?.route;
+  const pendingTarget = pending?.target;
+  useEffect(() => {
+    if (pendingStep !== null && pendingRoute === location.pathname) {
+      scrollToTarget(pendingTarget);
+      setStepIndex(pendingStep);
+      setPendingStep(null);
+    }
+  }, [location.pathname, pendingRoute, pendingStep, pendingTarget]);
+
   const gotoNavigate = (go: Partial<Path>) => {
     if (go.pathname !== location.pathname) {
       return navigate(go);
@@ -146,11 +164,18 @@ const SiderGuide: React.ForwardRefRenderFunction<{ open: () => void }, object> =
           setGuideMode(false);
           setRun(false);
           setStepIndex(0);
+          setPendingStep(null);
           gotoNavigate(initRoute);
         } else if ((data.action === "next" || data.action === "prev") && data.lifecycle === "complete") {
           const next = data.index + (data.action === "next" ? 1 : -1);
-          if (steps[next]) gotoNavigate({ pathname: steps[next].route });
-          setStepIndex(next);
+          const route = steps[next]?.route;
+          if (route && route !== location.pathname) {
+            navigate({ pathname: route });
+            setPendingStep(next);
+          } else {
+            scrollToTarget(steps[next]?.target);
+            setStepIndex(next);
+          }
         } else if (data.action === "start" && data.lifecycle === "init") {
           gotoNavigate({ pathname: steps[0].route });
           setInitRoute({
