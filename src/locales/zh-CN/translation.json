@@ -414,7 +414,7 @@
   "back": "上一步",
   "last": "完成",
   "start_guide_title": "欢迎使用LBcat扩展",
-  "start_guide_content": "接下来我们将为您介绍LBcat的基本使用方法",
+  "start_guide_content": "LBcat 可以运行用户脚本，也能让编程 Agent 使用此浏览器。我们先介绍 Agent 设置，再带您了解脚本。",
   "guide_installed_scripts": "你所安装的脚本将会在这里显示",
   "guide_script_list_title": "脚本市场",
   "guide_script_list_content": "可以从<Link href=\"https://scriptcat.org/search\">脚本市场</Link>中安装脚本，LBcat除了支持用户脚本以外，还支持<Link href=\"https://docs.scriptcat.org/docs/dev/background/\">后台脚本</Link>",
@@ -806,6 +806,7 @@
   "browser_control": {
     "title": "Browser Control",
     "setup_not_installed": "用户脚本已可使用。如需让编程 Agent 使用此浏览器，请<link>设置 Agent 控制</link>。",
+    "guide_content": "Browser Control 让编程 Agent 可以使用此浏览器。此卡片显示是否已连接。如果显示未安装，请<link>设置 Agent 控制</link>。",
     "status_detail": "Browser Control：{{state}}。主机：{{host}}",
     "state": {
       "connected": "已连接",

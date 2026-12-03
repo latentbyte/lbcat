@@ -11,27 +11,31 @@ export interface NativeMessagingStatusResponse {
 
 export const AGENT_TOOLS_SETUP_URL = "https://github.com/latentbyte/lbcat#install";
 
+// the link sits mid-sentence and moves with word order, so the copy marks it with <link>
+export function AgentSetupLinkText({ text }: { text: string }) {
+  const [before, rest = ""] = text.split("<link>");
+  const [label, after] = rest.split("</link>");
+  return (
+    <div>
+      {before}
+      <a href={AGENT_TOOLS_SETUP_URL} target="_blank" rel="noreferrer">
+        {label}
+      </a>
+      {after}
+    </div>
+  );
+}
+
 // setup hint for the Browser Control native host, shared by the popup and the options page
 function BrowserControlSetupHint({ nativeStatus }: { nativeStatus: NativeMessagingStatusResponse }) {
   const { t } = useTranslation();
   if (nativeStatus.status === "connected") return null;
   if (nativeStatus.status === "not_installed") {
-    // the link sits mid-sentence and moves with word order, so the copy marks it with <link>
-    const [before, rest = ""] = t("browser_control.setup_not_installed").split("<link>");
-    const [label, after] = rest.split("</link>");
     return (
       <Alert
         type="info"
         showIcon={false}
-        content={
-          <div>
-            {before}
-            <a href={AGENT_TOOLS_SETUP_URL} target="_blank" rel="noreferrer">
-              {label}
-            </a>
-            {after}
-          </div>
-        }
+        content={<AgentSetupLinkText text={t("browser_control.setup_not_installed")} />}
       />
     );
   }

@@ -1,0 +1,87 @@
+import { act, cleanup, render, screen } from "@testing-library/react";
+import type { CallBackProps, Props as JoyrideProps } from "react-joyride";
+import { MemoryRouter, useLocation } from "react-router-dom";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { initLanguage } from "@App/locales/locales";
+import SiderGuide, { type GuideStep } from "./SiderGuide";
+
+let joyride: JoyrideProps;
+vi.mock("react-joyride", () => ({
+  default: (props: JoyrideProps) => {
+    joyride = props;
+    return null;
+  },
+  STATUS: { FINISHED: "finished", SKIPPED: "skipped" },
+}));
+vi.mock("@App/pages/store/AppContext", () => ({ useAppContext: () => ({ setGuideMode: vi.fn() }) }));
+
+function CurrentPath() {
+  return <div data-testid="path">{useLocation().pathname}</div>;
+}
+
+function renderGuide() {
+  render(
+    <MemoryRouter initialEntries={["/"]}>
+      <SiderGuide />
+      <CurrentPath />
+    </MemoryRouter>
+  );
+}
+
+const steps = () => joyride.steps as GuideStep[];
+
+function step(action: "next" | "prev", index: number) {
+  act(() => joyride.callback!({ action, index, lifecycle: "complete", status: "running" } as CallBackProps));
+}
+
+describe("首次使用引导", () => {
+  beforeAll(() => {
+    initLanguage("en-US");
+  });
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.stubGlobal("chrome", { extension: { inIncognitoContext: false } });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("首次打开选项页时自动开始，并在欢迎后先介绍 Agent 设置", () => {
+    renderGuide();
+
+    expect(joyride.run).toBe(true);
+    expect(steps()[0].content).toMatch(/coding agents/);
+    expect(steps()[1]).toMatchObject({ route: "/setting", target: ".browser-control-status" });
+    render(<>{steps()[1].content}</>);
+    expect(screen.getByRole("link", { name: "set up agent control" })).toHaveAttribute(
+      "href",
+      "https://github.com/latentbyte/lbcat#install"
+    );
+  });
+
+  it("下一步和上一步都会切到目标所在的页面", () => {
+    renderGuide();
+
+    step("next", 0);
+    expect(screen.getByTestId("path")).toHaveTextContent("/setting");
+    expect(joyride.stepIndex).toBe(1);
+
+    step("next", 1);
+    expect(screen.getByTestId("path")).toHaveTextContent(/^\/$/);
+    expect(joyride.stepIndex).toBe(2);
+
+    step("prev", 2);
+    expect(screen.getByTestId("path")).toHaveTextContent("/setting");
+    expect(joyride.stepIndex).toBe(1);
+  });
+
+  it("已经看过引导时不会自动开始", () => {
+    localStorage.setItem("firstUse", "false");
+    renderGuide();
+
+    expect(joyride.run).toBe(false);
+  });
+});

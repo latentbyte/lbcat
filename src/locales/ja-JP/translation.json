@@ -414,7 +414,7 @@
   "back": "戻る",
   "last": "完了",
   "start_guide_title": "LBcat拡張機能へようこそ",
-  "start_guide_content": "次に、LBcatの基本的な使用方法をご紹介します",
+  "start_guide_content": "LBcatはユーザースクリプトを実行し、コーディングエージェントにこのブラウザーを使わせることもできます。まずエージェントの設定、次にスクリプトの使い方をご紹介します。",
   "guide_installed_scripts": "インストールしたスクリプトはここに表示されます",
   "guide_script_list_title": "スクリプトセンター",
   "guide_script_list_content": "<Link href=\"https://scriptcat.org/ja/search\">スクリプトセンター</Link>からスクリプトをインストールできます。LBcatはユーザースクリプトに加えて<Link href=\"https://docs.scriptcat.org/docs/dev/background/\">バックグラウンドスクリプト</Link>もサポートしています",
@@ -768,6 +768,7 @@
   "browser_control": {
     "title": "Browser Control",
     "setup_not_installed": "ユーザースクリプトは使用できます。コーディングエージェントにこのブラウザーを使わせるには、<link>エージェント制御を設定</link>してください。",
+    "guide_content": "Browser Controlを使うと、コーディングエージェントがこのブラウザーで作業できます。このカードに接続状態が表示されます。未インストールと表示されている場合は、<link>エージェント制御を設定</link>してください。",
     "status_detail": "Browser Control: {{state}}。ホスト: {{host}}",
     "state": {
       "connected": "接続済み",

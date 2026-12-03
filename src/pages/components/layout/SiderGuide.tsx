@@ -6,6 +6,10 @@ import type { Path } from "react-router-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import CustomTrans from "../CustomTrans";
 import { useAppContext } from "@App/pages/store/AppContext";
+import { AgentSetupLinkText } from "../BrowserControlSetupHint";
+
+// each step names the options route its target lives on, so next and back land on the right page
+export type GuideStep = Step & { route: string };
 
 const SiderGuide: React.ForwardRefRenderFunction<{ open: () => void }, object> = (_props, ref) => {
   const { t } = useTranslation();
@@ -33,78 +37,94 @@ const SiderGuide: React.ForwardRefRenderFunction<{ open: () => void }, object> =
     }
   }, []);
 
-  const steps: Array<Step> = [
+  const steps: Array<GuideStep> = [
     {
+      route: "/",
       title: t("start_guide_title"),
       content: t("start_guide_content"),
       target: "body",
       placement: "center",
     },
     {
+      // agent setup comes first: it is why people install LBcat
+      route: "/setting",
+      title: t("browser_control.title"),
+      content: <AgentSetupLinkText text={t("browser_control.guide_content")} />,
+      target: ".browser-control-status",
+      placement: "top",
+      // the card sits below the other settings
+      disableScrolling: false,
+    },
+    {
+      route: "/",
       title: t("installed_scripts"),
       content: t("guide_installed_scripts"),
       target: ".menu-script",
     },
     {
+      route: "/",
       content: <CustomTrans i18nKey="guide_script_list_content" />,
       target: "#script-list",
       title: t("guide_script_list_title"),
       placement: "center",
     },
-  ];
-
-  steps.push(
     {
+      route: "/",
       target: ".script-sort",
       title: t("guide_script_list_sort_title"),
       content: t("guide_script_list_sort_content"),
     },
     {
+      route: "/",
       content: t("guide_script_list_enable_content"),
       target: ".script-enable",
       title: t("guide_script_list_enable_title"),
     },
     {
+      route: "/",
       content: t("guide_script_list_apply_to_run_status_content"),
       target: ".apply_to_run_status",
       title: t("guide_script_list_apply_to_run_status_title"),
     },
     {
+      route: "/",
       target: ".script-updatetime",
       title: t("guide_script_list_update_title"),
       content: <CustomTrans i18nKey="guide_script_list_update_content" />,
     },
     {
+      route: "/",
       target: ".script-action",
       title: t("guide_script_list_action_title"),
       content: <CustomTrans i18nKey="guide_script_list_action_content" />,
-    }
-  );
-
-  steps.push(
+    },
     {
+      route: "/tools",
       target: ".menu-tools",
       title: t("guide_tools_title"),
       content: t("guide_tools_content"),
       placement: "auto",
     },
     {
+      route: "/tools",
       target: ".tools .backup",
       title: t("guide_tools_backup_title"),
       content: t("guide_tools_backup_content"),
     },
     {
+      route: "/setting",
       target: ".menu-setting",
       title: t("guide_setting_title"),
       content: t("guide_setting_content"),
       placement: "auto",
     },
     {
+      route: "/setting",
       target: ".setting .sync",
       title: t("guide_setting_sync_title"),
       content: t("guide_setting_sync_content"),
-    }
-  );
+    },
+  ];
 
   const gotoNavigate = (go: Partial<Path>) => {
     if (go.pathname !== location.pathname) {
@@ -127,22 +147,12 @@ const SiderGuide: React.ForwardRefRenderFunction<{ open: () => void }, object> =
           setRun(false);
           setStepIndex(0);
           gotoNavigate(initRoute);
-        } else if (data.action === "next" && data.lifecycle === "complete") {
-          switch (data.index) {
-            case 7:
-              gotoNavigate({ pathname: "/tools" });
-              break;
-            case 9:
-              gotoNavigate({ pathname: "/setting" });
-              break;
-            default:
-              break;
-          }
-          setStepIndex(data.index + 1);
-        } else if (data.action === "prev" && data.lifecycle === "complete") {
-          setStepIndex(data.index - 1);
+        } else if ((data.action === "next" || data.action === "prev") && data.lifecycle === "complete") {
+          const next = data.index + (data.action === "next" ? 1 : -1);
+          if (steps[next]) gotoNavigate({ pathname: steps[next].route });
+          setStepIndex(next);
         } else if (data.action === "start" && data.lifecycle === "init") {
-          gotoNavigate({ pathname: "/" });
+          gotoNavigate({ pathname: steps[0].route });
           setInitRoute({
             pathname: location.pathname,
             search: location.search,

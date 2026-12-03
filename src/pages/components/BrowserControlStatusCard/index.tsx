@@ -42,7 +42,8 @@ function BrowserControlStatusCard() {
   };
 
   return (
-    <Card title={t("browser_control.title")} bordered={false}>
+    // the first-run tour points at this card by its class
+    <Card className="browser-control-status" title={t("browser_control.title")} bordered={false}>
       <Space direction="vertical" style={{ width: "100%" }}>
         <Space>
           <Tag color={stateColor[status.status]}>{t(`browser_control.state.${status.status}`)}</Tag>

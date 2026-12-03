@@ -414,7 +414,7 @@
   "back": "Zurück",
   "last": "Fertig",
   "start_guide_title": "Willkommen bei der LBcat-Erweiterung",
-  "start_guide_content": "Als nächstes stellen wir Ihnen die grundlegende Verwendung von LBcat vor",
+  "start_guide_content": "LBcat führt Benutzerskripte aus und lässt Coding-Agenten in diesem Browser arbeiten. Wir beginnen mit der Agenten-Einrichtung und zeigen Ihnen danach Ihre Skripte.",
   "guide_installed_scripts": "Ihre installierten Skripte werden hier angezeigt",
   "guide_script_list_title": "Skript-Markt",
   "guide_script_list_content": "Sie können Skripte aus dem <Link href=\"https://scriptcat.org/de/search\">Skript-Markt</Link> installieren. LBcat unterstützt neben Benutzerskripten auch <Link href=\"https://docs.scriptcat.org/en/docs/dev/background/\">Hintergrundskripte</Link>",
@@ -768,6 +768,7 @@
   "browser_control": {
     "title": "Browser Control",
     "setup_not_installed": "Benutzerskripte funktionieren bereits. Damit Coding-Agenten diesen Browser nutzen können, <link>richten Sie die Agentensteuerung ein</link>.",
+    "guide_content": "Mit Browser Control können Coding-Agenten in diesem Browser arbeiten. Diese Karte zeigt, ob die Verbindung steht. Steht hier „Nicht installiert“, <link>richten Sie die Agentensteuerung ein</link>.",
     "status_detail": "Browser Control: {{state}}. Host: {{host}}",
     "state": {
       "connected": "Verbunden",

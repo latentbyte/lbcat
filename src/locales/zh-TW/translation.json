@@ -414,7 +414,7 @@
   "back": "上一步",
   "last": "完成",
   "start_guide_title": "歡迎使用LBcat擴充功能",
-  "start_guide_content": "接下來我們將為您介紹LBcat的基本使用方法",
+  "start_guide_content": "LBcat 可以執行使用者腳本，也能讓程式設計 Agent 使用此瀏覽器。我們先介紹 Agent 設定，再帶您了解腳本。",
   "guide_installed_scripts": "您所安裝的腳本將會在這裡顯示",
   "guide_script_list_title": "腳本中心",
   "guide_script_list_content": "可以從<Link href=\"https://scriptcat.org/zh-TW/search\">腳本中心</Link>中安裝腳本，LBcat除了支援使用者腳本外，還支援<Link href=\"https://docs.scriptcat.org/docs/dev/background/\">背景腳本</Link>",
@@ -768,6 +768,7 @@
   "browser_control": {
     "title": "Browser Control",
     "setup_not_installed": "使用者腳本已可使用。若要讓程式設計 Agent 使用此瀏覽器，請<link>設定 Agent 控制</link>。",
+    "guide_content": "Browser Control 讓程式設計 Agent 可以使用此瀏覽器。此卡片顯示是否已連線。如果顯示未安裝，請<link>設定 Agent 控制</link>。",
     "status_detail": "Browser Control：{{state}}。主機：{{host}}",
     "state": {
       "connected": "已連線",
