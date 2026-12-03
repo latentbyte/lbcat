@@ -1,0 +1,4 @@
+Hand a tab to your agent from the popup: click "Allow and copy for agent" on the tab you are looking at, then paste the text into your agent's chat. The agent works in that tab right away, with no agent window or new session needed.
+bctl script status shows whether LBcat can run your userscripts in that browser, and why not if it can't.
+Firefox and Zen: turning userscript access off and back on no longer stops scripts until the browser restarts.
+More menus, notifications and page titles say LBcat instead of ScriptCat.

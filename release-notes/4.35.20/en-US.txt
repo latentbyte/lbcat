@@ -1,0 +1,4 @@
+LBcat is now on Firefox Add-ons, and Firefox installs get their updates from there.
+When an agent walks you through a page with a guide card, what you type in the card stays in the card. Sites with keyboard shortcuts, such as Gmail, no longer grab the keys.
+In Firefox, long guide cards keep their reply field and buttons on screen.
+Firefox and Zen: userscripts start running as soon as you allow them in the add-on settings, without restarting the browser.
