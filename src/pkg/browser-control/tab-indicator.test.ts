@@ -12,10 +12,14 @@ function owned(sessionId: string, label?: string, paused = false): TabIndicator 
   return { kind: "owned", sessionId, label, paused, expiresAt: 5000 };
 }
 
-function controller() {
+function controller(store: { tabs: number[] } = { tabs: [] }) {
   const deps = {
     setBadge: vi.fn<TabIndicatorDependencies["setBadge"]>(async () => {}),
     setOverlay: vi.fn<TabIndicatorDependencies["setOverlay"]>(async () => {}),
+    loadPaintedTabs: vi.fn<TabIndicatorDependencies["loadPaintedTabs"]>(async () => [...store.tabs]),
+    savePaintedTabs: vi.fn<TabIndicatorDependencies["savePaintedTabs"]>(async (tabIds) => {
+      store.tabs = tabIds;
+    }),
   };
   const instance = new TabIndicatorController(deps, { text: "●", color: "#4CAF50", title: "connected" });
   return { deps, instance };
@@ -100,6 +104,60 @@ describe("代理标签标识", () => {
       ])
     );
     expect(instance.nextExpiry()).toBe(900);
+  });
+});
+
+describe("服务进程重启后的徽标", () => {
+  it("重启后把上次留下标签专属徽标的标签恢复为当前全局徽标", async () => {
+    const store = { tabs: [] as number[] };
+    const before = controller(store);
+    await before.instance.resume();
+    before.instance.apply(
+      new Map([
+        [1, owned("s1")],
+        [2, owned("s2")],
+      ])
+    );
+    before.instance.apply(new Map([[2, owned("s2")]]));
+    before.instance.setNotes(new Map([[3, 1]]));
+    expect(store.tabs.sort()).toEqual([1, 2, 3]);
+
+    // 重启：内存状态丢失，浏览器仍保留各标签的专属徽标；标签 2 的租约在停机期间结束
+    const after = controller(store);
+    after.instance.setDefaults({ text: "×", color: "#F44336", title: "disconnected" });
+    after.instance.setNotes(new Map([[3, 1]]));
+    after.deps.setBadge.mockClear();
+    await after.instance.resume();
+    expect(after.deps.setBadge).toHaveBeenCalledTimes(2);
+    expect(after.deps.setBadge).toHaveBeenCalledWith(1, { text: "×", color: "#F44336", title: "disconnected" });
+    expect(after.deps.setBadge).toHaveBeenCalledWith(2, { text: "×", color: "#F44336", title: "disconnected" });
+    expect(store.tabs.sort()).toEqual([1, 2, 3]);
+
+    after.deps.setBadge.mockClear();
+    after.instance.setDefaults({ text: "●", color: "#4CAF50", title: "connected" });
+    expect(after.deps.setBadge).toHaveBeenCalledWith(1, { text: "●", color: "#4CAF50", title: "connected" });
+    expect(after.deps.setBadge).toHaveBeenCalledWith(2, { text: "●", color: "#4CAF50", title: "connected" });
+  });
+
+  it("重启前已关闭的标签不再跟踪", async () => {
+    const store = { tabs: [7] };
+    const { deps, instance } = controller(store);
+    deps.setBadge.mockRejectedValueOnce(new Error("No tab with id: 7"));
+    await instance.resume();
+    expect(store.tabs).toEqual([]);
+    deps.setBadge.mockClear();
+    instance.setDefaults({ text: "×", color: "#F44336", title: "disconnected" });
+    expect(deps.setBadge).not.toHaveBeenCalled();
+  });
+
+  it("标签关闭后从记录中移除", async () => {
+    const store = { tabs: [] as number[] };
+    const { instance } = controller(store);
+    await instance.resume();
+    instance.apply(new Map([[1, owned("s1")]]));
+    expect(store.tabs).toEqual([1]);
+    instance.forget(1);
+    expect(store.tabs).toEqual([]);
   });
 });
 

@@ -15,6 +15,9 @@ export type IndicatorPresentation = { text: string; color: string; title: string
 export interface TabIndicatorDependencies {
   setBadge(tabId: number, badge: BadgeView): Promise<void>;
   setOverlay(tabId: number, overlay: OverlayView | null): Promise<void>;
+  // 浏览器在服务进程重启后仍保留标签专属徽标，记录这些标签以便重启后重绘
+  loadPaintedTabs(): Promise<number[]>;
+  savePaintedTabs(tabIds: number[]): Promise<void>;
 }
 
 function sessionColor(sessionId: string): string {
@@ -51,6 +54,10 @@ export class TabIndicatorController {
   private notes = new Map<number, number>();
   // 曾设置过标签专属徽标、现已恢复默认的标签，需要跟随全局徽标颜色
   private restored = new Set<number>();
+  // 所有设置过标签专属徽标且尚未关闭的标签
+  private painted = new Set<number>();
+  // resume 读取旧记录之前不写入，避免覆盖上一进程的记录
+  private resumed = false;
 
   constructor(
     private readonly deps: TabIndicatorDependencies,
@@ -96,6 +103,27 @@ export class TabIndicatorController {
     this.current.delete(tabId);
     this.notes.delete(tabId);
     this.restored.delete(tabId);
+    if (this.painted.delete(tabId)) this.savePainted();
+  }
+
+  // 服务进程启动时调用：上一进程留下专属徽标、现在没有标识的标签恢复为当前全局徽标
+  async resume(): Promise<void> {
+    const tabIds = await this.deps.loadPaintedTabs();
+    await Promise.all(
+      tabIds.map(async (tabId) => {
+        if (this.painted.has(tabId)) return;
+        this.painted.add(tabId);
+        this.restored.add(tabId);
+        try {
+          await this.deps.setBadge(tabId, { ...this.defaults });
+        } catch {
+          // 标签已在停机期间关闭
+          this.forget(tabId);
+        }
+      })
+    );
+    this.resumed = true;
+    this.savePainted();
   }
 
   setDefaults(defaults: BadgeView): void {
@@ -128,12 +156,21 @@ export class TabIndicatorController {
     const badge = this.badge(tabId);
     if (badge) this.restored.delete(tabId);
     else this.restored.add(tabId);
+    if (!this.painted.has(tabId)) {
+      this.painted.add(tabId);
+      this.savePainted();
+    }
     this.run(this.deps.setBadge(tabId, badge ?? { ...this.defaults }));
   }
 
   private drawOverlay(tabId: number, indicator: TabIndicator): void {
     const { label, color, paused } = presentIndicator(indicator);
     this.run(this.deps.setOverlay(tabId, indicator.kind === "owned" ? { label, color, paused } : null));
+  }
+
+  private savePainted(): void {
+    if (!this.resumed) return;
+    this.run(this.deps.savePaintedTabs([...this.painted]));
   }
 
   private run(promise: Promise<void>): void {

@@ -19,6 +19,9 @@ import {
   type TabAccessResponse,
 } from "@App/pkg/browser-control/tab-access-message";
 
+// 浏览器会话内有效，与标签专属徽标的生命周期一致
+const PAINTED_TABS_KEY = "browserControl.paintedTabs";
+
 export const agentTabIndicators = new TabIndicatorController(
   {
     setBadge: async (tabId, { text, color, title }) => {
@@ -44,6 +47,13 @@ export const agentTabIndicators = new TabIndicatorController(
           },
         ],
       });
+    },
+    loadPaintedTabs: async () => {
+      const stored = await chrome.storage.session.get(PAINTED_TABS_KEY);
+      return (stored[PAINTED_TABS_KEY] as number[] | undefined) ?? [];
+    },
+    savePaintedTabs: async (tabIds) => {
+      await chrome.storage.session.set({ [PAINTED_TABS_KEY]: tabIds });
     },
   },
   { text: "", color: "#000000", title: "LBcat" }
@@ -137,6 +147,7 @@ function isExtensionPage(sender: chrome.runtime.MessageSender): boolean {
 }
 
 export function initAgentTabAccess() {
+  agentTabIndicators.resume().catch(warn);
   agentWindowService.subscribe((indicators) => {
     agentTabIndicators.apply(indicators);
     scheduleExpiryRefresh();
