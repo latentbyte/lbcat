@@ -37,6 +37,22 @@ if (!hash.length) {
   hash = hash.substring(1);
 }
 
+// keys of the menu items below that are routes
+const MENU_ROUTES = [
+  "/",
+  "/subscribe",
+  "/agent/chat",
+  "/agent/provider",
+  "/agent/skills",
+  "/agent/mcp",
+  "/agent/tasks",
+  "/agent/opfs",
+  "/agent/settings",
+  "/logger",
+  "/tools",
+  "/setting",
+] as const;
+
 const Sider: React.FC = () => {
   const [menuSelect, setMenuSelect] = useState(hash);
   const [collapsed, setCollapsed] = useState(localStorage.collapsed === "true");
@@ -53,7 +69,7 @@ const Sider: React.FC = () => {
   return (
     <HashRouter>
       <SiderGuide ref={guideRef} />
-      <RouteMenuSync onRoute={setMenuSelect} />
+      <RouteMenuSync routes={MENU_ROUTES} onRoute={setMenuSelect} />
       <Layout.Sider collapsed={collapsed} width={170}>
         <div className="tw-flex tw-flex-col tw-justify-between tw-h-full">
           <Menu
