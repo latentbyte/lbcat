@@ -1,5 +1,6 @@
 import { Button, Card, Select, Space, Typography } from "@arco-design/web-react";
 import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { AgentSessionView, TabAccessView, TabGrant } from "@App/pkg/browser-control/agent-window";
 import { resolveBrowserControlIdentity } from "@App/pkg/browser-control/identity";
 import { agentTabHandoff, grantForHandoff } from "@App/pkg/browser-control/tab-handoff";
@@ -48,6 +49,7 @@ function grantFromValue(value: string): TabGrant | undefined {
 }
 
 function AgentAccessCard() {
+  const { t } = useTranslation();
   const [view, setView] = useState<TabAccessView>();
   const [error, setError] = useState("");
   const [tab, setTab] = useState<chrome.tabs.Tab>();
@@ -100,7 +102,7 @@ function AgentAccessCard() {
   return (
     <Card
       size="small"
-      title="Agent access"
+      title={t("browser_control.access.title")}
       style={{ marginBottom: 8 }}
       bodyStyle={{ display: "flex", flexDirection: "column", gap: 6 }}
     >
@@ -110,24 +112,24 @@ function AgentAccessCard() {
             style={{ display: "inline-block", width: 8, height: 8, borderRadius: 4, background: ownerStyle.color }}
           />
           <Typography.Text style={{ fontSize: 12 }}>
-            {`${ownerStyle.label}${owner.paused ? " (paused)" : ""}`}
+            {owner.paused ? t("browser_control.access.paused", { label: ownerStyle.label }) : ownerStyle.label}
           </Typography.Text>
           <Button
             size="mini"
             onClick={() => run({ action: owner.paused ? "resume" : "pause", tabId, sessionId: owner.sessionId })}
           >
-            {owner.paused ? "Resume" : "Pause"}
+            {owner.paused ? t("browser_control.access.resume") : t("browser_control.access.pause")}
           </Button>
           <Button size="mini" onClick={() => run({ action: "release", tabId })}>
-            {"Release tab"}
+            {t("browser_control.access.release_tab")}
           </Button>
           <Button size="mini" status="danger" onClick={() => run({ action: "end", tabId, sessionId: owner.sessionId })}>
-            {"End session"}
+            {t("browser_control.access.end_session")}
           </Button>
         </Space>
       ) : (
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          {"No agent is using this tab"}
+          {t("browser_control.access.no_agent")}
         </Typography.Text>
       )}
       <Select
@@ -136,23 +138,25 @@ function AgentAccessCard() {
         onChange={(value: string) => run({ action: "grant", tabId, grant: grantFromValue(value) })}
       >
         <Select.Option value="default">
-          {view.inAgentWindow ? "Default: agent window tab" : "Default: no agent access"}
+          {view.inAgentWindow
+            ? t("browser_control.access.default_agent_window")
+            : t("browser_control.access.default_no_access")}
         </Select.Option>
-        <Select.Option value="off">{"Off: block all agents"}</Select.Option>
-        <Select.Option value="all">{"Allow all agents"}</Select.Option>
+        <Select.Option value="off">{t("browser_control.access.off")}</Select.Option>
+        <Select.Option value="all">{t("browser_control.access.allow_all")}</Select.Option>
         {view.sessions.map((session) => (
           <Select.Option key={session.sessionId} value={`session:${session.sessionId}`}>
-            {`Only ${sessionName(session)}`}
+            {t("browser_control.access.only_session", { name: sessionName(session) })}
           </Select.Option>
         ))}
       </Select>
       <Space size="mini">
         <Button size="mini" type="primary" disabled={!browserName} onClick={copyForAgent}>
-          {handoffGrant ? "Allow and copy for agent" : "Copy for agent"}
+          {handoffGrant ? t("browser_control.access.allow_and_copy") : t("browser_control.access.copy")}
         </Button>
         {copied && (
           <Typography.Text type="success" style={{ fontSize: 12 }}>
-            {"Copied"}
+            {t("browser_control.access.copied")}
           </Typography.Text>
         )}
       </Space>

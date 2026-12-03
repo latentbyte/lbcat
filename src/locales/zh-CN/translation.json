@@ -802,5 +802,40 @@
   "agent_search_engine_tip_bing": "默认搜索引擎，全球覆盖广泛，无需额外配置。",
   "agent_search_engine_tip_duckduckgo": "注重隐私保护的搜索引擎，无需 API Key。",
   "agent_search_engine_tip_baidu": "针对中文内容优化，中文搜索效果更好。",
-  "agent_search_engine_tip_google": "搜索质量更高，需要配置 Google API Key 和自定义搜索引擎 ID。"
+  "agent_search_engine_tip_google": "搜索质量更高，需要配置 Google API Key 和自定义搜索引擎 ID。",
+  "browser_control": {
+    "title": "Browser Control",
+    "setup_not_installed": "用户脚本已可使用。如需让编程代理使用此浏览器，请<link>设置代理控制</link>。",
+    "status_detail": "Browser Control：{{state}}。主机：{{host}}",
+    "state": {
+      "connected": "已连接",
+      "connecting": "连接中",
+      "disconnected": "已断开",
+      "error": "错误",
+      "not_installed": "未安装"
+    },
+    "browser": "浏览器：{{name}}（{{app}}）",
+    "name_placeholder": "浏览器名称，检测到 {{name}}",
+    "saved": "已保存",
+    "reset_done": "已重置",
+    "retry": "重试",
+    "install_hint": "在 macOS 上运行以下命令，然后重启浏览器：",
+    "access": {
+      "title": "代理访问",
+      "paused": "{{label}}（已暂停）",
+      "pause": "暂停",
+      "resume": "继续",
+      "release_tab": "释放标签页",
+      "end_session": "结束会话",
+      "no_agent": "没有代理在使用此标签页",
+      "default_agent_window": "默认：代理窗口标签页",
+      "default_no_access": "默认：不允许代理访问",
+      "off": "关闭：阻止所有代理",
+      "allow_all": "允许所有代理",
+      "only_session": "仅 {{name}}",
+      "allow_and_copy": "允许并复制给代理",
+      "copy": "复制给代理",
+      "copied": "已复制"
+    }
+  }
 }

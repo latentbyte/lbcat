@@ -802,5 +802,40 @@
   "agent_search_engine_tip_bing": "Default search engine with broad global coverage, no extra configuration needed.",
   "agent_search_engine_tip_duckduckgo": "Privacy-focused search engine, no API key required.",
   "agent_search_engine_tip_baidu": "Optimized for Chinese content, better results for Chinese queries.",
-  "agent_search_engine_tip_google": "High-quality search results, requires a Google API Key and Custom Search Engine ID."
+  "agent_search_engine_tip_google": "High-quality search results, requires a Google API Key and Custom Search Engine ID.",
+  "browser_control": {
+    "title": "Browser Control",
+    "setup_not_installed": "Userscripts work now. To let coding agents use this browser, <link>set up agent control</link>.",
+    "status_detail": "Browser Control: {{state}}. Host: {{host}}",
+    "state": {
+      "connected": "Connected",
+      "connecting": "Connecting",
+      "disconnected": "Disconnected",
+      "error": "Error",
+      "not_installed": "Not installed"
+    },
+    "browser": "Browser: {{name}} ({{app}})",
+    "name_placeholder": "browser name, detected {{name}}",
+    "saved": "Saved",
+    "reset_done": "Reset",
+    "retry": "Retry",
+    "install_hint": "On macOS, then restart the browser:",
+    "access": {
+      "title": "Agent access",
+      "paused": "{{label}} (paused)",
+      "pause": "Pause",
+      "resume": "Resume",
+      "release_tab": "Release tab",
+      "end_session": "End session",
+      "no_agent": "No agent is using this tab",
+      "default_agent_window": "Default: agent window tab",
+      "default_no_access": "Default: no agent access",
+      "off": "Off: block all agents",
+      "allow_all": "Allow all agents",
+      "only_session": "Only {{name}}",
+      "allow_and_copy": "Allow and copy for agent",
+      "copy": "Copy for agent",
+      "copied": "Copied"
+    }
+  }
 }

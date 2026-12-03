@@ -1,5 +1,6 @@
 import type { NativeMessagingStatusResponse } from "@App/pages/components/BrowserControlSetupHint";
 import { Badge, Tooltip } from "@arco-design/web-react";
+import { useTranslation } from "react-i18next";
 
 interface ConnectionStatusDotProps {
   status: NativeMessagingStatusResponse;
@@ -14,7 +15,9 @@ const badgeStatusByConnection = {
 } as const;
 
 function ConnectionStatusDot({ status }: ConnectionStatusDotProps) {
-  const label = `Browser Control: ${status.status}${status.lastError ? ` (${status.lastError})` : ""}`;
+  const { t } = useTranslation();
+  const state = t(`browser_control.state.${status.status}`);
+  const label = `${t("browser_control.title")}: ${state}${status.lastError ? ` (${status.lastError})` : ""}`;
 
   return (
     <Tooltip content={label}>

@@ -1,8 +1,13 @@
 import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { initLanguage } from "@App/locales/locales";
 import ConnectionStatusDot from "./ConnectionStatusDot";
 
 describe("浏览器控制连接状态指示器", () => {
+  beforeAll(() => {
+    initLanguage("en-US");
+  });
+
   it.each([
     ["connected", "success"],
     ["connecting", "warning"],
@@ -27,7 +32,7 @@ describe("浏览器控制连接状态指示器", () => {
     );
 
     expect(container.querySelector('[role="status"]')).toHaveAccessibleName(
-      "Browser Control: error (host unavailable)"
+      "Browser Control: Error (host unavailable)"
     );
   });
 });

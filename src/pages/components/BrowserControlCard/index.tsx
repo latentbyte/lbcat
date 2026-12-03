@@ -1,5 +1,6 @@
 import { Button, Card, Input, Space, Typography } from "@arco-design/web-react";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   browserAppNameFromBrowserName,
   browserIdentityFromUserAgent,
@@ -13,6 +14,7 @@ import {
 const emptyOverride: BrowserControlIdentityOverride = {};
 
 function BrowserControlCard() {
+  const { t } = useTranslation();
   const [detected, setDetected] = useState(() => browserIdentityFromUserAgent());
   const [override, setOverride] = useState<BrowserControlIdentityOverride>(emptyOverride);
   const [savedLabel, setSavedLabel] = useState("");
@@ -36,30 +38,30 @@ function BrowserControlCard() {
 
   const save = async () => {
     await setBrowserControlIdentityOverride(override);
-    setSavedLabel("Saved");
+    setSavedLabel(t("browser_control.saved"));
     window.setTimeout(() => setSavedLabel(""), 1200);
   };
 
   const reset = async () => {
     await clearBrowserControlIdentityOverride();
     setOverride(emptyOverride);
-    setSavedLabel("Reset");
+    setSavedLabel(t("browser_control.reset_done"));
     window.setTimeout(() => setSavedLabel(""), 1200);
   };
 
   return (
     <Card
       size="small"
-      title="Browser Control"
+      title={t("browser_control.title")}
       style={{ marginBottom: 8 }}
       bodyStyle={{ display: "flex", flexDirection: "column", gap: 8 }}
     >
       <Space size="mini" wrap>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          {`Browser: ${activeBrowserName} (${activeAppName})`}
+          {t("browser_control.browser", { name: activeBrowserName, app: activeAppName })}
         </Typography.Text>
         <Button size="mini" onClick={() => setExpanded((value) => !value)}>
-          {expanded ? "Hide" : "Edit"}
+          {expanded ? t("hide") : t("edit")}
         </Button>
         {savedLabel && <Typography.Text type="secondary">{savedLabel}</Typography.Text>}
       </Space>
@@ -67,16 +69,16 @@ function BrowserControlCard() {
         <Space direction="vertical" style={{ width: "100%" }}>
           <Input
             size="small"
-            placeholder={`browser name, detected ${detected.browserName}`}
+            placeholder={t("browser_control.name_placeholder", { name: detected.browserName })}
             value={override.browserName || ""}
             onChange={(value) => setOverride({ browserName: value })}
           />
           <Space>
             <Button size="small" type="primary" onClick={save}>
-              {"Save"}
+              {t("save")}
             </Button>
             <Button size="small" onClick={reset}>
-              {"Reset"}
+              {t("reset")}
             </Button>
           </Space>
         </Space>

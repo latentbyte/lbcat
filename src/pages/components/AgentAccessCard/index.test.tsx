@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import i18n from "i18next";
+import { initLanguage } from "@App/locales/locales";
 import type { TabAccessView } from "@App/pkg/browser-control/agent-window";
 import AgentAccessCard from "./index";
 
@@ -14,6 +16,10 @@ describe("弹出页代理访问卡片的复制按钮", () => {
   let view: TabAccessView;
   const sent: Array<Record<string, unknown>> = [];
   const writeText = vi.fn(async (_text: string) => {});
+
+  beforeAll(() => {
+    initLanguage("en-US");
+  });
 
   beforeEach(() => {
     sent.length = 0;
@@ -30,9 +36,10 @@ describe("弹出页代理访问卡片的复制按钮", () => {
     }) as any);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
     vi.restoreAllMocks();
+    await i18n.changeLanguage("en-US");
   });
 
   it("未授权的标签点击后应授权并复制说明", async () => {
@@ -54,5 +61,12 @@ describe("弹出页代理访问卡片的复制按钮", () => {
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     expect(writeText.mock.calls[0][0]).toContain("zen:ab12cd34");
+  });
+
+  it("按界面语言显示代理访问卡片", async () => {
+    await i18n.changeLanguage("ja-JP");
+    const { findByText, getByText } = render(<AgentAccessCard />);
+    expect(await findByText("許可してエージェント用にコピー")).toBeInTheDocument();
+    expect(getByText("このタブを使用しているエージェントはありません")).toBeInTheDocument();
   });
 });

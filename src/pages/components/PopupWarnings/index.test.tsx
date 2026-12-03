@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { initLanguage } from "@App/locales/locales";
 import PopupWarnings from "./index";
 import type * as Utils from "@App/pkg/utils/utils";
 
@@ -13,6 +14,10 @@ vi.mock("@App/pkg/utils/utils", async (importOriginal) => ({
 const hostName = "com.latentbyte.browser_control";
 
 describe("弹窗中的浏览器控制提示", () => {
+  beforeAll(() => {
+    initLanguage("en-US");
+  });
+
   beforeEach(() => {
     vi.stubGlobal("chrome", { ...globalThis.chrome, action: { getBadgeText: () => Promise.resolve("") } });
   });
@@ -26,7 +31,7 @@ describe("弹窗中的浏览器控制提示", () => {
     );
 
     expect(screen.queryByText(/Specified native messaging host not found/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Browser Control not_installed/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Host:/)).not.toBeInTheDocument();
     const link = screen.getByRole("link", { name: /set up agent control/i });
     expect(link).toHaveAttribute("href", "https://github.com/latentbyte/lbcat#install");
   });

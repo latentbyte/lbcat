@@ -764,5 +764,40 @@
   "agent_search_engine_tip_bing": "預設搜尋引擎，全球覆蓋廣泛，無需額外設定。",
   "agent_search_engine_tip_duckduckgo": "注重隱私保護的搜尋引擎，無需 API Key。",
   "agent_search_engine_tip_baidu": "針對中文內容最佳化，中文搜尋效果更好。",
-  "agent_search_engine_tip_google": "搜尋品質更高，需要設定 Google API Key 和自訂搜尋引擎 ID。"
+  "agent_search_engine_tip_google": "搜尋品質更高，需要設定 Google API Key 和自訂搜尋引擎 ID。",
+  "browser_control": {
+    "title": "Browser Control",
+    "setup_not_installed": "使用者腳本已可使用。若要讓程式設計代理使用此瀏覽器，請<link>設定代理控制</link>。",
+    "status_detail": "Browser Control：{{state}}。主機：{{host}}",
+    "state": {
+      "connected": "已連線",
+      "connecting": "連線中",
+      "disconnected": "已中斷連線",
+      "error": "錯誤",
+      "not_installed": "未安裝"
+    },
+    "browser": "瀏覽器：{{name}}（{{app}}）",
+    "name_placeholder": "瀏覽器名稱，偵測到 {{name}}",
+    "saved": "已儲存",
+    "reset_done": "已重設",
+    "retry": "重試",
+    "install_hint": "在 macOS 上執行以下指令，然後重新啟動瀏覽器：",
+    "access": {
+      "title": "代理存取",
+      "paused": "{{label}}（已暫停）",
+      "pause": "暫停",
+      "resume": "繼續",
+      "release_tab": "釋放分頁",
+      "end_session": "結束工作階段",
+      "no_agent": "沒有代理正在使用此分頁",
+      "default_agent_window": "預設：代理視窗分頁",
+      "default_no_access": "預設：不允許代理存取",
+      "off": "關閉：封鎖所有代理",
+      "allow_all": "允許所有代理",
+      "only_session": "僅 {{name}}",
+      "allow_and_copy": "允許並複製給代理",
+      "copy": "複製給代理",
+      "copied": "已複製"
+    }
+  }
 }

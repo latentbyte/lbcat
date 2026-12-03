@@ -764,5 +764,40 @@
   "agent_search_engine_tip_bing": "Standard-Suchmaschine mit breiter globaler Abdeckung, keine zusätzliche Konfiguration erforderlich.",
   "agent_search_engine_tip_duckduckgo": "Datenschutzorientierte Suchmaschine, kein API-Schlüssel erforderlich.",
   "agent_search_engine_tip_baidu": "Optimiert für chinesische Inhalte, bessere Ergebnisse für chinesische Suchanfragen.",
-  "agent_search_engine_tip_google": "Hochwertige Suchergebnisse, erfordert einen Google API Key und eine benutzerdefinierte Suchmaschinen-ID."
+  "agent_search_engine_tip_google": "Hochwertige Suchergebnisse, erfordert einen Google API Key und eine benutzerdefinierte Suchmaschinen-ID.",
+  "browser_control": {
+    "title": "Browser Control",
+    "setup_not_installed": "Benutzerskripte funktionieren bereits. Damit Coding-Agenten diesen Browser nutzen können, <link>richten Sie die Agentensteuerung ein</link>.",
+    "status_detail": "Browser Control: {{state}}. Host: {{host}}",
+    "state": {
+      "connected": "Verbunden",
+      "connecting": "Verbindung wird hergestellt",
+      "disconnected": "Getrennt",
+      "error": "Fehler",
+      "not_installed": "Nicht installiert"
+    },
+    "browser": "Browser: {{name}} ({{app}})",
+    "name_placeholder": "Browsername, erkannt: {{name}}",
+    "saved": "Gespeichert",
+    "reset_done": "Zurückgesetzt",
+    "retry": "Erneut versuchen",
+    "install_hint": "Unter macOS ausführen, dann den Browser neu starten:",
+    "access": {
+      "title": "Agentenzugriff",
+      "paused": "{{label}} (pausiert)",
+      "pause": "Pausieren",
+      "resume": "Fortsetzen",
+      "release_tab": "Tab freigeben",
+      "end_session": "Sitzung beenden",
+      "no_agent": "Kein Agent nutzt diesen Tab",
+      "default_agent_window": "Standard: Tab im Agentenfenster",
+      "default_no_access": "Standard: kein Agentenzugriff",
+      "off": "Aus: alle Agenten blockieren",
+      "allow_all": "Alle Agenten zulassen",
+      "only_session": "Nur {{name}}",
+      "allow_and_copy": "Zulassen und für Agenten kopieren",
+      "copy": "Für Agenten kopieren",
+      "copied": "Kopiert"
+    }
+  }
 }

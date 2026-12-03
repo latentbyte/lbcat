@@ -764,5 +764,40 @@
   "agent_search_engine_tip_bing": "Công cụ tìm kiếm mặc định, phạm vi toàn cầu rộng, không cần cấu hình thêm.",
   "agent_search_engine_tip_duckduckgo": "Công cụ tìm kiếm chú trọng quyền riêng tư, không cần API Key.",
   "agent_search_engine_tip_baidu": "Tối ưu cho nội dung tiếng Trung, kết quả tốt hơn cho truy vấn tiếng Trung.",
-  "agent_search_engine_tip_google": "Kết quả tìm kiếm chất lượng cao, cần cấu hình Google API Key và ID công cụ tìm kiếm tùy chỉnh."
+  "agent_search_engine_tip_google": "Kết quả tìm kiếm chất lượng cao, cần cấu hình Google API Key và ID công cụ tìm kiếm tùy chỉnh.",
+  "browser_control": {
+    "title": "Browser Control",
+    "setup_not_installed": "Script người dùng đã hoạt động. Để coding agent dùng được trình duyệt này, hãy <link>thiết lập quyền điều khiển cho agent</link>.",
+    "status_detail": "Browser Control: {{state}}. Host: {{host}}",
+    "state": {
+      "connected": "Đã kết nối",
+      "connecting": "Đang kết nối",
+      "disconnected": "Đã ngắt kết nối",
+      "error": "Lỗi",
+      "not_installed": "Chưa cài đặt"
+    },
+    "browser": "Trình duyệt: {{name}} ({{app}})",
+    "name_placeholder": "tên trình duyệt, đã phát hiện: {{name}}",
+    "saved": "Đã lưu",
+    "reset_done": "Đã đặt lại",
+    "retry": "Thử lại",
+    "install_hint": "Trên macOS, chạy lệnh sau rồi khởi động lại trình duyệt:",
+    "access": {
+      "title": "Quyền truy cập của agent",
+      "paused": "{{label}} (đã tạm dừng)",
+      "pause": "Tạm dừng",
+      "resume": "Tiếp tục",
+      "release_tab": "Nhả tab",
+      "end_session": "Kết thúc phiên",
+      "no_agent": "Không có agent nào đang dùng tab này",
+      "default_agent_window": "Mặc định: tab trong cửa sổ agent",
+      "default_no_access": "Mặc định: agent không được truy cập",
+      "off": "Tắt: chặn mọi agent",
+      "allow_all": "Cho phép mọi agent",
+      "only_session": "Chỉ {{name}}",
+      "allow_and_copy": "Cho phép và sao chép cho agent",
+      "copy": "Sao chép cho agent",
+      "copied": "Đã sao chép"
+    }
+  }
 }

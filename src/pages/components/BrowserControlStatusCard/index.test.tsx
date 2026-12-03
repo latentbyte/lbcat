@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import i18n from "i18next";
+import { initLanguage } from "@App/locales/locales";
 import BrowserControlStatusCard, { INSTALL_COMMAND } from "./index";
 import type { NativeMessagingStatusResponse } from "../BrowserControlSetupHint";
 
@@ -15,7 +17,12 @@ function stubStatus(replies: Record<string, NativeMessagingStatusResponse[]>) {
 }
 
 describe("设置页浏览器控制状态卡片", () => {
-  afterEach(() => {
+  beforeAll(() => {
+    initLanguage("en-US");
+  });
+
+  afterEach(async () => {
+    await i18n.changeLanguage("en-US");
     cleanup();
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -86,5 +93,16 @@ describe("设置页浏览器控制状态卡片", () => {
     vi.useRealTimers();
 
     await waitFor(() => expect(screen.getByText("Connected")).toBeInTheDocument());
+  });
+
+  it("按界面语言显示状态、提示与按钮", async () => {
+    await i18n.changeLanguage("zh-CN");
+    stubStatus({ "nativeMessaging.GET_STATUS": [{ status: "not_installed", hostName }] });
+    render(<BrowserControlStatusCard />);
+
+    expect(await screen.findByText("未安装")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "设置代理控制" })).toBeInTheDocument();
+    expect(screen.getByText("在 macOS 上运行以下命令，然后重启浏览器：")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "重试" })).toBeInTheDocument();
   });
 });

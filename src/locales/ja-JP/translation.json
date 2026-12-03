@@ -764,5 +764,40 @@
   "agent_search_engine_tip_bing": "デフォルトの検索エンジン、グローバルに広くカバー、追加設定不要。",
   "agent_search_engine_tip_duckduckgo": "プライバシー重視の検索エンジン、API キー不要。",
   "agent_search_engine_tip_baidu": "中国語コンテンツに最適化、中国語の検索結果がより良好。",
-  "agent_search_engine_tip_google": "高品質な検索結果、Google API Key とカスタム検索エンジン ID の設定が必要。"
+  "agent_search_engine_tip_google": "高品質な検索結果、Google API Key とカスタム検索エンジン ID の設定が必要。",
+  "browser_control": {
+    "title": "Browser Control",
+    "setup_not_installed": "ユーザースクリプトは使用できます。コーディングエージェントにこのブラウザーを使わせるには、<link>エージェント制御を設定</link>してください。",
+    "status_detail": "Browser Control: {{state}}。ホスト: {{host}}",
+    "state": {
+      "connected": "接続済み",
+      "connecting": "接続中",
+      "disconnected": "切断",
+      "error": "エラー",
+      "not_installed": "未インストール"
+    },
+    "browser": "ブラウザー: {{name}}（{{app}}）",
+    "name_placeholder": "ブラウザー名（検出: {{name}}）",
+    "saved": "保存しました",
+    "reset_done": "リセットしました",
+    "retry": "再試行",
+    "install_hint": "macOS で次のコマンドを実行し、ブラウザーを再起動してください:",
+    "access": {
+      "title": "エージェントのアクセス",
+      "paused": "{{label}}（一時停止中）",
+      "pause": "一時停止",
+      "resume": "再開",
+      "release_tab": "タブを解放",
+      "end_session": "セッションを終了",
+      "no_agent": "このタブを使用しているエージェントはありません",
+      "default_agent_window": "既定: エージェントウィンドウのタブ",
+      "default_no_access": "既定: エージェントのアクセスなし",
+      "off": "オフ: すべてのエージェントをブロック",
+      "allow_all": "すべてのエージェントを許可",
+      "only_session": "{{name}} のみ",
+      "allow_and_copy": "許可してエージェント用にコピー",
+      "copy": "エージェント用にコピー",
+      "copied": "コピーしました"
+    }
+  }
 }
