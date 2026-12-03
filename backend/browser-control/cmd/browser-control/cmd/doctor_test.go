@@ -1,0 +1,244 @@
+package cmd
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/latentbyte/lbcat/backend/browser-control/internal/protocol"
+)
+
+func writeDoctorFile(t *testing.T, path string, data []byte, mode os.FileMode) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func doctorManifest(t *testing.T, style, path string) []byte {
+	t.Helper()
+	reg := extensions[0]
+	info := browserInfo{manifestStyle: style}
+	browser := "chrome"
+	if style == "firefox" {
+		browser = "firefox"
+	}
+	data, err := buildManifestData(info, browser, path, "", false, "", nil, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func layoutDirs(home, goos string) func(string, browserInfo) ([]string, error) {
+	return func(_ string, info browserInfo) ([]string, error) {
+		return defaultManifestDirs(home, goos, info), nil
+	}
+}
+
+func checkByName(t *testing.T, checks []doctorCheck, name string) doctorCheck {
+	t.Helper()
+	for _, c := range checks {
+		if c.Name == name {
+			return c
+		}
+	}
+	t.Fatalf("no %q check in %+v", name, checks)
+	return doctorCheck{}
+}
+
+func TestDoctorLinuxLayoutAllGood(t *testing.T) {
+	home := t.TempDir()
+	shim := filepath.Join(home, ".local", "bin", "lbcat-shim")
+	writeDoctorFile(t, shim, []byte("#!/bin/sh\n"), 0o755)
+	writeDoctorFile(t, filepath.Join(home, ".config/google-chrome/NativeMessagingHosts", protocol.HostName+".json"),
+		doctorManifest(t, "chrome", shim), 0o644)
+	writeDoctorFile(t, filepath.Join(home, ".mozilla/native-messaging-hosts", protocol.HostName+".json"),
+		doctorManifest(t, "firefox", shim), 0o644)
+
+	startPageCommandDaemon(t, nil)
+	checks := runDoctor(doctorEnv{
+		findShim:     func() (string, error) { return shim, nil },
+		manifestDirs: layoutDirs(home, "linux"),
+		socketPath:   protocol.SocketPath(),
+		connect:      connectPeers,
+	})
+
+	for _, c := range checks {
+		if c.Status != doctorOK {
+			t.Fatalf("check %s = %+v, want ok", c.Name, c)
+		}
+	}
+	if got := checkByName(t, checks, "extension").Detail; !strings.Contains(got, "zen-01") {
+		t.Fatalf("extension detail = %q, want connected browser", got)
+	}
+	checkByName(t, checks, "manifest chrome")
+	checkByName(t, checks, "manifest firefox")
+}
+
+func TestDoctorMacOSLayoutReportsFixes(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	shim := filepath.Join(home, "bin", "lbcat-shim")
+	writeDoctorFile(t, shim, []byte("#!/bin/sh\n"), 0o755)
+	// chrome manifest points at a shim that was since removed
+	writeDoctorFile(t, filepath.Join(home, "Library/Application Support/Google/Chrome/NativeMessagingHosts", protocol.HostName+".json"),
+		doctorManifest(t, "chrome", filepath.Join(home, "old", "lbcat-shim")), 0o644)
+	// zen profile exists but install never ran
+	if err := os.MkdirAll(filepath.Join(home, "Library/Application Support/zen"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	checks := runDoctor(doctorEnv{
+		findShim:     func() (string, error) { return shim, nil },
+		manifestDirs: layoutDirs(home, "darwin"),
+		socketPath:   protocol.SocketPath(),
+		connect:      connectPeers,
+	})
+
+	chrome := checkByName(t, checks, "manifest chrome")
+	if chrome.Status != doctorFail || !strings.Contains(chrome.Fix, "browser-control install") {
+		t.Fatalf("chrome = %+v, want fail with install fix", chrome)
+	}
+	zen := checkByName(t, checks, "manifest zen")
+	if zen.Status != doctorFail || !strings.Contains(zen.Fix, "browser-control install") {
+		t.Fatalf("zen = %+v, want fail with install fix", zen)
+	}
+	// the shim starts the daemon on demand, so a closed browser is an extension failure, not a daemon one
+	if daemon := checkByName(t, checks, "daemon"); daemon.Status != doctorSkip {
+		t.Fatalf("daemon = %+v, want skip without a socket", daemon)
+	}
+	if ext := checkByName(t, checks, "extension"); ext.Status != doctorFail || ext.Fix == "" {
+		t.Fatalf("extension = %+v, want fail with fix", ext)
+	}
+}
+
+func TestDoctorMissingShimAndBrowsers(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	checks := runDoctor(doctorEnv{
+		findShim:     func() (string, error) { return "", errors.New("lbcat-shim not found") },
+		manifestDirs: layoutDirs(home, "linux"),
+		socketPath:   protocol.SocketPath(),
+		connect:      connectPeers,
+	})
+	if shim := checkByName(t, checks, "shim"); shim.Status != doctorFail || shim.Fix == "" {
+		t.Fatalf("shim = %+v, want fail with fix", shim)
+	}
+	if m := checkByName(t, checks, "manifests"); m.Status != doctorFail || !strings.Contains(m.Fix, "install the tools first") {
+		t.Fatalf("manifests = %+v, want fail pointing at the shim first", m)
+	}
+}
+
+func TestDoctorManifestRejectsWrongHostAndEmptyOrigins(t *testing.T) {
+	home := t.TempDir()
+	shim := filepath.Join(home, "lbcat-shim")
+	writeDoctorFile(t, shim, []byte("#!/bin/sh\n"), 0o755)
+	data, _ := json.Marshal(chromeManifest{Name: protocol.HostName, Path: shim, Type: "stdio"})
+	writeDoctorFile(t, filepath.Join(home, ".config/chromium/NativeMessagingHosts", protocol.HostName+".json"), data, 0o644)
+
+	checks := runDoctor(doctorEnv{
+		findShim:     func() (string, error) { return shim, nil },
+		manifestDirs: layoutDirs(home, "linux"),
+		socketPath:   filepath.Join(home, "none.sock"),
+		connect:      connectPeers,
+	})
+	if c := checkByName(t, checks, "manifest chromium"); c.Status != doctorFail || !strings.Contains(c.Detail, "allowed") {
+		t.Fatalf("chromium = %+v, want fail naming the empty allowed list", c)
+	}
+}
+
+func TestWriteDoctorReport(t *testing.T) {
+	checks := []doctorCheck{
+		{Name: "shim", Status: doctorOK, Detail: "/x/lbcat-shim"},
+		{Name: "daemon", Status: doctorFail, Detail: "no socket", Fix: "open the browser"},
+	}
+	var out bytes.Buffer
+	if err := writeDoctorReport(&out, checks, false); err != nil {
+		t.Fatal(err)
+	}
+	want := "ok    shim               /x/lbcat-shim\nFAIL  daemon             no socket\n      fix: open the browser\n"
+	if out.String() != want {
+		t.Fatalf("report = %q, want %q", out.String(), want)
+	}
+
+	out.Reset()
+	if err := writeDoctorReport(&out, checks, true); err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Cmd  string        `json:"cmd"`
+		Data []doctorCheck `json:"data"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &decoded); err != nil || decoded.Cmd != "doctor" || len(decoded.Data) != 2 {
+		t.Fatalf("json = %s (%v)", out.String(), err)
+	}
+}
+
+func TestDoctorStaleSocketFailsDaemon(t *testing.T) {
+	home := t.TempDir()
+	sock := filepath.Join(home, "browser-control.sock")
+	writeDoctorFile(t, sock, nil, 0o600)
+	checks := runDoctor(doctorEnv{
+		findShim:     func() (string, error) { return "", errors.New("lbcat-shim not found") },
+		manifestDirs: layoutDirs(home, "linux"),
+		socketPath:   sock,
+		connect:      func() ([]string, error) { return nil, errors.New("connection refused\nhint: start it") },
+	})
+	daemon := checkByName(t, checks, "daemon")
+	if daemon.Status != doctorFail || daemon.Detail != "connection refused" || !strings.Contains(daemon.Fix, "--background") {
+		t.Fatalf("daemon = %+v, want fail with background start fix", daemon)
+	}
+	if ext := checkByName(t, checks, "extension"); ext.Status != doctorSkip {
+		t.Fatalf("extension = %+v, want skip while the daemon is unreachable", ext)
+	}
+}
+
+func TestDoctorShimNotExecutableAndFirefoxWithoutIDs(t *testing.T) {
+	home := t.TempDir()
+	shim := filepath.Join(home, "my bin", "lbcat-shim")
+	writeDoctorFile(t, shim, []byte("#!/bin/sh\n"), 0o644)
+	data, _ := json.Marshal(firefoxManifest{Name: protocol.HostName, Path: shim, Type: "stdio"})
+	writeDoctorFile(t, filepath.Join(home, ".mozilla/native-messaging-hosts", protocol.HostName+".json"), data, 0o644)
+
+	checks := runDoctor(doctorEnv{
+		findShim:     func() (string, error) { return shim, nil },
+		manifestDirs: layoutDirs(home, "linux"),
+		socketPath:   filepath.Join(home, "none.sock"),
+		connect:      connectPeers,
+	})
+	if c := checkByName(t, checks, "shim"); c.Status != doctorFail || c.Fix != "chmod +x '"+shim+"'" {
+		t.Fatalf("shim = %+v, want fail with quoted chmod fix", c)
+	}
+	if c := checkByName(t, checks, "manifest firefox"); c.Status != doctorFail || !strings.Contains(c.Detail, "allowed") {
+		t.Fatalf("firefox = %+v, want fail naming the empty allowed list", c)
+	}
+}
+
+func TestDoctorMacOSZenAcceptsEitherProfileDir(t *testing.T) {
+	home := t.TempDir()
+	shim := filepath.Join(home, "lbcat-shim")
+	writeDoctorFile(t, shim, []byte("#!/bin/sh\n"), 0o755)
+	if err := os.MkdirAll(filepath.Join(home, "Library/Application Support/zen"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeDoctorFile(t, filepath.Join(home, "Library/Application Support/Zen/NativeMessagingHosts", protocol.HostName+".json"),
+		doctorManifest(t, "firefox", shim), 0o644)
+
+	checks := runDoctor(doctorEnv{
+		findShim:     func() (string, error) { return shim, nil },
+		manifestDirs: layoutDirs(home, "darwin"),
+		socketPath:   filepath.Join(home, "none.sock"),
+		connect:      connectPeers,
+	})
+	if c := checkByName(t, checks, "manifest zen"); c.Status != doctorOK {
+		t.Fatalf("zen = %+v, want ok from the second profile dir", c)
+	}
+}

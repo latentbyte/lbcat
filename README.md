@@ -66,7 +66,8 @@ browser-control install
 ```
 
 The first command installs `browser-control` (also linked as `bctl`), `browser-control-daemon`, and `lbcat-shim`. The
-second registers the Native Messaging host for every browser it finds. Restart the browser afterwards.
+second registers the Native Messaging host for every browser it finds. Restart the browser afterwards, then run
+`browser-control doctor` to check each piece of the setup.
 
 Chromium browsers trust the LBcat Chrome Web Store ID. For an unpacked build, pass its ID from `chrome://extensions`:
 `browser-control install --extension-id <id>`.

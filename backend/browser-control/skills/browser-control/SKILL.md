@@ -498,6 +498,8 @@ in `~/.local/state/browser-control`.
 
 - `cannot connect to daemon`: report exact connection error; do not manage daemon.
 - `no browsers connected`: extension or native messaging bridge is disconnected.
+  `bctl doctor` (read-only) names the failing setup step and its fix; include its
+  output in your report, but leave its fixes, including daemon starts, to the user.
 - `multiple browsers connected`: select the intended ID from `bctl browsers`.
 - `SELECTOR_NOT_FOUND`: the selector matched nothing on the current page; re-check the page instead of retrying blindly.
 - Scope, ownership, pause, and capture errors: follow the stopping conditions above.

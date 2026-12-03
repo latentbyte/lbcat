@@ -484,15 +484,7 @@ func findDevChromeIDsInPreferences(prefPath string, distPaths []string) ([]strin
 }
 
 func manifestTargetDirs(home, browser string, info browserInfo) ([]string, error) {
-	var dirs []string
-	if relDirs, ok := info.dirs[runtime.GOOS]; ok {
-		for _, relDir := range relDirs {
-			defaultDir := filepath.Join(home, relDir)
-			if _, err := os.Stat(filepath.Dir(defaultDir)); err == nil {
-				dirs = append(dirs, defaultDir)
-			}
-		}
-	}
+	dirs := defaultManifestDirs(home, runtime.GOOS, info)
 
 	if info.manifestStyle != "chrome" {
 		return uniqPaths(dirs), nil
@@ -504,6 +496,18 @@ func manifestTargetDirs(home, browser string, info browserInfo) ([]string, error
 	}
 	dirs = append(dirs, customDirs...)
 	return uniqPaths(dirs), nil
+}
+
+// defaultManifestDirs returns the browser's standard manifest directories on goos whose profile directory exists.
+func defaultManifestDirs(home, goos string, info browserInfo) []string {
+	var dirs []string
+	for _, relDir := range info.dirs[goos] {
+		defaultDir := filepath.Join(home, relDir)
+		if _, err := os.Stat(filepath.Dir(defaultDir)); err == nil {
+			dirs = append(dirs, defaultDir)
+		}
+	}
+	return dirs
 }
 
 func detectChromeProfileManifestDirs(browser string) ([]string, error) {
