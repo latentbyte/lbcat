@@ -27,6 +27,7 @@ import { initAgentGuide } from "./agent-guide";
 import { AgentService } from "@App/app/service/agent/service_worker/agent";
 import { extensionEnv, getExtensionUserAgentData } from "../extension/extension_env";
 import { cleanupStaleTempStorageEntries } from "./temp";
+import { setUninstallPage } from "./uninstall-page";
 
 // service worker的管理器
 export default class ServiceWorkerManager {
@@ -248,13 +249,8 @@ export default class ServiceWorkerManager {
           }
         });
 
-        // 清除旧版本设置的上游 ScriptCat 卸载页
-        chrome.runtime.setUninstallURL("", () => {
-          const lastError = chrome.runtime.lastError;
-          if (lastError) {
-            console.error("chrome.runtime.lastError in chrome.runtime.setUninstallURL:", lastError);
-          }
-        });
+        // 同时替换旧版本设置的上游 ScriptCat 卸载页
+        setUninstallPage();
       });
     }
 
