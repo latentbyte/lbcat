@@ -24,6 +24,7 @@ import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { RiFileCodeLine, RiGuideLine, RiLinkM } from "react-icons/ri";
 import SiderGuide from "./SiderGuide";
+import { RouteMenuSync } from "./RouteMenuSync";
 import CustomLink from "../CustomLink";
 import { localePath } from "@App/locales/locales";
 import { DocumentationSite, EnableAgent } from "@App/app/const";
@@ -52,6 +53,7 @@ const Sider: React.FC = () => {
   return (
     <HashRouter>
       <SiderGuide ref={guideRef} />
+      <RouteMenuSync onRoute={setMenuSelect} />
       <Layout.Sider collapsed={collapsed} width={170}>
         <div className="tw-flex tw-flex-col tw-justify-between tw-h-full">
           <Menu
