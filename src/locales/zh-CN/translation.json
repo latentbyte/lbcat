@@ -805,7 +805,7 @@
   "agent_search_engine_tip_google": "搜索质量更高，需要配置 Google API Key 和自定义搜索引擎 ID。",
   "browser_control": {
     "title": "Browser Control",
-    "setup_not_installed": "用户脚本已可使用。如需让编程代理使用此浏览器，请<link>设置代理控制</link>。",
+    "setup_not_installed": "用户脚本已可使用。如需让编程 Agent 使用此浏览器，请<link>设置 Agent 控制</link>。",
     "status_detail": "Browser Control：{{state}}。主机：{{host}}",
     "state": {
       "connected": "已连接",
@@ -821,20 +821,20 @@
     "retry": "重试",
     "install_hint": "在 macOS 上运行以下命令，然后重启浏览器：",
     "access": {
-      "title": "代理访问",
+      "title": "Agent 访问",
       "paused": "{{label}}（已暂停）",
       "pause": "暂停",
       "resume": "继续",
       "release_tab": "释放标签页",
       "end_session": "结束会话",
-      "no_agent": "没有代理在使用此标签页",
-      "default_agent_window": "默认：代理窗口标签页",
-      "default_no_access": "默认：不允许代理访问",
-      "off": "关闭：阻止所有代理",
-      "allow_all": "允许所有代理",
+      "no_agent": "没有 Agent 在使用此标签页",
+      "default_agent_window": "默认：Agent 窗口标签页",
+      "default_no_access": "默认：不允许 Agent 访问",
+      "off": "关闭：阻止所有 Agent",
+      "allow_all": "允许所有 Agent",
       "only_session": "仅 {{name}}",
-      "allow_and_copy": "允许并复制给代理",
-      "copy": "复制给代理",
+      "allow_and_copy": "允许并复制给 Agent",
+      "copy": "复制给 Agent",
       "copied": "已复制"
     }
   }

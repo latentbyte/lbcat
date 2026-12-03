@@ -767,7 +767,7 @@
   "agent_search_engine_tip_google": "搜尋品質更高，需要設定 Google API Key 和自訂搜尋引擎 ID。",
   "browser_control": {
     "title": "Browser Control",
-    "setup_not_installed": "使用者腳本已可使用。若要讓程式設計代理使用此瀏覽器，請<link>設定代理控制</link>。",
+    "setup_not_installed": "使用者腳本已可使用。若要讓程式設計 Agent 使用此瀏覽器，請<link>設定 Agent 控制</link>。",
     "status_detail": "Browser Control：{{state}}。主機：{{host}}",
     "state": {
       "connected": "已連線",
@@ -783,20 +783,20 @@
     "retry": "重試",
     "install_hint": "在 macOS 上執行以下指令，然後重新啟動瀏覽器：",
     "access": {
-      "title": "代理存取",
+      "title": "Agent 存取",
       "paused": "{{label}}（已暫停）",
       "pause": "暫停",
       "resume": "繼續",
       "release_tab": "釋放分頁",
       "end_session": "結束工作階段",
-      "no_agent": "沒有代理正在使用此分頁",
-      "default_agent_window": "預設：代理視窗分頁",
-      "default_no_access": "預設：不允許代理存取",
-      "off": "關閉：封鎖所有代理",
-      "allow_all": "允許所有代理",
+      "no_agent": "沒有 Agent 正在使用此分頁",
+      "default_agent_window": "預設：Agent 視窗分頁",
+      "default_no_access": "預設：不允許 Agent 存取",
+      "off": "關閉：封鎖所有 Agent",
+      "allow_all": "允許所有 Agent",
       "only_session": "僅 {{name}}",
-      "allow_and_copy": "允許並複製給代理",
-      "copy": "複製給代理",
+      "allow_and_copy": "允許並複製給 Agent",
+      "copy": "複製給 Agent",
       "copied": "已複製"
     }
   }

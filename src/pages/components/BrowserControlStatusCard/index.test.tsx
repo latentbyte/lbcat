@@ -101,7 +101,7 @@ describe("设置页浏览器控制状态卡片", () => {
     render(<BrowserControlStatusCard />);
 
     expect(await screen.findByText("未安装")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "设置代理控制" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "设置 Agent 控制" })).toBeInTheDocument();
     expect(screen.getByText("在 macOS 上运行以下命令，然后重启浏览器：")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "重试" })).toBeInTheDocument();
   });
