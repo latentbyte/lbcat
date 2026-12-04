@@ -1,12 +1,15 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -204,4 +207,50 @@ func TestBuildManifestDataSkipsChromeWithoutOrigins(t *testing.T) {
 	if !reflect.DeepEqual(m.AllowedExtensions, []string{"lbcat@latentbyte.com"}) {
 		t.Fatalf("zen allowed_extensions = %#v", m.AllowedExtensions)
 	}
+}
+
+// install is the first CLI step after brew; both outcomes name the next step instead of a bare summary
+func TestInstallNamesNextStep(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("manifest dirs below are the Linux layout")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	shim := filepath.Join(home, ".local", "bin", "lbcat-shim")
+	if err := os.MkdirAll(filepath.Dir(shim), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(shim, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	installCmd.SetOut(&out)
+	t.Cleanup(func() { installCmd.SetOut(nil) })
+
+	t.Run("没有浏览器配置时报错并说明下一步", func(t *testing.T) {
+		err := installCmd.RunE(installCmd, nil)
+		if err == nil {
+			t.Fatal("install succeeded with no browser profile")
+		}
+		for _, want := range []string{"chrome", "firefox", "`browser-control install`"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error %q missing %s", err, want)
+			}
+		}
+	})
+
+	t.Run("安装成功后提示重启浏览器并运行 doctor", func(t *testing.T) {
+		out.Reset()
+		if err := os.MkdirAll(filepath.Join(home, ".config", "google-chrome"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := installCmd.RunE(installCmd, nil); err != nil {
+			t.Fatalf("install: %v", err)
+		}
+		for _, want := range []string{"1 manifest(s) installed", "restart", "`browser-control doctor`"} {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("output %q missing %s", out.String(), want)
+			}
+		}
+	})
 }

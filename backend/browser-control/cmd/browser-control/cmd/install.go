@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -248,19 +249,22 @@ load dist/ from this checkout.`,
 		}
 
 		if installed == 0 {
-			fmt.Println("no browsers detected")
-		} else {
-			fmt.Printf("\n%d manifest(s) installed, shim: %s\n", installed, shimPath)
-			if devMode {
-				fmt.Println("dev mode: accepting any extension ID for Chrome/Brave")
-				if len(devChromeIDs) > 0 {
-					fmt.Printf("dev mode: chrome-family extension IDs from profiles: %s\n", strings.Join(devChromeIDs, ", "))
-				}
-				if devFirefoxID != "" {
-					fmt.Printf("dev mode: firefox addon ID from dist/: %s\n", devFirefoxID)
-				}
+			return fmt.Errorf("no supported browser profile found (looked for %s); start your browser once so its profile exists, "+
+				"then run `browser-control install` again", strings.Join(slices.Sorted(maps.Keys(browserRegistry)), ", "))
+		}
+		out := cmd.OutOrStdout()
+		fmt.Fprintf(out, "\n%d manifest(s) installed, shim: %s\n", installed, shimPath)
+		if devMode {
+			fmt.Fprintln(out, "dev mode: accepting any extension ID for Chrome/Brave")
+			if len(devChromeIDs) > 0 {
+				fmt.Fprintf(out, "dev mode: chrome-family extension IDs from profiles: %s\n", strings.Join(devChromeIDs, ", "))
+			}
+			if devFirefoxID != "" {
+				fmt.Fprintf(out, "dev mode: firefox addon ID from dist/: %s\n", devFirefoxID)
 			}
 		}
+		// browsers read native host manifests at startup, so a running browser cannot reach the shim yet
+		fmt.Fprintln(out, "next: restart your browser so it loads the host, then run `browser-control doctor`")
 		return nil
 	},
 }
