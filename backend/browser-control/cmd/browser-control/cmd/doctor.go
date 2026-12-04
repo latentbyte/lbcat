@@ -122,15 +122,28 @@ func connectPeers() ([]doctorPeer, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer c.Close()
-	browsers := browserPeers(c.Peers())
-	peers := make([]doctorPeer, 0, len(c.Peers()))
-	for _, id := range c.Peers() {
+	ids := c.Peers()
+	browsers := browserPeers(ids)
+	peers := make([]doctorPeer, 0, len(ids))
+	for _, id := range ids {
 		peer := doctorPeer{ID: id}
 		if slices.Contains(browsers, id) {
-			peer.ExtensionVersion = extensionVersion(c, id)
+			// a failed request closes the client's connection, so reconnect for the next browser
+			if c == nil {
+				c, _ = cli.Connect()
+			}
+			if c != nil {
+				var err error
+				if peer.ExtensionVersion, err = extensionVersion(c, id); err != nil {
+					c.Close()
+					c = nil
+				}
+			}
 		}
 		peers = append(peers, peer)
+	}
+	if c != nil {
+		c.Close()
 	}
 	return peers, nil
 }
@@ -138,11 +151,12 @@ func connectPeers() ([]doctorPeer, error) {
 // a doctor run should not stall on a browser whose extension is asleep or wedged
 const extensionVersionTimeout = 2 * time.Second
 
-// extensionVersion asks a browser connection for its LBcat version; "" when it does not answer with one in time
-func extensionVersion(c *cli.Client, id string) string {
+// extensionVersion asks a browser connection for its LBcat version; "" when it does not answer with one in time.
+// An error means the request failed and the client is no longer usable.
+func extensionVersion(c *cli.Client, id string) (string, error) {
 	resp, err := c.RequestWithTimeout(id, cli.ExtCommand{Cmd: "agentWindow.status"}, extensionVersionTimeout)
 	if err != nil {
-		return ""
+		return "", err
 	}
 	var status struct {
 		Data struct {
@@ -150,9 +164,9 @@ func extensionVersion(c *cli.Client, id string) string {
 		} `json:"data"`
 	}
 	if json.Unmarshal(resp, &status) != nil {
-		return ""
+		return "", nil
 	}
-	return status.Data.ExtensionVersion
+	return status.Data.ExtensionVersion, nil
 }
 
 func runDoctor(env doctorEnv) []doctorCheck {
