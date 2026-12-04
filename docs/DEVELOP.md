@@ -94,6 +94,13 @@ i18next, 7 locales (`src/locales/`: en-US, zh-CN, zh-TW, ja-JP, de-DE, vi-VN, ru
 
 Do not commit secrets, local certificates, build output, coverage, Playwright reports, test results, or local `.env` changes.
 
+## LBcat CLI releases
+
+The Browser Control CLI ships separately from the extension, as GitHub release tarballs plus a formula in
+`latentbyte/homebrew-tap`. `just cli-release` drafts the release and renders the formula; `--dry-run` prints the
+`gh` commands instead. See "Releasing the CLI" in
+[`backend/browser-control/README.md`](../backend/browser-control/README.md#releasing-the-cli).
+
 ## LBcat Firefox releases and updates
 
 LBcat uses plain semantic release versions (`x.y.z`), without the old `-az` label or fourth `1900`

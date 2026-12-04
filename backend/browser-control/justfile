@@ -30,6 +30,10 @@ install: build
 dist URL_BASE="":
     scripts/dist.sh {{URL_BASE}}
 
+# draft the GitHub release for the current version with the dist tarballs and render the tap formula; --dry-run prints the gh commands
+cli-release *ARGS:
+    scripts/cli-release.sh {{ARGS}}
+
 # run Go tests
 test:
     go test ./...

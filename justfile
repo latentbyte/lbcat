@@ -131,6 +131,10 @@ browser-control-test:
 browser-control-check:
     just -f backend/browser-control/justfile check
 
+# draft the Browser Control CLI GitHub release and tap formula; --dry-run prints the gh commands
+browser-control-cli-release *ARGS:
+    just -f backend/browser-control/justfile cli-release {{ARGS}}
+
 # start Browser Control daemon in foreground
 browser-control-dev:
     just -f backend/browser-control/justfile dev
@@ -164,6 +168,8 @@ alias bctl-check := browser-control-check
 alias bctl-dev := browser-control-dev
 alias bctl-clean := browser-control-clean
 alias bctl-smoke := browser-control-smoke
+alias bctl-cli-release := browser-control-cli-release
+alias cli-release := browser-control-cli-release
 
 # build both targets, then pack extension + source archives, pruning dist artifacts older than 2 versions
 pack:

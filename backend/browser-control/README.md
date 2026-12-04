@@ -431,11 +431,19 @@ and use `NewSwitcher` for both tab loading and its event/focus clients.
 
 ## Releasing the CLI
 
-`just dist <url-base>` (from this directory) builds `lbcat-<version>-darwin-{arm64,amd64}.tar.gz` and a rendered
-Homebrew formula into `bin/dist/`, using the version in the root `package.json`. Publish in this order:
+Bump the version first (`just set-version x.y.z` at the repo root), push it, then from a clean checkout of that
+commit run `just cli-release` (here, or `just cli-release` / `just bctl-cli-release` at the repo root). It:
 
-1. Tag `v<version>` and create a GitHub release on `latentbyte/lbcat` with both tarballs.
-2. Copy `bin/dist/lbcat.rb` to `Formula/lbcat.rb` in `latentbyte/homebrew-tap`.
+1. Refuses if `v<version>` already exists as a local tag, a remote tag, or a (draft) release, or if HEAD is not on
+   `latentbyte/lbcat`.
+2. Runs `scripts/dist.sh` with the release download URL,
+   `https://github.com/latentbyte/lbcat/releases/download/v<version>`, which builds the `lbcat-<version>-*.tar.gz`
+   tarballs and a rendered Homebrew formula into `bin/dist/`.
+3. Checks that `bin/dist/lbcat.rb` has no placeholders left and references every tarball with its sha256.
+4. Creates a **draft** GitHub release `v<version>` at HEAD with the tarballs, via `gh`.
 
-`<url-base>` is the release download URL, `https://github.com/latentbyte/lbcat/releases/download/v<version>`. Without
-it the formula points at local `file://` tarballs for testing in a throwaway tap.
+`just cli-release --dry-run` (or `DRY_RUN=1`) does all of it except the `gh` calls, which it prints. Then, by hand:
+review and publish the draft release, and copy `bin/dist/lbcat.rb` to `Formula/lbcat.rb` in
+`latentbyte/homebrew-tap`. The formula URLs only resolve once the release is published.
+
+`just dist` without a URL base points the formula at local `file://` tarballs, for testing in a throwaway tap.
