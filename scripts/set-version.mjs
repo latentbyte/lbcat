@@ -41,5 +41,16 @@ manifestJson.version = manifestVersion;
 delete manifestJson.version_name;
 await writeJson("src/manifest.json", manifestJson);
 
+// the CLI and daemon report this version in their handshake and doctor output
+const goVersionPath = "backend/browser-control/internal/protocol/version.go";
+const goVersionPattern = /^const Version = "[^"]*"$/m;
+const goSource = await fs.readFile(goVersionPath, "utf8");
+if (!goVersionPattern.test(goSource)) {
+  console.error(`no \`const Version = "..."\` line in ${goVersionPath}`);
+  process.exit(1);
+}
+await fs.writeFile(goVersionPath, goSource.replace(goVersionPattern, `const Version = "${packageVersion}"`));
+
 console.log(`set package version to ${packageVersion}`);
 console.log(`set manifest version to ${manifestVersion}`);
+console.log(`set browser-control version to ${packageVersion}`);

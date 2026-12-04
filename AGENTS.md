@@ -5,8 +5,8 @@ lands on `main`. Ships as **LBcat** (`package.json` name `lbcat`); keep upstream
 `docs/DEVELOP.md` -> LBcat releases).
 The upstream guidance below still applies.
 
-- Bump the version with every change, plain semver `x.y.z`: `just set-version x.y.z` (writes `package.json` and
-  `src/manifest.json` together; never edit one by hand).
+- Bump the version with every change, plain semver `x.y.z`: `just set-version x.y.z` (writes `package.json`,
+  `src/manifest.json` and the Go `backend/browser-control/internal/protocol/version.go` together; never edit one by hand).
 - Commands (`Justfile` wraps pnpm): `just check` (tsc + eslint; existing warnings, 0 errors expected), `just test`,
   `pnpm test:ci`, `just fmt`. Go side: `just bctl-test`, `just bctl-check`. `just bctl-install` / `bctl-install-cli`
   write to `~/.local/bin` and native host manifests; don't run them unless asked.

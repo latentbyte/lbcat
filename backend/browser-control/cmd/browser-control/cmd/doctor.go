@@ -7,9 +7,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
+	"github.com/latentbyte/lbcat/backend/browser-control/internal/cli"
 	"github.com/latentbyte/lbcat/backend/browser-control/internal/protocol"
 	"github.com/spf13/cobra"
 )
@@ -20,6 +23,8 @@ const (
 	doctorOK   doctorStatus = "ok"
 	doctorFail doctorStatus = "fail"
 	doctorSkip doctorStatus = "skip"
+	// a problem worth fixing that does not fail the run
+	doctorWarn doctorStatus = "warn"
 )
 
 type doctorCheck struct {
@@ -34,7 +39,13 @@ type doctorEnv struct {
 	findShim     func() (string, error)
 	manifestDirs func(browser string, info browserInfo) ([]string, error)
 	socketPath   string
-	connect      func() ([]string, error)
+	connect      func() ([]doctorPeer, error)
+}
+
+// doctorPeer is a daemon connection; ExtensionVersion is the LBcat version a browser reported, if any
+type doctorPeer struct {
+	ID               string
+	ExtensionVersion string
 }
 
 const (
@@ -42,6 +53,8 @@ const (
 	fixRunInstall   = "run `browser-control install`, then restart the browser"
 	fixUnpacked     = "; for an unpacked Chromium build add `--extension-id <id>`"
 	fixShimFirst    = "install the tools first (see the shim check), then " + fixRunInstall
+	fixUpgradeCLI   = "update the CLI: `brew upgrade lbcat`, or `just browser-control-install` from an lbcat checkout"
+	fixUpgradeExt   = "update the LBcat extension in the browser (extensions page or add-on store)"
 )
 
 // manifestFix is the hint for a missing or broken manifest: installing needs the shim first
@@ -103,13 +116,37 @@ Exits non-zero when a check fails.`,
 	},
 }
 
-func connectPeers() ([]string, error) {
+func connectPeers() ([]doctorPeer, error) {
 	c, err := connectBrowser()
 	if err != nil {
 		return nil, err
 	}
 	defer c.Close()
-	return c.Peers(), nil
+	peers := make([]doctorPeer, 0, len(c.Peers()))
+	for _, id := range c.Peers() {
+		peers = append(peers, doctorPeer{ID: id, ExtensionVersion: extensionVersion(c, id)})
+	}
+	return peers, nil
+}
+
+// extensionVersion asks a browser connection for its LBcat version; "" when it does not answer with one
+func extensionVersion(c *cli.Client, id string) string {
+	if strings.HasPrefix(id, string(protocol.RoleCLI)+"-") {
+		return ""
+	}
+	resp, err := c.Request(id, cli.ExtCommand{Cmd: "agentWindow.status"})
+	if err != nil {
+		return ""
+	}
+	var status struct {
+		Data struct {
+			ExtensionVersion string `json:"extensionVersion"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(resp, &status) != nil {
+		return ""
+	}
+	return status.Data.ExtensionVersion
 }
 
 func runDoctor(env doctorEnv) []doctorCheck {
@@ -117,7 +154,11 @@ func runDoctor(env doctorEnv) []doctorCheck {
 	checks := []doctorCheck{shimCheck}
 	checks = append(checks, checkManifests(env.manifestDirs, shimPath)...)
 	daemon, peers := checkDaemon(env.socketPath, env.connect)
-	checks = append(checks, daemon, checkExtension(daemon, peers))
+	extension := checkExtension(daemon, peers)
+	checks = append(checks, daemon, extension)
+	if extension.Status == doctorOK {
+		checks = append(checks, checkVersions(protocol.Version, peers))
+	}
 	return checks
 }
 
@@ -227,7 +268,7 @@ func inspectManifest(path, style string) (hostManifest, string, bool) {
 
 // checkDaemon skips rather than fails a missing socket: the shim starts the daemon when a browser with LBcat
 // opens, so the extension check carries that failure
-func checkDaemon(socketPath string, connect func() ([]string, error)) (doctorCheck, []string) {
+func checkDaemon(socketPath string, connect func() ([]doctorPeer, error)) (doctorCheck, []doctorPeer) {
 	if _, err := os.Stat(socketPath); err != nil {
 		return doctorCheck{
 			Name:   "daemon",
@@ -247,11 +288,11 @@ func checkDaemon(socketPath string, connect func() ([]string, error)) (doctorChe
 	return doctorCheck{Name: "daemon", Status: doctorOK, Detail: socketPath}, peers
 }
 
-func checkExtension(daemon doctorCheck, peers []string) doctorCheck {
+func checkExtension(daemon doctorCheck, peers []doctorPeer) doctorCheck {
 	if daemon.Status == doctorFail {
 		return doctorCheck{Name: "extension", Status: doctorSkip, Detail: "daemon unreachable"}
 	}
-	browsers := browserPeers(peers)
+	browsers := browserPeers(peerIDs(peers))
 	if len(browsers) == 0 {
 		return doctorCheck{
 			Name:   "extension",
@@ -261,6 +302,89 @@ func checkExtension(daemon doctorCheck, peers []string) doctorCheck {
 		}
 	}
 	return doctorCheck{Name: "extension", Status: doctorOK, Detail: strings.Join(browsers, ", ")}
+}
+
+func peerIDs(peers []doctorPeer) []string {
+	ids := make([]string, len(peers))
+	for i, p := range peers {
+		ids[i] = p.ID
+	}
+	return ids
+}
+
+// checkVersions compares the CLI version with each connected browser's LBcat version and names the side to update
+func checkVersions(cliVersion string, peers []doctorPeer) doctorCheck {
+	browsers := browserPeers(peerIDs(peers))
+	parts := []string{"cli " + cliVersion}
+	var fixes []string
+	cliOld, extOld, unknown := false, false, false
+	for _, p := range peers {
+		if !slices.Contains(browsers, p.ID) {
+			continue
+		}
+		version := p.ExtensionVersion
+		if version == "" {
+			version = "unknown"
+		}
+		parts = append(parts, "extension "+version+" ("+p.ID+")")
+		switch cmp, ok := compareVersions(cliVersion, p.ExtensionVersion); {
+		case !ok:
+			unknown = true
+		case cmp < 0:
+			cliOld = true
+		case cmp > 0:
+			extOld = true
+		}
+	}
+	if cliOld {
+		fixes = append(fixes, fixUpgradeCLI)
+	}
+	if extOld {
+		fixes = append(fixes, fixUpgradeExt)
+	}
+	if unknown && !cliOld && !extOld {
+		fixes = append(fixes, "versions could not be compared; update both the CLI and the extension")
+	}
+	check := doctorCheck{Name: "versions", Status: doctorOK, Detail: strings.Join(parts, ", ")}
+	if len(fixes) > 0 {
+		check.Status = doctorWarn
+		check.Fix = strings.Join(fixes, "; ")
+	}
+	return check
+}
+
+// compareVersions compares plain x.y.z versions; ok is false when either is not one
+func compareVersions(a, b string) (int, bool) {
+	pa, okA := parseVersion(a)
+	pb, okB := parseVersion(b)
+	if !okA || !okB {
+		return 0, false
+	}
+	for i := range pa {
+		if pa[i] != pb[i] {
+			if pa[i] < pb[i] {
+				return -1, true
+			}
+			return 1, true
+		}
+	}
+	return 0, true
+}
+
+func parseVersion(v string) ([3]int, bool) {
+	var out [3]int
+	fields := strings.Split(v, ".")
+	if len(fields) != 3 {
+		return out, false
+	}
+	for i, f := range fields {
+		n, err := strconv.Atoi(f)
+		if err != nil || n < 0 {
+			return out, false
+		}
+		out[i] = n
+	}
+	return out, true
 }
 
 func firstLine(s string) string {

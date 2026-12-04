@@ -31,7 +31,7 @@ The `go 1.25.0` directive is the language floor.
 just browser-control-build
 just browser-control-install
 just browser-control-install-cli # CLI-only updates while Native Messaging is active
-browser-control doctor           # shim, host manifests, daemon socket, connected browser; prints a fix per failure
+browser-control doctor           # shim, host manifests, daemon socket, connected browser, CLI vs extension version; prints a fix per problem
 browser-control daemon status --json
 browser-control --browser zen-01 agent-window create
 browser-control --browser zen-01 agent-window status

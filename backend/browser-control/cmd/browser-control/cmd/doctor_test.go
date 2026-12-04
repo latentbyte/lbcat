@@ -63,7 +63,8 @@ func TestDoctorLinuxLayoutAllGood(t *testing.T) {
 	writeDoctorFile(t, filepath.Join(home, ".mozilla/native-messaging-hosts", protocol.HostName+".json"),
 		doctorManifest(t, "firefox", shim), 0o644)
 
-	startPageCommandDaemon(t, nil)
+	status := `{"cmd":"agentWindow.status","data":{"extensionVersion":"` + protocol.Version + `"}}`
+	startPageCommandDaemon(t, map[string]json.RawMessage{"agentWindow.status": json.RawMessage(status)})
 	checks := runDoctor(doctorEnv{
 		findShim:     func() (string, error) { return shim, nil },
 		manifestDirs: layoutDirs(home, "linux"),
@@ -190,7 +191,7 @@ func TestDoctorStaleSocketFailsDaemon(t *testing.T) {
 		findShim:     func() (string, error) { return "", errors.New("lbcat-shim not found") },
 		manifestDirs: layoutDirs(home, "linux"),
 		socketPath:   sock,
-		connect:      func() ([]string, error) { return nil, errors.New("connection refused\nhint: start it") },
+		connect:      func() ([]doctorPeer, error) { return nil, errors.New("connection refused\nhint: start it") },
 	})
 	daemon := checkByName(t, checks, "daemon")
 	if daemon.Status != doctorFail || daemon.Detail != "connection refused" || !strings.Contains(daemon.Fix, "--background") {
@@ -241,4 +242,46 @@ func TestDoctorMacOSZenAcceptsEitherProfileDir(t *testing.T) {
 	if c := checkByName(t, checks, "manifest zen"); c.Status != doctorOK {
 		t.Fatalf("zen = %+v, want ok from the second profile dir", c)
 	}
+}
+
+func TestDoctorVersionsFlagMismatch(t *testing.T) {
+	t.Run("扩展比 CLI 新时提示升级 CLI，并列出两边版本", func(t *testing.T) {
+		home := t.TempDir()
+		sock := filepath.Join(home, "browser-control.sock")
+		writeDoctorFile(t, sock, nil, 0o600)
+		checks := runDoctor(doctorEnv{
+			findShim:     func() (string, error) { return "", errors.New("lbcat-shim not found") },
+			manifestDirs: layoutDirs(home, "linux"),
+			socketPath:   sock,
+			connect: func() ([]doctorPeer, error) {
+				return []doctorPeer{{ID: "chrome-01", ExtensionVersion: "99.0.0"}, {ID: "cli-01"}}, nil
+			},
+		})
+		versions := checkByName(t, checks, "versions")
+		want := "cli " + protocol.Version + ", extension 99.0.0 (chrome-01)"
+		if versions.Status != doctorWarn || versions.Detail != want || !strings.Contains(versions.Fix, "brew upgrade lbcat") {
+			t.Fatalf("versions = %+v, want warn %q with a brew upgrade fix", versions, want)
+		}
+	})
+
+	t.Run("扩展比 CLI 旧时提示更新扩展", func(t *testing.T) {
+		got := checkVersions("4.35.53", []doctorPeer{{ID: "zen-01", ExtensionVersion: "4.35.49"}})
+		if got.Status != doctorWarn || got.Fix != fixUpgradeExt {
+			t.Fatalf("versions = %+v, want warn with the extension fix", got)
+		}
+	})
+
+	t.Run("版本一致时不给修复建议", func(t *testing.T) {
+		got := checkVersions("4.35.53", []doctorPeer{{ID: "zen-01", ExtensionVersion: "4.35.53"}})
+		if got.Status != doctorOK || got.Fix != "" || got.Detail != "cli 4.35.53, extension 4.35.53 (zen-01)" {
+			t.Fatalf("versions = %+v, want ok without a fix", got)
+		}
+	})
+
+	t.Run("扩展未报告版本时标为未知", func(t *testing.T) {
+		got := checkVersions("4.35.53", []doctorPeer{{ID: "zen-01"}})
+		if got.Status != doctorWarn || !strings.Contains(got.Detail, "extension unknown (zen-01)") {
+			t.Fatalf("versions = %+v, want warn with an unknown extension version", got)
+		}
+	})
 }

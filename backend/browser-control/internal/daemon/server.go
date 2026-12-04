@@ -297,6 +297,9 @@ func (s *Server) handleConn(raw net.Conn) {
 		Type:   protocol.MsgHandshakeAck,
 		ConnID: conn.ID,
 		Peers:  s.reg.PeerIDs(conn.ID),
+
+		DaemonVersion:       protocol.Version,
+		MinExtensionVersion: protocol.MinExtensionVersion,
 	}
 	if err := conn.WriteJSON(&ack); err != nil {
 		log.Printf("handshake ack write error: %v", err)

@@ -104,7 +104,8 @@ The Browser Control CLI ships separately from the extension, as GitHub release t
 ## LBcat Firefox releases and updates
 
 LBcat uses plain semantic release versions (`x.y.z`), without the old `-az` label or fourth `1900`
-component. `pnpm run set-version 4.1.0` updates both package and source manifest versions. Stable builds
+component. `pnpm run set-version 4.1.0` updates the package and source manifest versions and the Browser Control
+`protocol.Version` the daemon and CLI report. Stable builds
 ship without the built-in AI agent, like upstream, so the store listing covers everything the package does;
 dev and beta builds keep it, and `SC_ENABLE_AGENT=true` turns it on for a stable build. The Chrome manifest
 keeps `debugger` either way, for Browser Control screenshots and viewport emulation. The displayed

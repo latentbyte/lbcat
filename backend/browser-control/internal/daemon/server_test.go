@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"os"
 	"testing"
@@ -125,5 +126,48 @@ func TestServerServeStopsWithOpenConnections(t *testing.T) {
 			t.Fatalf("退出后应释放锁供新守护进程启动: %v", err)
 		}
 		next.Shutdown()
+	})
+}
+
+func TestServerHandshakeAckReportsVersions(t *testing.T) {
+	t.Run("握手应答带上守护进程版本和支持的最低扩展版本", func(t *testing.T) {
+		stateHome, err := os.MkdirTemp("/tmp", "bc-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(stateHome) })
+		t.Setenv("XDG_STATE_HOME", stateHome)
+
+		server := NewServer()
+		if err := server.Listen(); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer func() {
+			cancel()
+			server.Shutdown()
+		}()
+		go func() { _ = server.Serve(ctx) }()
+
+		conn, err := net.DialTimeout("unix", protocol.SocketPath(), time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		hs := protocol.Handshake{ID: "hs", Type: protocol.MsgHandshake, Role: protocol.RoleBrowser, Browser: "chrome", VMVersion: "4.35.49"}
+		if err := protocol.WriteJSON(conn, &hs); err != nil {
+			t.Fatal(err)
+		}
+		frame, err := protocol.ReadFrame(conn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ack protocol.HandshakeAck
+		if err := json.Unmarshal(frame, &ack); err != nil {
+			t.Fatal(err)
+		}
+		if ack.Type != protocol.MsgHandshakeAck || ack.DaemonVersion != protocol.Version || ack.MinExtensionVersion != protocol.MinExtensionVersion {
+			t.Fatalf("握手应答 = %+v, 想要 daemon_version %q 和 min_extension_version %q", ack, protocol.Version, protocol.MinExtensionVersion)
+		}
 	})
 }

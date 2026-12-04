@@ -50,4 +50,7 @@ type HandshakeAck struct {
 	Type   MsgType  `json:"type"` // always MsgHandshakeAck
 	ConnID string   `json:"conn_id"`
 	Peers  []string `json:"peers"` // other connected conn IDs
+	// absent from daemons older than 4.35.53
+	DaemonVersion       string `json:"daemon_version,omitempty"`
+	MinExtensionVersion string `json:"min_extension_version,omitempty"`
 }
