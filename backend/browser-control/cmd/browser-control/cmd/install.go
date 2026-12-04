@@ -199,7 +199,7 @@ load dist/ from this checkout.`,
 			devChromeIDs, _ = readDevChromeIDs(home)
 		}
 
-		installed := 0
+		installed, detected := 0, 0
 
 		for browser, info := range browserRegistry {
 			targets, err := manifestTargetDirs(home, browser, info)
@@ -209,6 +209,7 @@ load dist/ from this checkout.`,
 			if len(targets) == 0 {
 				continue
 			}
+			detected++
 
 			for _, reg := range extensions {
 				data, err := buildManifestData(info, browser, shimPath, extID, devMode, devFirefoxID, devChromeIDs, reg)
@@ -248,6 +249,9 @@ load dist/ from this checkout.`,
 			}
 		}
 
+		if installed == 0 && detected > 0 {
+			return errors.New("no manifest installed; fix the warnings above, then run `browser-control install` again")
+		}
 		if installed == 0 {
 			return fmt.Errorf("no supported browser profile found (looked for %s); start your browser once so its profile exists, "+
 				"then run `browser-control install` again", strings.Join(slices.Sorted(maps.Keys(browserRegistry)), ", "))

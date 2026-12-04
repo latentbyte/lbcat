@@ -239,6 +239,25 @@ func TestInstallNamesNextStep(t *testing.T) {
 		}
 	})
 
+	t.Run("找到浏览器但写不进清单时不误报缺少浏览器", func(t *testing.T) {
+		hosts := filepath.Join(home, ".config", "google-chrome", "NativeMessagingHosts")
+		if err := os.MkdirAll(filepath.Dir(hosts), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		// a file where the hosts directory belongs makes the manifest write fail
+		if err := os.WriteFile(hosts, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Remove(hosts) })
+		err := installCmd.RunE(installCmd, nil)
+		if err == nil {
+			t.Fatal("install succeeded without writing a manifest")
+		}
+		if strings.Contains(err.Error(), "no supported browser profile") || !strings.Contains(err.Error(), "warnings above") {
+			t.Fatalf("error = %q, want a pointer to the write warnings", err)
+		}
+	})
+
 	t.Run("安装成功后提示重启浏览器并运行 doctor", func(t *testing.T) {
 		out.Reset()
 		if err := os.MkdirAll(filepath.Join(home, ".config", "google-chrome"), 0o755); err != nil {
