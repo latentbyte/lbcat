@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -30,7 +31,20 @@ content, and execute JavaScript in browser tabs.`,
 
 // Execute runs the root command.
 func Execute() error {
-	return rootCmd.Execute()
+	err := rootCmd.Execute()
+	if hint := errorHint(err); hint != "" {
+		fmt.Fprintln(os.Stderr, "hint: "+hint)
+	}
+	return err
+}
+
+// errorHint names the next step for errors a new user hits before setup is complete
+func errorHint(err error) string {
+	if errors.Is(err, browsercontrol.ErrNoBrowsers) {
+		return "open a browser with LBcat enabled; in LBcat Settings, Browser Control shows the state and a Retry button. " +
+			"Run `browser-control doctor` to check the setup"
+	}
+	return ""
 }
 
 // sessionHandle splits --session or BROWSER_CONTROL_SESSION; `session begin` prints
@@ -116,7 +130,7 @@ func resolveBrowser(peers []string) (string, error) {
 
 	switch len(browsers) {
 	case 0:
-		return "", fmt.Errorf("no browsers connected")
+		return "", browsercontrol.ErrNoBrowsers
 	case 1:
 		return browsers[0], nil
 	default:

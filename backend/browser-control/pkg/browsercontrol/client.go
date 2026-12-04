@@ -18,6 +18,9 @@ import (
 	"github.com/latentbyte/lbcat/backend/browser-control/pkg/browsercontrol/model"
 )
 
+// ErrNoBrowsers means the daemon is up but no browser with LBcat has connected to it
+var ErrNoBrowsers = errors.New("no browsers connected")
+
 // Client is the stable public Browser Control API
 type Client interface {
 	ListTabs(ctx context.Context, opts ListTabsOptions) ([]model.Tab, error)
@@ -468,7 +471,7 @@ func (c *daemonClient) browserTargets(ctx context.Context, opts targetOptions) (
 		return nil, err
 	}
 	if len(status.Browsers) == 0 {
-		return nil, errors.New("no browsers connected")
+		return nil, ErrNoBrowsers
 	}
 	if opts.AllBrowsers {
 		return status.Browsers, nil

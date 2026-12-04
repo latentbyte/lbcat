@@ -14,6 +14,7 @@ import (
 
 	"github.com/fsnotify/fsnotify"
 	"github.com/latentbyte/lbcat/backend/browser-control/internal/cli"
+	"github.com/latentbyte/lbcat/backend/browser-control/pkg/browsercontrol"
 	"github.com/spf13/cobra"
 )
 
@@ -762,7 +763,7 @@ Examples:
 		if allBrowsers || parallel {
 			browsers = browserPeers(c.Peers())
 			if len(browsers) == 0 {
-				return fmt.Errorf("no browsers connected")
+				return browsercontrol.ErrNoBrowsers
 			}
 			if !quiet {
 				fmt.Fprintf(os.Stderr, "Found %d connected browser(s): %v\n", len(browsers), browsers)

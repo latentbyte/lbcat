@@ -1,9 +1,13 @@
 package cmd
 
 import (
+	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/latentbyte/lbcat/backend/browser-control/pkg/browsercontrol"
 )
 
 func TestBrowserPeersFiltersCLIConnections(t *testing.T) {
@@ -82,5 +86,29 @@ func TestSessionHandleRoutesBrowser(t *testing.T) {
 				t.Fatalf("sessionFromFlag() = %q, want %q", id, test.wantSession)
 			}
 		})
+	}
+}
+
+// a new user who has not opened a browser with LBcat sees "no browsers connected"; the CLI says what to do next
+func TestErrorHintForNoBrowsers(t *testing.T) {
+	t.Setenv("BROWSER_CONTROL_BROWSER", "")
+	t.Setenv("BROWSER_CONTROL_SESSION", "")
+	_, resolveErr := resolveBrowser([]string{"cli-28"})
+	for name, err := range map[string]error{
+		"CLI 解析浏览器时无浏览器": resolveErr,
+		"SDK 返回的包装错误":    fmt.Errorf("listing tabs: %w", browsercontrol.ErrNoBrowsers),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err == nil || !strings.Contains(err.Error(), "no browsers connected") {
+				t.Fatalf("error = %v, want no browsers connected", err)
+			}
+			hint := errorHint(err)
+			if !strings.Contains(hint, "`browser-control doctor`") || !strings.Contains(hint, "LBcat") {
+				t.Fatalf("errorHint() = %q, want the LBcat browser step and doctor", hint)
+			}
+		})
+	}
+	if hint := errorHint(errors.New("tab 5 not found")); hint != "" {
+		t.Fatalf("errorHint() = %q for an unrelated error, want none", hint)
 	}
 }
