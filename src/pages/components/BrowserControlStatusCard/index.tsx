@@ -5,6 +5,23 @@ import BrowserControlSetupHint, { type NativeMessagingStatus } from "../BrowserC
 import { useNativeMessagingStatus } from "../BrowserControlSetupHint/useNativeMessagingStatus";
 
 export const INSTALL_COMMAND = "brew install latentbyte/tap/lbcat && browser-control install";
+// stopping the old daemon lets the extension's reconnect start the upgraded one
+export const CLI_UPGRADE_COMMAND = "brew upgrade lbcat && browser-control daemon stop";
+
+// the oldest CLI this extension works with; raise it when the extension starts relying on newer daemon behavior
+export const MIN_CLI_VERSION = "4.35.53";
+
+// true for a daemon below MIN_CLI_VERSION, or one that reports no x.y.z version (it predates version reporting)
+export function cliNeedsUpdate(version: string | undefined): boolean {
+  const parse = (v: string | undefined) => (/^\d+\.\d+\.\d+$/.test(v ?? "") ? v!.split(".").map(Number) : null);
+  const current = parse(version);
+  const min = parse(MIN_CLI_VERSION)!;
+  if (!current) return true;
+  for (let i = 0; i < 3; i++) {
+    if (current[i] !== min[i]) return current[i] < min[i];
+  }
+  return false;
+}
 
 // the host reports a failed connect asynchronously, so look again shortly after a retry
 const RETRY_SETTLE_MS = 1000;
@@ -54,6 +71,18 @@ function BrowserControlStatusCard() {
             </Button>
           )}
         </Space>
+        {status.status === "connected" && status.daemon && cliNeedsUpdate(status.daemon.version) && (
+          <div>
+            <Typography.Text type="warning">
+              {status.daemon.version
+                ? t("browser_control.cli_outdated", { version: status.daemon.version })
+                : t("browser_control.cli_version_unknown")}
+            </Typography.Text>
+            <Typography.Paragraph copyable code style={{ marginBottom: 0 }}>
+              {CLI_UPGRADE_COMMAND}
+            </Typography.Paragraph>
+          </div>
+        )}
         <BrowserControlSetupHint nativeStatus={status} />
         {status.status === "not_installed" && (
           <div>

@@ -821,6 +821,8 @@
     "reset_done": "Reset",
     "retry": "Retry",
     "install_hint": "On macOS, then restart the browser:",
+    "cli_outdated": "LBcat CLI {{version}} is older than this extension needs. Run this to update it:",
+    "cli_version_unknown": "The LBcat CLI did not report its version, so it is likely older than this extension needs. Run this to update it:",
     "access": {
       "title": "Agent access",
       "paused": "{{label}} (paused)",

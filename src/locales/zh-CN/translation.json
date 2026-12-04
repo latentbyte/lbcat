@@ -821,6 +821,8 @@
     "reset_done": "已重置",
     "retry": "重试",
     "install_hint": "在 macOS 上运行以下命令，然后重启浏览器：",
+    "cli_outdated": "LBcat CLI {{version}} 版本过旧，低于此扩展所需的版本。运行以下命令更新：",
+    "cli_version_unknown": "LBcat CLI 未报告版本，可能低于此扩展所需的版本。运行以下命令更新：",
     "access": {
       "title": "Agent 访问",
       "paused": "{{label}}（已暂停）",

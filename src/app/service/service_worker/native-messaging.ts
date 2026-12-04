@@ -103,6 +103,8 @@ export interface NativeMessagingStatus {
   status: NativeMessagingConnectionState;
   hostName: string;
   lastError?: string;
+  // set once the daemon acks this connection; version is absent from daemons older than 4.35.53
+  daemon?: { version?: string };
 }
 
 const log = {
@@ -119,6 +121,7 @@ let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let shouldReconnect = false;
 let connectionState: NativeMessagingConnectionState = "disconnected";
 let lastConnectionError = "";
+let daemonInfo: { version?: string } | null = null;
 let statusListenerRegistered = false;
 
 // 每个浏览器事件只挂一个监听器，再分发给已订阅的访问入口（switcher 为 true 表示人工切换器入口），断线时统一清理。
@@ -152,6 +155,7 @@ function setNativeBadge(state: NativeMessagingConnectionState) {
 
 function setConnectionState(state: NativeMessagingConnectionState, error = "") {
   connectionState = state;
+  if (state !== "connected") daemonInfo = null;
   lastConnectionError = error;
   setNativeBadge(state);
 }
@@ -161,6 +165,7 @@ export function getNativeMessagingStatus(): NativeMessagingStatus {
     status: connectionState,
     hostName: HOST_NAME,
     lastError: lastConnectionError || undefined,
+    ...(daemonInfo ? { daemon: daemonInfo } : {}),
   };
 }
 
@@ -1507,10 +1512,13 @@ interface Envelope {
   };
   // 仅 handshake-ack：守护进程为这次连接分配的 ID，如 "zen-01"
   conn_id?: string;
+  // 仅 handshake-ack：守护进程版本，4.35.53 之前的守护进程不带
+  daemon_version?: string;
 }
 
 async function onMessage(envelope: Envelope) {
   if (envelope?.type === "handshake-ack") {
+    daemonInfo = envelope.daemon_version ? { version: envelope.daemon_version } : {};
     const browserName = browserNameFromConnectionId(envelope.conn_id ?? "");
     if (browserName) await setConnectedBrowserName(browserName);
     return;

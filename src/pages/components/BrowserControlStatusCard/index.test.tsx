@@ -2,7 +2,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import i18n from "i18next";
 import { initLanguage } from "@App/locales/locales";
-import BrowserControlStatusCard, { INSTALL_COMMAND } from "./index";
+import BrowserControlStatusCard, {
+  CLI_UPGRADE_COMMAND,
+  INSTALL_COMMAND,
+  MIN_CLI_VERSION,
+  cliNeedsUpdate,
+} from "./index";
 import type { NativeMessagingStatusResponse } from "../BrowserControlSetupHint";
 
 const hostName = "com.latentbyte.browser_control";
@@ -56,6 +61,48 @@ describe("设置页浏览器控制状态卡片", () => {
     expect(await screen.findByText("Connected")).toBeInTheDocument();
     expect(screen.getByText(hostName)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+  });
+
+  it("已连接的守护进程低于最低版本时提示升级 CLI 并给出可复制命令", async () => {
+    stubStatus({ "nativeMessaging.GET_STATUS": [{ status: "connected", hostName, daemon: { version: "4.35.6" } }] });
+    render(<BrowserControlStatusCard />);
+
+    expect(
+      await screen.findByText("LBcat CLI 4.35.6 is older than this extension needs. Run this to update it:")
+    ).toBeInTheDocument();
+    expect(screen.getByText(CLI_UPGRADE_COMMAND)).toBeInTheDocument();
+  });
+
+  it("旧守护进程没有报告版本时按未知版本提示升级", async () => {
+    stubStatus({ "nativeMessaging.GET_STATUS": [{ status: "connected", hostName, daemon: {} }] });
+    render(<BrowserControlStatusCard />);
+
+    expect(await screen.findByText(/did not report its version/)).toBeInTheDocument();
+    expect(screen.getByText(CLI_UPGRADE_COMMAND)).toBeInTheDocument();
+  });
+
+  it("守护进程版本够新或尚未握手时不显示升级提示", async () => {
+    stubStatus({
+      "nativeMessaging.GET_STATUS": [{ status: "connected", hostName, daemon: { version: MIN_CLI_VERSION } }],
+    });
+    render(<BrowserControlStatusCard />);
+    expect(await screen.findByText("Connected")).toBeInTheDocument();
+    expect(screen.queryByText(CLI_UPGRADE_COMMAND)).not.toBeInTheDocument();
+    cleanup();
+
+    stubStatus({ "nativeMessaging.GET_STATUS": [{ status: "connected", hostName }] });
+    render(<BrowserControlStatusCard />);
+    expect(await screen.findByText("Connected")).toBeInTheDocument();
+    expect(screen.queryByText(CLI_UPGRADE_COMMAND)).not.toBeInTheDocument();
+  });
+
+  it("按 x.y.z 比较 CLI 版本", () => {
+    expect(cliNeedsUpdate("4.35.52")).toBe(true);
+    expect(cliNeedsUpdate("4.35.53")).toBe(false);
+    expect(cliNeedsUpdate("4.36.0")).toBe(false);
+    expect(cliNeedsUpdate("10.0.0")).toBe(false);
+    expect(cliNeedsUpdate(undefined)).toBe(true);
+    expect(cliNeedsUpdate("dev")).toBe(true);
   });
 
   it("出错时显示错误详情", async () => {

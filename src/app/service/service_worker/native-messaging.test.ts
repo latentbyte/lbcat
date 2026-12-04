@@ -2196,6 +2196,29 @@ describe("设置页手动重连浏览器控制", () => {
     vi.unstubAllGlobals();
   });
 
+  it("握手确认带来守护进程版本，旧守护进程没有版本字段，断开后清空", async () => {
+    let onPortMessage: ((message: unknown) => Promise<void>) | undefined;
+    const fakePort = () => ({
+      onMessage: { addListener: (fn: (message: unknown) => Promise<void>) => (onPortMessage = fn) },
+      onDisconnect: { addListener: vi.fn() },
+      postMessage: vi.fn(),
+      disconnect: vi.fn(),
+    });
+    stubChrome(vi.fn(fakePort));
+    initNativeMessaging({} as ScriptService);
+    expect(getNativeMessagingStatus()).toEqual(expect.objectContaining({ status: "connected" }));
+    expect(getNativeMessagingStatus()).not.toHaveProperty("daemon");
+
+    await onPortMessage!({ id: "shim-handshake", type: "handshake-ack", conn_id: "cli-01", daemon_version: "4.35.53" });
+    expect(getNativeMessagingStatus().daemon).toEqual({ version: "4.35.53" });
+
+    await onPortMessage!({ id: "shim-handshake", type: "handshake-ack", conn_id: "cli-01" });
+    expect(getNativeMessagingStatus().daemon).toEqual({});
+
+    disconnect();
+    expect(getNativeMessagingStatus()).not.toHaveProperty("daemon");
+  });
+
   it("未安装时重试立即重新连接，不等 60 秒退避", () => {
     vi.useFakeTimers();
     const connectNative = vi.fn(() => {

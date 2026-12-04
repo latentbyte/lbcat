@@ -7,6 +7,8 @@ export interface NativeMessagingStatusResponse {
   status: NativeMessagingStatus;
   hostName: string;
   lastError?: string;
+  // set once the daemon acks the connection; version is absent from daemons older than 4.35.53
+  daemon?: { version?: string };
 }
 
 export const AGENT_TOOLS_SETUP_URL = "https://github.com/latentbyte/lbcat#install";

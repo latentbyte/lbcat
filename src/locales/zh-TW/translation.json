@@ -783,6 +783,8 @@
     "reset_done": "已重設",
     "retry": "重試",
     "install_hint": "在 macOS 上執行以下指令，然後重新啟動瀏覽器：",
+    "cli_outdated": "LBcat CLI {{version}} 版本過舊，低於此擴充功能所需的版本。執行以下指令更新：",
+    "cli_version_unknown": "LBcat CLI 未回報版本，可能低於此擴充功能所需的版本。執行以下指令更新：",
     "access": {
       "title": "Agent 存取",
       "paused": "{{label}}（已暫停）",

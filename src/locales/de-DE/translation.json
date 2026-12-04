@@ -783,6 +783,8 @@
     "reset_done": "Zurückgesetzt",
     "retry": "Erneut versuchen",
     "install_hint": "Unter macOS ausführen, dann den Browser neu starten:",
+    "cli_outdated": "LBcat CLI {{version}} ist älter, als diese Erweiterung benötigt. Zum Aktualisieren ausführen:",
+    "cli_version_unknown": "Die LBcat CLI hat keine Version gemeldet und ist wahrscheinlich älter, als diese Erweiterung benötigt. Zum Aktualisieren ausführen:",
     "access": {
       "title": "Agentenzugriff",
       "paused": "{{label}} (pausiert)",
