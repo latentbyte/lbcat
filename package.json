@@ -1,6 +1,6 @@
 {
   "name": "lbcat",
-  "version": "4.35.62",
+  "version": "4.35.63",
   "description": "脚本猫,一个可以执行用户脚本的浏览器扩展,万物皆可脚本化,让你的浏览器可以做更多的事情!",
   "author": "LatentByte",
   "license": "GPLv3",
@@ -44,7 +44,7 @@
     "crypto-js": "^4.2.0",
     "dayjs": "^1.11.13",
     "dexie": "^4.0.10",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.0",
     "eslint-linter-browserify": "9.26.0",
     "eventemitter3": "^5.0.1",
     "fast-xml-parser": "^5.12.0",
