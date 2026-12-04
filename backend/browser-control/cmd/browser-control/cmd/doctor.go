@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/latentbyte/lbcat/backend/browser-control/internal/cli"
 	"github.com/latentbyte/lbcat/backend/browser-control/internal/protocol"
@@ -122,19 +123,24 @@ func connectPeers() ([]doctorPeer, error) {
 		return nil, err
 	}
 	defer c.Close()
+	browsers := browserPeers(c.Peers())
 	peers := make([]doctorPeer, 0, len(c.Peers()))
 	for _, id := range c.Peers() {
-		peers = append(peers, doctorPeer{ID: id, ExtensionVersion: extensionVersion(c, id)})
+		peer := doctorPeer{ID: id}
+		if slices.Contains(browsers, id) {
+			peer.ExtensionVersion = extensionVersion(c, id)
+		}
+		peers = append(peers, peer)
 	}
 	return peers, nil
 }
 
-// extensionVersion asks a browser connection for its LBcat version; "" when it does not answer with one
+// a doctor run should not stall on a browser whose extension is asleep or wedged
+const extensionVersionTimeout = 2 * time.Second
+
+// extensionVersion asks a browser connection for its LBcat version; "" when it does not answer with one in time
 func extensionVersion(c *cli.Client, id string) string {
-	if strings.HasPrefix(id, string(protocol.RoleCLI)+"-") {
-		return ""
-	}
-	resp, err := c.Request(id, cli.ExtCommand{Cmd: "agentWindow.status"})
+	resp, err := c.RequestWithTimeout(id, cli.ExtCommand{Cmd: "agentWindow.status"}, extensionVersionTimeout)
 	if err != nil {
 		return ""
 	}

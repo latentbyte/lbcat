@@ -264,6 +264,17 @@ func TestDoctorVersionsFlagMismatch(t *testing.T) {
 		}
 	})
 
+	t.Run("扩展不应答版本查询时报告未知版本", func(t *testing.T) {
+		startPageCommandDaemon(t, map[string]json.RawMessage{"agentWindow.status": nil})
+		peers, err := connectPeers()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(peers) != 1 || peers[0].ID != "zen-01" || peers[0].ExtensionVersion != "" {
+			t.Fatalf("peers = %+v, want zen-01 with an unknown version", peers)
+		}
+	})
+
 	t.Run("扩展比 CLI 旧时提示更新扩展", func(t *testing.T) {
 		got := checkVersions("4.35.53", []doctorPeer{{ID: "zen-01", ExtensionVersion: "4.35.49"}})
 		if got.Status != doctorWarn || got.Fix != fixUpgradeExt {
