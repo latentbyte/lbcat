@@ -9,7 +9,7 @@ export const INSTALL_COMMAND = "brew install latentbyte/tap/lbcat && browser-con
 export const CLI_UPGRADE_COMMAND = "brew upgrade lbcat && browser-control daemon stop";
 
 // the oldest CLI this extension works with; raise it when the extension starts relying on newer daemon behavior
-export const MIN_CLI_VERSION = "4.35.53";
+export const MIN_CLI_VERSION = "4.35.66";
 
 // true for a daemon below MIN_CLI_VERSION, or one that reports no x.y.z version (it predates version reporting)
 export function cliNeedsUpdate(version: string | undefined): boolean {

@@ -7,7 +7,7 @@ export interface NativeMessagingStatusResponse {
   status: NativeMessagingStatus;
   hostName: string;
   lastError?: string;
-  // set once the daemon acks the connection; version is absent from daemons older than 4.35.53
+  // set once the daemon acks the connection; version is absent from daemons older than 4.35.66
   daemon?: { version?: string };
 }
 

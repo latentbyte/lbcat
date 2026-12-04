@@ -103,7 +103,7 @@ export interface NativeMessagingStatus {
   status: NativeMessagingConnectionState;
   hostName: string;
   lastError?: string;
-  // set once the daemon acks this connection; version is absent from daemons older than 4.35.53
+  // set once the daemon acks this connection; version is absent from daemons older than 4.35.66
   daemon?: { version?: string };
 }
 
@@ -1512,7 +1512,7 @@ interface Envelope {
   };
   // 仅 handshake-ack：守护进程为这次连接分配的 ID，如 "zen-01"
   conn_id?: string;
-  // 仅 handshake-ack：守护进程版本，4.35.53 之前的守护进程不带
+  // 仅 handshake-ack：守护进程版本，4.35.66 之前的守护进程不带
   daemon_version?: string;
 }
 

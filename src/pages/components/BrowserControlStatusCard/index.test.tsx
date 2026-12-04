@@ -97,8 +97,8 @@ describe("设置页浏览器控制状态卡片", () => {
   });
 
   it("按 x.y.z 比较 CLI 版本", () => {
-    expect(cliNeedsUpdate("4.35.52")).toBe(true);
-    expect(cliNeedsUpdate("4.35.53")).toBe(false);
+    expect(cliNeedsUpdate("4.35.65")).toBe(true);
+    expect(cliNeedsUpdate("4.35.66")).toBe(false);
     expect(cliNeedsUpdate("4.36.0")).toBe(false);
     expect(cliNeedsUpdate("10.0.0")).toBe(false);
     expect(cliNeedsUpdate(undefined)).toBe(true);
