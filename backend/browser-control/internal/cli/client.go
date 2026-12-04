@@ -40,7 +40,11 @@ func Connect() (*Client, error) {
 	sockPath := protocol.SocketPath()
 	conn, err := net.DialTimeout("unix", sockPath, 2*time.Second)
 	if err != nil {
-		return nil, fmt.Errorf("cannot connect to daemon at %s: %w\nhint: start the daemon with `browser-control daemon start`", sockPath, err)
+		// the shim starts the daemon when a browser with LBcat connects, so a missing daemon usually means
+		// no browser has connected yet; the plain `daemon start` runs in the foreground and holds the terminal
+		return nil, fmt.Errorf("cannot connect to daemon at %s: %w\n"+
+			"hint: the daemon starts when a browser with LBcat connects; run `browser-control doctor` to see what is missing, "+
+			"or start it yourself with `browser-control daemon start --background`", sockPath, err)
 	}
 
 	c := &Client{conn: conn}

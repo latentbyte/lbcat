@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -146,5 +147,24 @@ func TestRequestContextStopsWaitingForQueuedRequest(t *testing.T) {
 				t.Fatal("first request did not receive its response")
 			}
 		})
+	}
+}
+
+// the foreground `daemon start` blocks the terminal, and a new user's daemon normally starts when the
+// browser connects, so the hint points at doctor and the background start
+func TestConnectHintWithoutDaemon(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	_, err := Connect()
+	if err == nil {
+		t.Fatal("Connect succeeded without a daemon")
+	}
+	msg := err.Error()
+	for _, want := range []string{"`browser-control doctor`", "`browser-control daemon start --background`"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("hint %q missing %s", msg, want)
+		}
+	}
+	if strings.Contains(msg, "`browser-control daemon start`") {
+		t.Errorf("hint %q suggests the foreground daemon start", msg)
 	}
 }
