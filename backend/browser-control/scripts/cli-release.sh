@@ -48,13 +48,14 @@ if git -C "$repo" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
     exit 1
 fi
 if [ -z "$dry_run" ]; then
-    if [ -n "$(git -C "$repo" status --porcelain)" ]; then
-        echo "working tree is dirty; release from a clean checkout of the pushed commit" >&2
+    if [ -n "$(git -C "$repo" status --porcelain --untracked-files=no)" ]; then
+        echo "working tree has uncommitted changes; release from a clean checkout of the pushed commit" >&2
         exit 1
     fi
-    # release list includes drafts, which have no tag yet
-    if gh release list --repo "$repo_slug" --limit 1000 --json tagName --jq '.[].tagName' | grep -Fxq "$tag" ||
-        gh api --paginate "repos/$repo_slug/tags" --jq '.[].name' | grep -Fxq "$tag"; then
+    # capture first so a gh failure aborts instead of reading as "not found"; release list includes drafts
+    releases="$(gh release list --repo "$repo_slug" --limit 1000 --json tagName --jq '.[].tagName')"
+    tags="$(gh api --paginate "repos/$repo_slug/tags" --jq '.[].name')"
+    if grep -Fxq "$tag" <<<"$releases"$'\n'"$tags"; then
         echo "$tag already has a release or tag on $repo_slug; bump the version first" >&2
         exit 1
     fi
@@ -87,9 +88,10 @@ fi
 for tarball in "${tarballs[@]}"; do
     name="$(basename "$tarball")"
     tar_sha="$(shasum -a 256 "$tarball" | awk '{print $1}')"
-    if ! grep -Fq "sha256 \"$tar_sha\"" "$formula" ||
-        ! grep -Fq "/releases/download/$tag/$name\"" "$formula"; then
-        echo "formula does not reference $name with sha256 $tar_sha" >&2
+    # the template puts each sha256 on the line right after its url
+    pair="$(grep -F -A1 "url \"https://github.com/$repo_slug/releases/download/$tag/$name\"" "$formula" || true)"
+    if [[ "$pair" != *"sha256 \"$tar_sha\""* ]]; then
+        echo "formula does not pair $name with sha256 $tar_sha" >&2
         exit 1
     fi
     echo "verified: $name $tar_sha"

@@ -439,7 +439,7 @@ commit run `just cli-release` (here, or `just cli-release` / `just bctl-cli-rele
 2. Runs `scripts/dist.sh` with the release download URL,
    `https://github.com/latentbyte/lbcat/releases/download/v<version>`, which builds the `lbcat-<version>-*.tar.gz`
    tarballs and a rendered Homebrew formula into `bin/dist/`.
-3. Checks that `bin/dist/lbcat.rb` has no placeholders left and references every tarball with its sha256.
+3. Checks that `bin/dist/lbcat.rb` has no placeholders left and pairs every tarball URL with that tarball's sha256.
 4. Creates a **draft** GitHub release `v<version>` at HEAD with the tarballs, via `gh`.
 
 `just cli-release --dry-run` (or `DRY_RUN=1`) does all of it except the `gh` calls, which it prints. Then, by hand:
