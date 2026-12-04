@@ -38,11 +38,14 @@ func Execute() error {
 	return err
 }
 
+// noBrowsersHint is the next step when the daemon has no browser connection yet
+const noBrowsersHint = "open a browser with LBcat enabled; in LBcat Settings, Browser Control shows the state and a Retry button. " +
+	"Run `browser-control doctor` to check the setup"
+
 // errorHint names the next step for errors a new user hits before setup is complete
 func errorHint(err error) string {
 	if errors.Is(err, browsercontrol.ErrNoBrowsers) {
-		return "open a browser with LBcat enabled; in LBcat Settings, Browser Control shows the state and a Retry button. " +
-			"Run `browser-control doctor` to check the setup"
+		return noBrowsersHint
 	}
 	return ""
 }

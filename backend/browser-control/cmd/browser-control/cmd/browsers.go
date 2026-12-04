@@ -31,8 +31,11 @@ var browsersCmd = &cobra.Command{
 		}
 
 		if len(peers) == 0 {
-			_, err := fmt.Fprintln(out, "no browsers connected")
-			return err
+			if _, err := fmt.Fprintln(out, "no browsers connected"); err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.ErrOrStderr(), "hint: "+noBrowsersHint)
+			return nil
 		}
 
 		fmt.Fprintln(out, "connected browsers:")
