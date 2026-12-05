@@ -693,6 +693,78 @@ describe("原生消息并发控制", () => {
         expect(executeScript).toHaveBeenCalledTimes(1);
       });
 
+      it("跳转到被拦截地址时拒绝且不触发导航", async () => {
+        tabsGet.mockResolvedValue({ id: 101, windowId: 7, url: "https://a.test/", status: "complete" });
+        await request("goto-blocked", "page.goto", { tabId: 101, url: "https://example.com/login" });
+        expect(responseOf("goto-blocked").error).toMatchObject({
+          code: "DOMAIN_BLOCKED",
+          message: "example.com is blocked by LBcat domain rules",
+        });
+        expect(tabsUpdate).not.toHaveBeenCalled();
+      });
+
+      it("无权访问的标签先报访问错误再检查跳转目标", async () => {
+        tabsGet.mockResolvedValue({ id: 101, windowId: 8, url: "https://a.test/" });
+        await request("goto-denied", "page.goto", { tabId: 101, url: "https://example.com/" });
+        expect(responseOf("goto-denied").error.code).toBe("PERSONAL_TAB_DENIED");
+        expect(tabsUpdate).not.toHaveBeenCalled();
+      });
+
+      it("新建被拦截地址的标签时拒绝且不打开标签", async () => {
+        await request("create-blocked", "tabs.create", { url: "https://example.com/" });
+        expect(responseOf("create-blocked").error.code).toBe("DOMAIN_BLOCKED");
+        expect(tabsCreate).not.toHaveBeenCalled();
+      });
+
+      it("跳转后重定向到被拦截站点时标签回到 about:blank", async () => {
+        const tab = { id: 101, windowId: 7, url: "https://a.test/", title: "A", status: "complete" };
+        tabsGet.mockImplementation(async () => ({ ...tab }));
+        tabsUpdate.mockImplementation(async (id: number, { url }: { url: string }) => {
+          Object.assign(tab, { status: "loading", url });
+          tabUpdated(id, { status: "loading", url });
+          return { ...tab };
+        });
+        const pending = request("goto-redirect", "page.goto", { tabId: 101, url: "https://b.test/", wait: "load" });
+        await vi.advanceTimersByTimeAsync(100);
+        Object.assign(tab, { status: "complete", url: "https://example.com/landing" });
+        tabUpdated(101, { status: "complete", url: "https://example.com/landing" });
+        await pending;
+        expect(responseOf("goto-redirect").error.code).toBe("DOMAIN_BLOCKED");
+        expect(tabsUpdate).toHaveBeenNthCalledWith(1, 101, { url: "https://b.test/" });
+        expect(tabsUpdate).toHaveBeenLastCalledWith(101, { url: "about:blank" });
+      });
+
+      it("新建标签加载后重定向到被拦截站点时标签回到 about:blank", async () => {
+        let url = "https://b.test/";
+        let status = "loading";
+        tabsGet.mockImplementation(async (id: number) => ({ id, windowId: 7, url, status }));
+        const pending = request("create-redirect", "tabs.create", { url: "https://b.test/", wait: "load" });
+        await vi.advanceTimersByTimeAsync(100);
+        url = "https://example.com/";
+        status = "complete";
+        tabUpdated(103, { status: "complete", url });
+        await pending;
+        expect(responseOf("create-redirect").error.code).toBe("DOMAIN_BLOCKED");
+        expect(tabsUpdate).toHaveBeenCalledWith(103, { url: "about:blank" });
+      });
+
+      it("跳转到允许的地址照常加载", async () => {
+        const tab = { id: 101, windowId: 7, url: "https://a.test/", title: "A", status: "complete" };
+        tabsGet.mockImplementation(async () => ({ ...tab }));
+        tabsUpdate.mockImplementation(async (id: number, { url }: { url: string }) => {
+          Object.assign(tab, { status: "loading", url });
+          tabUpdated(id, { status: "loading", url });
+          return { ...tab };
+        });
+        const pending = request("goto-allowed", "page.goto", { tabId: 101, url: "https://b.test/", wait: "load" });
+        await vi.advanceTimersByTimeAsync(100);
+        Object.assign(tab, { status: "complete", title: "B" });
+        tabUpdated(101, { status: "complete" });
+        await pending;
+        expect(responseOf("goto-allowed").data).toMatchObject({ navigated: true, url: "https://b.test/" });
+        expect(tabsUpdate).toHaveBeenCalledTimes(1);
+      });
+
       it("被拦截的标签仍可列出与关闭", async () => {
         tabsGet.mockResolvedValue({ id: 101, windowId: 7, url: "https://example.com/" });
         tabsQuery.mockResolvedValue([{ id: 101, windowId: 7, url: "https://example.com/" }]);

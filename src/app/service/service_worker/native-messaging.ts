@@ -322,6 +322,20 @@ async function assertNativeTab(args: Record<string, unknown>, tabId: number): Pr
   if (blocked) throw blocked;
   return tab;
 }
+
+// 导航目标在打开或跳转前检查，被拦截的地址不会加载
+async function assertUrlAllowed(url: string): Promise<void> {
+  const blocked = await domainBlockedError([url]);
+  if (blocked) throw blocked;
+}
+
+// 导航结束后复查落地地址：重定向停在被拦截的站点时把标签送回 about:blank
+async function assertLandedAllowed(tab: chrome.tabs.Tab): Promise<void> {
+  const blocked = await domainBlockedError([tab.url, tab.pendingUrl]);
+  if (!blocked) return;
+  if (tab.id !== undefined) await chrome.tabs.update(tab.id, { url: "about:blank" });
+  throw blocked;
+}
 type TabRemoveInfo = {
   windowId?: number;
 };
@@ -699,10 +713,12 @@ async function nativePageAction(args: Record<string, unknown>, request: PageActi
   );
 }
 
+// 不等待加载（wait=none）时重定向尚未发生，落地复查看不到；下一条命令的 assertNativeTab 会拒绝
 async function nativeNavigate(
   args: Record<string, unknown>,
   label: string,
-  trigger: (tabId: number) => Promise<unknown>
+  trigger: (tabId: number) => Promise<unknown>,
+  targetUrl?: string
 ) {
   const tabId = args.tabId;
   if (typeof tabId !== "number") throw new Error("tabId is required");
@@ -711,7 +727,9 @@ async function nativeNavigate(
     tabId,
     async () => {
       await assertNativeTab(args, tabId);
+      if (targetUrl) await assertUrlAllowed(targetUrl);
       const { navigated, tab } = await navigateTab(tabId, () => trigger(tabId), { wait: waitMode(args), timeoutMs });
+      await assertLandedAllowed({ ...tab, id: tabId });
       return {
         data: { tabId, navigated, url: tab.url || tab.pendingUrl || "", title: tab.title || "", status: tab.status },
       };
@@ -845,6 +863,7 @@ const handlers: Record<string, Handler> = {
         "FOREGROUND_PERMISSION_REQUIRED",
         "Foreground tab creation requires explicit permission"
       );
+    await assertUrlAllowed(url);
     let tab = await agentWindowService.createTab(sessionId(args), url);
     if (active && tab.id !== undefined) {
       const tabId = tab.id;
@@ -859,6 +878,7 @@ const handlers: Record<string, Handler> = {
     }
     if (waitMode(args) === "load" && tab.id !== undefined)
       tab = await waitForTabComplete(tab.id, timeoutArg(args, DEFAULT_LOAD_TIMEOUT_MS));
+    await assertLandedAllowed(tab);
     return { data: tabToBrowserControlTab(tab, await resolveBrowserControlIdentity()) };
   },
 
@@ -977,7 +997,7 @@ const handlers: Record<string, Handler> = {
     const bypassCache = Boolean(args["bypassCache"]);
     if (!tabId) throw new Error("tabId is required");
     await assertNativeTab(args, tabId);
-    // 超时操作仍在运行时队列被隔离（含排队期间才被隔离），重新加载是恢复手段，不等待加载
+    // 超时操作仍在运行时队列被隔离（含排队期间才被隔离），重新加载是恢复手段，不等待加载，也就不复查落地地址
     if (!isNativeTabQuarantined(tabId)) {
       try {
         return await nativeNavigate(args, "page.reload", (id) => chrome.tabs.reload(id, { bypassCache }));
@@ -992,7 +1012,7 @@ const handlers: Record<string, Handler> = {
   async "page.goto"(args) {
     const url = args.url;
     if (typeof url !== "string" || !url) throw new Error("url is required");
-    return nativeNavigate(args, "page.goto", (id) => chrome.tabs.update(id, { url }));
+    return nativeNavigate(args, "page.goto", (id) => chrome.tabs.update(id, { url }), url);
   },
 
   async "page.back"(args) {

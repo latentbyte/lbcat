@@ -196,7 +196,10 @@ or an allowlist that only permits listed sites). On `DOMAIN_BLOCKED`, every
 page, guide, note, focus, and navigation command on that tab is refused; stop
 working on it, close it with `tabs close <tab-id>` if you created it, and tell
 the user which host was blocked. Do not open the site in another tab or ask the
-user to weaken the rules (LBcat 4.35.81+).
+user to weaken the rules (LBcat 4.35.81+). Opening or going to a blocked URL
+is refused before anything loads. A navigation that redirects onto a blocked
+host leaves the tab on `about:blank` with `DOMAIN_BLOCKED`; with `--wait none`
+the redirect is caught by the next command on that tab instead (4.35.83+).
 
 The popup's "Copy for agent" button grants access to the current tab and copies
 a handoff naming its browser, tab ID, title, URL, and a ready session handle.
