@@ -17,7 +17,7 @@ import { withNativeWindowOperation } from "@App/pkg/browser-control/capture";
 import { clearTabActivations, consumeTabActivation } from "@App/pkg/browser-control/activation-source";
 import { agentNotesService } from "@App/pkg/browser-control/agent-notes";
 import { guideService } from "@App/pkg/browser-control/guide";
-import { DOMAIN_RULES_KEY } from "@App/pkg/browser-control/domain-policy";
+import { allowOnce, DOMAIN_RULES_KEY, grantTab, lastBlock } from "@App/pkg/browser-control/domain-policy";
 
 describe("原生主机连接错误分类", () => {
   it.each([
@@ -626,6 +626,93 @@ describe("原生消息并发控制", () => {
     describe("域名规则", () => {
       beforeEach(async () => {
         await chrome.storage.local.set({ [DOMAIN_RULES_KEY]: { mode: "blocklist", rules: ["example.com"] } });
+        // 按标签放行存在 session 存储里，这里换成可读写的内存实现
+        const session: Record<string, unknown> = {};
+        Object.assign(chrome.storage, {
+          session: {
+            get: vi.fn(async (keys: string | string[]) =>
+              Object.fromEntries(
+                [keys].flat().flatMap((key) => (key in session ? [[key, structuredClone(session[key])]] : []))
+              )
+            ),
+            set: vi.fn(async (value: Record<string, unknown>) => Object.assign(session, structuredClone(value))),
+            remove: vi.fn(async (key: string) => delete session[key]),
+          },
+        });
+      });
+
+      it("本标签放行后被拦截站点的命令照常执行，其他标签仍拦截", async () => {
+        document.body.innerHTML = `<button id="go">Go</button>`;
+        tabsGet.mockImplementation(async (id: number) => ({
+          id,
+          windowId: 7,
+          url: "https://example.com/inbox",
+          status: "complete",
+        }));
+        await grantTab(101, "example.com");
+        await request("granted-1", "page.click", { tabId: 101, selector: "#go" });
+        await request("granted-2", "page.click", { tabId: 101, selector: "#go" });
+        await request("other-tab", "page.click", { tabId: 102, selector: "#go" });
+        expect(responseOf("granted-1").data).toMatchObject({ matched: { id: "go" } });
+        expect(responseOf("granted-2").data).toMatchObject({ matched: { id: "go" } });
+        expect(responseOf("other-tab").error.code).toBe("DOMAIN_BLOCKED");
+      });
+
+      it("放行一次只对下一条命令有效，之后再次拦截并记录", async () => {
+        document.body.innerHTML = `<button id="go">Go</button>`;
+        tabsGet.mockResolvedValue({ id: 101, windowId: 7, url: "https://example.com/inbox", status: "complete" });
+        await allowOnce(101, "example.com");
+        await request("once", "page.click", { tabId: 101, selector: "#go" });
+        await request("again", "page.click", { tabId: 101, selector: "#go" });
+        expect(responseOf("once").data).toMatchObject({ matched: { id: "go" } });
+        expect(responseOf("again").error.code).toBe("DOMAIN_BLOCKED");
+        expect(await lastBlock(101)).toMatchObject({ host: "example.com" });
+      });
+
+      it("放行一次的跳转在目标检查与落地复查中只消耗一次", async () => {
+        const tab = { id: 101, windowId: 7, url: "https://a.test/", title: "A", status: "complete" };
+        tabsGet.mockImplementation(async () => ({ ...tab }));
+        tabsUpdate.mockImplementation(async (id: number, { url }: { url: string }) => {
+          Object.assign(tab, { status: "loading", url });
+          tabUpdated(id, { status: "loading", url });
+          return { ...tab };
+        });
+        await allowOnce(101, "example.com");
+        const pending = request("goto-once", "page.goto", { tabId: 101, url: "https://example.com/", wait: "load" });
+        await vi.advanceTimersByTimeAsync(100);
+        Object.assign(tab, { status: "complete", title: "Example" });
+        tabUpdated(101, { status: "complete" });
+        await pending;
+        expect(responseOf("goto-once").data).toMatchObject({ navigated: true, url: "https://example.com/" });
+        await request("after-once", "page.content", { tabId: 101 });
+        expect(responseOf("after-once").error.code).toBe("DOMAIN_BLOCKED");
+      });
+
+      it("新建标签的目标检查不按标签放行，重定向落地被拦截时记录到新标签", async () => {
+        await grantTab(103, "example.com");
+        await request("create-granted", "tabs.create", { url: "https://example.com/" });
+        expect(responseOf("create-granted").error.code).toBe("DOMAIN_BLOCKED");
+        expect(tabsCreate).not.toHaveBeenCalled();
+        let url = "https://b.test/";
+        let status = "loading";
+        tabsGet.mockImplementation(async (id: number) => ({ id, windowId: 7, url, status }));
+        const pending = request("create-landed", "tabs.create", { url: "https://b.test/", wait: "load" });
+        await vi.advanceTimersByTimeAsync(100);
+        url = "https://bank.example.com/";
+        status = "complete";
+        await chrome.storage.local.set({ [DOMAIN_RULES_KEY]: { mode: "blocklist", rules: ["*.example.com"] } });
+        tabUpdated(103, { status: "complete", url });
+        await pending;
+        expect(responseOf("create-landed").error.code).toBe("DOMAIN_BLOCKED");
+        expect(await lastBlock(103)).toMatchObject({ host: "bank.example.com" });
+      });
+
+      it("拦截时记录该标签最近一次被拦截的主机", async () => {
+        tabsGet.mockResolvedValue({ id: 101, windowId: 7, url: "https://example.com/inbox", status: "complete" });
+        expect(await lastBlock(101)).toBeUndefined();
+        await request("record", "page.content", { tabId: 101 });
+        expect(responseOf("record").error.code).toBe("DOMAIN_BLOCKED");
+        expect(await lastBlock(101)).toMatchObject({ host: "example.com", at: expect.any(Number) });
       });
 
       it("被拦截站点的标签拒绝读取与动作且不注入脚本", async () => {

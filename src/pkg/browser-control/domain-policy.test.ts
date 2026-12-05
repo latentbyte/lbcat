@@ -1,11 +1,17 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  allowOnce,
   checkUrl,
+  consumeAllowance,
   DOMAIN_RULES_KEY,
   type DomainRules,
+  forgetDomainTab,
+  grantTab,
+  lastBlock,
   loadDomainRules,
   parseDomainRule,
   parseDomainRules,
+  recordBlock,
   saveDomainRules,
 } from "./domain-policy";
 
@@ -181,5 +187,56 @@ describe("loadDomainRules / saveDomainRules", () => {
     expect(await loadDomainRules()).toEqual({ mode: "blocklist", rules: ["a.com"] });
     await chrome.storage.local.set({ [DOMAIN_RULES_KEY]: "garbage" });
     expect(await loadDomainRules()).toEqual({ mode: "blocklist", rules: [] });
+  });
+});
+
+describe("按标签放行与最近一次拦截", () => {
+  beforeEach(async () => {
+    await chrome.storage.session.clear();
+  });
+
+  it("本标签放行可反复通过，只作用于该标签与该主机", async () => {
+    await grantTab(1, "example.com");
+    expect(await consumeAllowance(1, "example.com")).toBe(true);
+    expect(await consumeAllowance(1, "example.com")).toBe(true);
+    expect(await consumeAllowance(2, "example.com")).toBe(false);
+    expect(await consumeAllowance(1, "mail.example.com")).toBe(false);
+  });
+
+  it("放行一次只通过一次，之后再次拦截", async () => {
+    await allowOnce(1, "example.com");
+    expect(await consumeAllowance(1, "example.com")).toBe(true);
+    expect(await consumeAllowance(1, "example.com")).toBe(false);
+  });
+
+  it("并发消耗放行一次时只有一个通过", async () => {
+    await allowOnce(1, "example.com");
+    const results = await Promise.all([consumeAllowance(1, "example.com"), consumeAllowance(1, "example.com")]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+  });
+
+  it("标签关闭后放行与拦截记录都被清除", async () => {
+    await grantTab(1, "example.com");
+    await allowOnce(1, "bank.test");
+    await recordBlock(1, "mail.test");
+    await forgetDomainTab(1);
+    expect(await consumeAllowance(1, "example.com")).toBe(false);
+    expect(await consumeAllowance(1, "bank.test")).toBe(false);
+    expect(await lastBlock(1)).toBeUndefined();
+  });
+
+  it("记录最近一次拦截，放行该主机后清除", async () => {
+    expect(await lastBlock(1)).toBeUndefined();
+    await recordBlock(1, "example.com");
+    await recordBlock(1, "bank.test");
+    expect(await lastBlock(1)).toMatchObject({ host: "bank.test", at: expect.any(Number) });
+    expect(await lastBlock(2)).toBeUndefined();
+    await grantTab(1, "example.com");
+    expect(await lastBlock(1)).toMatchObject({ host: "bank.test" });
+    await grantTab(1, "bank.test");
+    expect(await lastBlock(1)).toBeUndefined();
+    await recordBlock(1, "example.com");
+    await allowOnce(1, "example.com");
+    expect(await lastBlock(1)).toBeUndefined();
   });
 });

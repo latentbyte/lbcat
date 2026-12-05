@@ -3,6 +3,7 @@
 import { endGuide, endSessionGuides } from "./agent-guide";
 import { agentNotesService, noteUrl } from "@App/pkg/browser-control/agent-notes";
 import { agentWindowService } from "@App/pkg/browser-control/agent-window";
+import { forgetDomainTab } from "@App/pkg/browser-control/domain-policy";
 import {
   AGENT_OVERLAY_CORNER_KEY,
   type OverlayCorner,
@@ -165,6 +166,7 @@ export function initAgentTabAccess() {
   chrome.tabs.onRemoved.addListener((tabId) => {
     agentTabIndicators.forget(tabId);
     agentWindowService.forgetTab(tabId).catch(warn);
+    forgetDomainTab(tabId).catch(warn);
   });
 
   chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {

@@ -106,3 +106,87 @@ export async function loadDomainRules(): Promise<DomainRules> {
 export async function saveDomainRules(settings: DomainRules): Promise<void> {
   await chrome.storage.local.set({ [DOMAIN_RULES_KEY]: sanitizeDomainRules(settings) });
 }
+
+// 按标签记录的放行与最近一次拦截，存在 session 存储：浏览器重启或标签关闭后失效
+// grants：本标签内一直放行的主机；once：下一条命令放行一次的主机
+// session 存储对内容脚本开放（runtime.ts setAccessLevel），与 local 里的域名规则一样不防扩展自身的内容脚本；
+// 授予放行的入口只能接受扩展页面发来的请求
+export type DomainBlock = { host: string; at: number };
+type DomainTabState = { grants: string[]; once: string[]; lastBlock?: DomainBlock };
+
+const DOMAIN_TAB_KEY_PREFIX = "browserControl.domainTab.";
+const tabKey = (tabId: number) => `${DOMAIN_TAB_KEY_PREFIX}${tabId}`;
+
+async function readTabState(tabId: number): Promise<DomainTabState> {
+  const stored = (await chrome.storage.session.get(tabKey(tabId)))[tabKey(tabId)] as
+    | Partial<DomainTabState>
+    | undefined;
+  return {
+    grants: stored?.grants ?? [],
+    once: stored?.once ?? [],
+    ...(stored?.lastBlock ? { lastBlock: stored.lastBlock } : {}),
+  };
+}
+
+// 同一服务进程内串行修改，避免并发命令读改写互相覆盖
+let tabStateQueue: Promise<unknown> = Promise.resolve();
+function serial<T>(task: () => Promise<T>): Promise<T> {
+  const run = tabStateQueue.then(task);
+  tabStateQueue = run.catch(() => undefined);
+  return run;
+}
+
+function updateTabState<T>(tabId: number, update: (state: DomainTabState) => T): Promise<T> {
+  return serial(async () => {
+    const state = await readTabState(tabId);
+    const before = JSON.stringify(state);
+    const result = update(state);
+    if (JSON.stringify(state) !== before) await chrome.storage.session.set({ [tabKey(tabId)]: state });
+    return result;
+  });
+}
+
+function addHost(list: string[], host: string) {
+  if (!list.includes(host)) list.push(host);
+}
+
+// 放行一次：同一标签下一条命令访问该主机时消耗
+export function allowOnce(tabId: number, host: string): Promise<void> {
+  return updateTabState(tabId, (state) => {
+    addHost(state.once, host);
+    if (state.lastBlock?.host === host) delete state.lastBlock;
+  });
+}
+
+// 本标签放行：标签关闭前一直有效
+export function grantTab(tabId: number, host: string): Promise<void> {
+  return updateTabState(tabId, (state) => {
+    addHost(state.grants, host);
+    if (state.lastBlock?.host === host) delete state.lastBlock;
+  });
+}
+
+export function recordBlock(tabId: number, host: string): Promise<void> {
+  return updateTabState(tabId, (state) => {
+    state.lastBlock = { host, at: Date.now() };
+  });
+}
+
+export async function lastBlock(tabId: number): Promise<DomainBlock | undefined> {
+  return (await readTabState(tabId)).lastBlock;
+}
+
+// 被拦截的主机能否放行：本标签放行直接通过；放行一次通过后即删除
+export function consumeAllowance(tabId: number, host: string): Promise<boolean> {
+  return updateTabState(tabId, (state) => {
+    if (state.grants.includes(host)) return true;
+    const index = state.once.indexOf(host);
+    if (index < 0) return false;
+    state.once.splice(index, 1);
+    return true;
+  });
+}
+
+export function forgetDomainTab(tabId: number): Promise<void> {
+  return serial(() => chrome.storage.session.remove(tabKey(tabId)));
+}

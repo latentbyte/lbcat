@@ -18,7 +18,7 @@ import {
 } from "@App/pkg/browser-control/capture";
 import { agentWindowService, BrowserControlScopeError, type AgentTabView } from "@App/pkg/browser-control/agent-window";
 import { BrowserControlError } from "@App/pkg/browser-control/errors";
-import { checkUrl, loadDomainRules } from "@App/pkg/browser-control/domain-policy";
+import { checkUrl, consumeAllowance, loadDomainRules, recordBlock } from "@App/pkg/browser-control/domain-policy";
 import { dropZenPinnedMirrors } from "@App/pkg/browser-control/zen-pinned";
 import {
   consumeTabActivation,
@@ -296,17 +296,38 @@ function sessionId(args: Record<string, unknown>): string | undefined {
   return typeof args.sessionId === "string" ? args.sessionId : undefined;
 }
 
+// 一条命令内已放行的「标签:主机」：同一命令多次检查（轮询、落地复查、快照）只消耗一次放行
+const commandAllowances = new WeakMap<Record<string, unknown>, Set<string>>();
+
+// 检查发生在某个标签上时，可按该标签的放行通过，拦截时记录到该标签
+type DomainScope = { args: Record<string, unknown>; tabId: number };
+
 // 每条命令重新读取域名规则，选项页保存后下一条命令即生效
 // 检查当前地址与正在加载的地址：任一被拦截都拒绝，避免脚本注入到正在提交的被拦截文档
 // 只在注入前检查一次，检查与注入之间提交的导航不在此拦截
-async function domainBlockedError(urls: Array<string | undefined>): Promise<BrowserControlError | undefined> {
+async function domainBlockedError(
+  urls: Array<string | undefined>,
+  scope?: DomainScope
+): Promise<BrowserControlError | undefined> {
   const present = urls.filter((url): url is string => Boolean(url));
   if (!present.length) return undefined;
   const rules = await loadDomainRules();
   for (const url of present) {
     const check = checkUrl(url, rules);
-    if (!check.allowed)
-      return new BrowserControlError("DOMAIN_BLOCKED", `${check.host} is blocked by LBcat domain rules`);
+    if (check.allowed) continue;
+    if (scope) {
+      const key = `${scope.tabId}:${check.host}`;
+      let allowed = commandAllowances.get(scope.args);
+      if (allowed?.has(key)) continue;
+      if (await consumeAllowance(scope.tabId, check.host)) {
+        if (!allowed) commandAllowances.set(scope.args, (allowed = new Set()));
+        allowed.add(key);
+        continue;
+      }
+      // 记录失败不影响拦截结果，仍返回 DOMAIN_BLOCKED
+      await recordBlock(scope.tabId, check.host).catch(() => undefined);
+    }
+    return new BrowserControlError("DOMAIN_BLOCKED", `${check.host} is blocked by LBcat domain rules`);
   }
   return undefined;
 }
@@ -318,20 +339,21 @@ async function assertNativeTab(args: Record<string, unknown>, tabId: number): Pr
     sessionId(args),
     typeof args.personalTabId === "number" ? args.personalTabId : undefined
   );
-  const blocked = await domainBlockedError([tab.url, tab.pendingUrl]);
+  const blocked = await domainBlockedError([tab.url, tab.pendingUrl], { args, tabId });
   if (blocked) throw blocked;
   return tab;
 }
 
-// 导航目标在打开或跳转前检查，被拦截的地址不会加载
-async function assertUrlAllowed(url: string): Promise<void> {
-  const blocked = await domainBlockedError([url]);
+// 导航目标在打开或跳转前检查，被拦截的地址不会加载；新建标签时还没有标签，不按标签放行
+async function assertUrlAllowed(url: string, scope?: DomainScope): Promise<void> {
+  const blocked = await domainBlockedError([url], scope);
   if (blocked) throw blocked;
 }
 
 // 导航结束后复查落地地址：重定向停在被拦截的站点时把标签送回 about:blank
-async function assertLandedAllowed(tab: chrome.tabs.Tab): Promise<void> {
-  const blocked = await domainBlockedError([tab.url, tab.pendingUrl]);
+async function assertLandedAllowed(args: Record<string, unknown>, tab: chrome.tabs.Tab): Promise<void> {
+  const scope = tab.id === undefined ? undefined : { args, tabId: tab.id };
+  const blocked = await domainBlockedError([tab.url, tab.pendingUrl], scope);
   if (!blocked) return;
   if (tab.id !== undefined) await chrome.tabs.update(tab.id, { url: "about:blank" });
   throw blocked;
@@ -695,7 +717,7 @@ async function nativePageAction(args: Record<string, unknown>, request: PageActi
         }
       );
       // 动作已生效，快照失败只随结果报告，避免调用方重复执行动作；导航到被拦截站点时不读取新页面
-      const blocked = observe ? await domainBlockedError([tab.url, tab.pendingUrl]) : undefined;
+      const blocked = observe ? await domainBlockedError([tab.url, tab.pendingUrl], { args, tabId }) : undefined;
       const observed = blocked
         ? { snapshotError: blocked.message }
         : observe
@@ -727,9 +749,9 @@ async function nativeNavigate(
     tabId,
     async () => {
       await assertNativeTab(args, tabId);
-      if (targetUrl) await assertUrlAllowed(targetUrl);
+      if (targetUrl) await assertUrlAllowed(targetUrl, { args, tabId });
       const { navigated, tab } = await navigateTab(tabId, () => trigger(tabId), { wait: waitMode(args), timeoutMs });
-      await assertLandedAllowed({ ...tab, id: tabId });
+      await assertLandedAllowed(args, { ...tab, id: tabId });
       return {
         data: { tabId, navigated, url: tab.url || tab.pendingUrl || "", title: tab.title || "", status: tab.status },
       };
@@ -878,7 +900,7 @@ const handlers: Record<string, Handler> = {
     }
     if (waitMode(args) === "load" && tab.id !== undefined)
       tab = await waitForTabComplete(tab.id, timeoutArg(args, DEFAULT_LOAD_TIMEOUT_MS));
-    await assertLandedAllowed(tab);
+    await assertLandedAllowed(args, tab);
     return { data: tabToBrowserControlTab(tab, await resolveBrowserControlIdentity()) };
   },
 

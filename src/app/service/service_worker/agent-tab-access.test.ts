@@ -23,7 +23,10 @@ const notes = vi.hoisted(() => ({
 
 const guide = vi.hoisted(() => ({ endGuide: vi.fn(), endSessionGuides: vi.fn() }));
 
+const domainPolicy = vi.hoisted(() => ({ forgetDomainTab: vi.fn(async () => {}) }));
+
 vi.mock("./agent-guide", () => guide);
+vi.mock("@App/pkg/browser-control/domain-policy", () => domainPolicy);
 vi.mock("@App/pkg/browser-control/agent-window", () => ({ agentWindowService: service }));
 vi.mock("@App/pkg/browser-control/agent-notes", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -36,6 +39,7 @@ type Listener = (message: unknown, sender: chrome.runtime.MessageSender, respond
 
 describe("代理标签访问消息", () => {
   let listener: Listener;
+  let tabRemoved: (tabId: number) => void;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -52,10 +56,16 @@ describe("代理标签访问消息", () => {
           { id: 2, url: "https://example.com/other" },
         ]),
         onUpdated: { addListener: vi.fn() },
-        onRemoved: { addListener: vi.fn() },
+        onRemoved: { addListener: (fn: (tabId: number) => void) => (tabRemoved = fn) },
       },
     });
     initAgentTabAccess();
+  });
+
+  it("标签关闭时清除该标签的域名放行", () => {
+    tabRemoved(7);
+    expect(service.forgetTab).toHaveBeenCalledWith(7);
+    expect(domainPolicy.forgetDomainTab).toHaveBeenCalledWith(7);
   });
 
   it("页面内停止按钮只关闭发送消息的标签，并移除该标签的引导", async () => {
