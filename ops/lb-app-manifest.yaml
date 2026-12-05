@@ -10,6 +10,12 @@ spec:
     title: "LBcat: browser control for coding agents"
     coolName: LBcat
     status: public
+    # pinned to a pushed commit so it stays fetchable; bump the sha to publish new artwork.
+    # the product is not manifest-bound yet, so this icon is imported with
+    # `lb api call import-product-icon --body ops/lb-product-icon.json` (same url)
+    iconUrl: https://raw.githubusercontent.com/latentbyte/lbcat/4e6152bebf98c4ab79baca6ca42ca4cc1d504435/src/assets/logo.png
+    # the manifest has no media field yet: screenshots go through
+    # `lb api call update-product --body ops/lb-product-media.json`
     gitRepoUrl: https://github.com/latentbyte/lbcat
     audiences:
       - developers
