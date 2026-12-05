@@ -18,6 +18,7 @@ import {
 } from "@App/pkg/browser-control/capture";
 import { agentWindowService, BrowserControlScopeError, type AgentTabView } from "@App/pkg/browser-control/agent-window";
 import { BrowserControlError } from "@App/pkg/browser-control/errors";
+import { checkUrl, loadDomainRules } from "@App/pkg/browser-control/domain-policy";
 import { dropZenPinnedMirrors } from "@App/pkg/browser-control/zen-pinned";
 import {
   consumeTabActivation,
@@ -295,12 +296,31 @@ function sessionId(args: Record<string, unknown>): string | undefined {
   return typeof args.sessionId === "string" ? args.sessionId : undefined;
 }
 
+// 每条命令重新读取域名规则，选项页保存后下一条命令即生效
+// 检查当前地址与正在加载的地址：任一被拦截都拒绝，避免脚本注入到正在提交的被拦截文档
+// 只在注入前检查一次，检查与注入之间提交的导航不在此拦截
+async function domainBlockedError(urls: Array<string | undefined>): Promise<BrowserControlError | undefined> {
+  const present = urls.filter((url): url is string => Boolean(url));
+  if (!present.length) return undefined;
+  const rules = await loadDomainRules();
+  for (const url of present) {
+    const check = checkUrl(url, rules);
+    if (!check.allowed)
+      return new BrowserControlError("DOMAIN_BLOCKED", `${check.host} is blocked by LBcat domain rules`);
+  }
+  return undefined;
+}
+
+// 所有 page.* / guide.* 命令先经过这里；tabs.close 与 tabs.list 不经过，被拦截的标签仍可关闭
 async function assertNativeTab(args: Record<string, unknown>, tabId: number): Promise<chrome.tabs.Tab> {
-  return agentWindowService.assertTabAccess(
+  const tab = await agentWindowService.assertTabAccess(
     tabId,
     sessionId(args),
     typeof args.personalTabId === "number" ? args.personalTabId : undefined
   );
+  const blocked = await domainBlockedError([tab.url, tab.pendingUrl]);
+  if (blocked) throw blocked;
+  return tab;
 }
 type TabRemoveInfo = {
   windowId?: number;
@@ -660,12 +680,17 @@ async function nativePageAction(args: Record<string, unknown>, request: PageActi
           settleMs: typeof args.settleMs === "number" ? args.settleMs : DEFAULT_ACTION_SETTLE_MS,
         }
       );
-      // 动作已生效，快照失败只随结果报告，避免调用方重复执行动作
-      const observed = observe
-        ? await injectPageAction(tabId, { op: "snapshot", max: DEFAULT_SNAPSHOT_MAX, diff: observe === "diff" }).catch(
-            (error: unknown) => ({ snapshotError: error instanceof Error ? error.message : String(error) })
-          )
-        : {};
+      // 动作已生效，快照失败只随结果报告，避免调用方重复执行动作；导航到被拦截站点时不读取新页面
+      const blocked = observe ? await domainBlockedError([tab.url, tab.pendingUrl]) : undefined;
+      const observed = blocked
+        ? { snapshotError: blocked.message }
+        : observe
+          ? await injectPageAction(tabId, {
+              op: "snapshot",
+              max: DEFAULT_SNAPSHOT_MAX,
+              diff: observe === "diff",
+            }).catch((error: unknown) => ({ snapshotError: error instanceof Error ? error.message : String(error) }))
+          : {};
       return {
         data: { ...value, navigated, url: tab.url || tab.pendingUrl || "", title: tab.title || "", ...observed },
       };

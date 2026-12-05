@@ -17,6 +17,7 @@ import { withNativeWindowOperation } from "@App/pkg/browser-control/capture";
 import { clearTabActivations, consumeTabActivation } from "@App/pkg/browser-control/activation-source";
 import { agentNotesService } from "@App/pkg/browser-control/agent-notes";
 import { guideService } from "@App/pkg/browser-control/guide";
+import { DOMAIN_RULES_KEY } from "@App/pkg/browser-control/domain-policy";
 
 describe("原生主机连接错误分类", () => {
   it.each([
@@ -620,6 +621,89 @@ describe("原生消息并发控制", () => {
       await request("denied", "page.click", { tabId: 101, selector: "button" });
       expect(responseOf("denied").error.code).toBe("PERSONAL_TAB_DENIED");
       expect(executeScript).not.toHaveBeenCalled();
+    });
+
+    describe("域名规则", () => {
+      beforeEach(async () => {
+        await chrome.storage.local.set({ [DOMAIN_RULES_KEY]: { mode: "blocklist", rules: ["example.com"] } });
+      });
+
+      it("被拦截站点的标签拒绝读取与动作且不注入脚本", async () => {
+        tabsGet.mockResolvedValue({ id: 101, windowId: 7, url: "https://example.com/inbox", status: "complete" });
+        await request("blocked-content", "page.content", { tabId: 101 });
+        await request("blocked-click", "page.click", { tabId: 101, selector: "button" });
+        await request("blocked-snapshot", "page.snapshot", { tabId: 101 });
+        await request("blocked-get", "tabs.get", { tabId: 101 });
+        for (const id of ["blocked-content", "blocked-click", "blocked-snapshot", "blocked-get"])
+          expect(responseOf(id).error).toMatchObject({
+            code: "DOMAIN_BLOCKED",
+            message: "example.com is blocked by LBcat domain rules",
+          });
+        expect(executeScript).not.toHaveBeenCalled();
+      });
+
+      it("正在加载被拦截地址的标签同样拒绝", async () => {
+        tabsGet.mockResolvedValue({ id: 101, windowId: 7, url: "https://a.test/", pendingUrl: "https://example.com/" });
+        await request("pending-click", "page.click", { tabId: 101, selector: "button" });
+        expect(responseOf("pending-click").error.code).toBe("DOMAIN_BLOCKED");
+        expect(executeScript).not.toHaveBeenCalled();
+      });
+
+      it("未命中规则的标签照常执行，规则修改后下一条命令即生效", async () => {
+        document.body.innerHTML = `<button id="go">Go</button>`;
+        const clicked = vi.fn();
+        document.getElementById("go")!.addEventListener("click", clicked);
+        tabsGet.mockResolvedValue({ id: 101, windowId: 7, url: "https://a.test/", status: "complete" });
+        await request("allowed-click", "page.click", { tabId: 101, selector: "#go" });
+        expect(responseOf("allowed-click").data).toMatchObject({ matched: { id: "go" } });
+        await chrome.storage.local.set({ [DOMAIN_RULES_KEY]: { mode: "allowlist", rules: ["example.com"] } });
+        await request("now-blocked", "page.click", { tabId: 101, selector: "#go" });
+        expect(responseOf("now-blocked").error.code).toBe("DOMAIN_BLOCKED");
+        expect(clicked).toHaveBeenCalledTimes(1);
+      });
+
+      it("动作导航到被拦截站点后不读取新页面快照", async () => {
+        document.body.innerHTML = `<a id="next">Next</a>`;
+        const tab = { id: 101, windowId: 7, url: "https://a.test/", title: "A", status: "complete" };
+        tabsGet.mockImplementation(async () => ({ ...tab }));
+        document.getElementById("next")!.addEventListener("click", () => {
+          setTimeout(() => {
+            Object.assign(tab, { status: "loading", url: "https://example.com/" });
+            tabUpdated(101, { status: "loading", url: "https://example.com/" });
+          }, 50);
+          setTimeout(() => {
+            Object.assign(tab, { status: "complete" });
+            tabUpdated(101, { status: "complete" });
+          }, 400);
+        });
+        const pending = request("nav-blocked", "page.click", {
+          tabId: 101,
+          selector: "#next",
+          wait: "load",
+          snapshot: "full",
+        });
+        await vi.advanceTimersByTimeAsync(500);
+        await pending;
+        expect(responseOf("nav-blocked").data).toMatchObject({
+          matched: { id: "next" },
+          navigated: true,
+          snapshotError: "example.com is blocked by LBcat domain rules",
+        });
+        expect(responseOf("nav-blocked").data.snapshot).toBeUndefined();
+        expect(executeScript).toHaveBeenCalledTimes(1);
+      });
+
+      it("被拦截的标签仍可列出与关闭", async () => {
+        tabsGet.mockResolvedValue({ id: 101, windowId: 7, url: "https://example.com/" });
+        tabsQuery.mockResolvedValue([{ id: 101, windowId: 7, url: "https://example.com/" }]);
+        await request("blocked-list", "tabs.list", {});
+        expect(responseOf("blocked-list").data).toEqual(
+          expect.arrayContaining([expect.objectContaining({ id: 101, url: "https://example.com/" })])
+        );
+        await request("blocked-close", "tabs.close", { tabId: 101 });
+        expect(responseOf("blocked-close")).toEqual({ cmd: "tabs.close", data: { tabId: 101, closed: true } });
+        expect(tabsRemove).toHaveBeenCalledWith(101);
+      });
     });
 
     it("快照返回可交互元素引用且引用可用于点击", async () => {

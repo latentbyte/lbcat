@@ -191,6 +191,13 @@ task; stop using that tab and do not ask for a workaround. A tab the user set to
 "allow all agents" or reserved for your session can be used like a work tab,
 including personal tabs outside the agent window.
 
+The user can also block sites with Domain rules in LBcat options (a blocklist,
+or an allowlist that only permits listed sites). On `DOMAIN_BLOCKED`, every
+page, guide, note, focus, and navigation command on that tab is refused; stop
+working on it, close it with `tabs close <tab-id>` if you created it, and tell
+the user which host was blocked. Do not open the site in another tab or ask the
+user to weaken the rules (LBcat 4.35.81+).
+
 The popup's "Copy for agent" button grants access to the current tab and copies
 a handoff naming its browser, tab ID, title, URL, and a ready session handle.
 When the user pastes one, pass that `--session` handle and tab ID directly. Do
