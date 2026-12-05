@@ -786,6 +786,19 @@
     "install_hint_linux": "在 Linux 上透過 Homebrew 執行以下指令，然後重新啟動瀏覽器。桌面通知僅支援 macOS：",
     "cli_outdated": "LBcat CLI {{version}} 版本過舊，低於此擴充功能所需的版本。執行以下指令更新：",
     "cli_version_unknown": "LBcat CLI 未回報版本，可能低於此擴充功能所需的版本。執行以下指令更新：",
+    "domain_rules": {
+      "title": "網域規則",
+      "description": "選擇程式設計 Agent 可以在此瀏覽器中讀取或控制哪些網站。變更從下一個 Agent 命令起生效。",
+      "blocklist": "封鎖清單",
+      "blocklist_help": "Agent 可以使用除所列網站以外的所有網站。",
+      "allowlist": "允許清單",
+      "allowlist_help": "Agent 只能使用所列網站。清單為空時會封鎖所有網站。",
+      "rules_label": "網站",
+      "placeholder": "mail.google.com\n*.stripe.com",
+      "rules_help": "每行一個網站。*.example.com 也包含 example.com。以 # 開頭的行會被忽略。",
+      "invalid": "儲存前請修正以下各行：",
+      "save": "儲存規則"
+    },
     "access": {
       "title": "Agent 存取",
       "paused": "{{label}}（已暫停）",

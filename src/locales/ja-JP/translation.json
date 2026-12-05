@@ -786,6 +786,19 @@
     "install_hint_linux": "Linux では Homebrew で次のコマンドを実行し、ブラウザーを再起動してください。デスクトップ通知は macOS のみ対応です:",
     "cli_outdated": "LBcat CLI {{version}} は、この拡張機能に必要なバージョンより古いです。次のコマンドで更新してください:",
     "cli_version_unknown": "LBcat CLI がバージョンを報告しませんでした。この拡張機能に必要なバージョンより古い可能性があります。次のコマンドで更新してください:",
+    "domain_rules": {
+      "title": "ドメインルール",
+      "description": "このブラウザーでコーディングエージェントが読み取りや操作をできるサイトを選びます。変更は次のエージェントコマンドから適用されます。",
+      "blocklist": "ブロックリスト",
+      "blocklist_help": "一覧にあるサイト以外はすべてエージェントが使用できます。",
+      "allowlist": "許可リスト",
+      "allowlist_help": "エージェントは一覧にあるサイトだけを使用できます。一覧が空の場合はすべてのサイトをブロックします。",
+      "rules_label": "サイト",
+      "placeholder": "mail.google.com\n*.stripe.com",
+      "rules_help": "1 行に 1 サイトを入力します。*.example.com は example.com も含みます。# で始まる行は無視されます。",
+      "invalid": "保存する前に次の行を修正してください:",
+      "save": "ルールを保存"
+    },
     "access": {
       "title": "エージェントのアクセス",
       "paused": "{{label}}（一時停止中）",

@@ -824,6 +824,19 @@
     "install_hint_linux": "On Linux with Homebrew, run this, then restart the browser. Desktop notifications are macOS only:",
     "cli_outdated": "LBcat CLI {{version}} is older than this extension needs. Run this to update it:",
     "cli_version_unknown": "The LBcat CLI did not report its version, so it is likely older than this extension needs. Run this to update it:",
+    "domain_rules": {
+      "title": "Domain rules",
+      "description": "Choose which sites coding agents can read or control in this browser. Changes apply to the next agent command.",
+      "blocklist": "Blocklist",
+      "blocklist_help": "Agents can use every site except the ones listed.",
+      "allowlist": "Allowlist",
+      "allowlist_help": "Agents can use only the sites listed. An empty list blocks every site.",
+      "rules_label": "Sites",
+      "placeholder": "mail.google.com\n*.stripe.com",
+      "rules_help": "One site per line. *.example.com also covers example.com. Lines starting with # are ignored.",
+      "invalid": "Fix these lines before saving:",
+      "save": "Save rules"
+    },
     "access": {
       "title": "Agent access",
       "paused": "{{label}} (paused)",

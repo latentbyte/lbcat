@@ -786,6 +786,19 @@
     "install_hint_linux": "Trên Linux, chạy lệnh sau bằng Homebrew rồi khởi động lại trình duyệt. Thông báo trên màn hình chỉ có trên macOS:",
     "cli_outdated": "LBcat CLI {{version}} cũ hơn phiên bản tiện ích này cần. Chạy lệnh sau để cập nhật:",
     "cli_version_unknown": "LBcat CLI không báo phiên bản, có thể cũ hơn phiên bản tiện ích này cần. Chạy lệnh sau để cập nhật:",
+    "domain_rules": {
+      "title": "Quy tắc tên miền",
+      "description": "Chọn những trang web mà coding agent được đọc hoặc điều khiển trong trình duyệt này. Thay đổi áp dụng từ lệnh agent tiếp theo.",
+      "blocklist": "Danh sách chặn",
+      "blocklist_help": "Agent được dùng mọi trang web trừ các trang trong danh sách.",
+      "allowlist": "Danh sách cho phép",
+      "allowlist_help": "Agent chỉ được dùng các trang trong danh sách. Danh sách trống sẽ chặn mọi trang web.",
+      "rules_label": "Trang web",
+      "placeholder": "mail.google.com\n*.stripe.com",
+      "rules_help": "Mỗi dòng một trang web. *.example.com cũng bao gồm example.com. Dòng bắt đầu bằng # sẽ bị bỏ qua.",
+      "invalid": "Hãy sửa các dòng sau trước khi lưu:",
+      "save": "Lưu quy tắc"
+    },
     "access": {
       "title": "Quyền truy cập của agent",
       "paused": "{{label}} (đã tạm dừng)",

@@ -786,6 +786,19 @@
     "install_hint_linux": "Unter Linux mit Homebrew ausführen, dann den Browser neu starten. Desktop-Benachrichtigungen gibt es nur unter macOS:",
     "cli_outdated": "LBcat CLI {{version}} ist älter, als diese Erweiterung benötigt. Zum Aktualisieren ausführen:",
     "cli_version_unknown": "Die LBcat CLI hat keine Version gemeldet und ist wahrscheinlich älter, als diese Erweiterung benötigt. Zum Aktualisieren ausführen:",
+    "domain_rules": {
+      "title": "Domainregeln",
+      "description": "Legen Sie fest, welche Websites Coding-Agenten in diesem Browser lesen oder steuern dürfen. Änderungen gelten ab dem nächsten Agentenbefehl.",
+      "blocklist": "Sperrliste",
+      "blocklist_help": "Agenten dürfen alle Websites außer den aufgeführten nutzen.",
+      "allowlist": "Zulassungsliste",
+      "allowlist_help": "Agenten dürfen nur die aufgeführten Websites nutzen. Eine leere Liste sperrt alle Websites.",
+      "rules_label": "Websites",
+      "placeholder": "mail.google.com\n*.stripe.com",
+      "rules_help": "Eine Website pro Zeile. *.example.com umfasst auch example.com. Zeilen, die mit # beginnen, werden ignoriert.",
+      "invalid": "Korrigieren Sie diese Zeilen vor dem Speichern:",
+      "save": "Regeln speichern"
+    },
     "access": {
       "title": "Agentenzugriff",
       "paused": "{{label}} (pausiert)",

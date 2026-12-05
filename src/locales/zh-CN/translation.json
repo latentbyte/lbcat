@@ -824,6 +824,19 @@
     "install_hint_linux": "在 Linux 上通过 Homebrew 运行以下命令，然后重启浏览器。桌面通知仅支持 macOS：",
     "cli_outdated": "LBcat CLI {{version}} 版本过旧，低于此扩展所需的版本。运行以下命令更新：",
     "cli_version_unknown": "LBcat CLI 未报告版本，可能低于此扩展所需的版本。运行以下命令更新：",
+    "domain_rules": {
+      "title": "域名规则",
+      "description": "选择编程 Agent 可以在此浏览器中读取或控制哪些网站。修改从下一条 Agent 命令起生效。",
+      "blocklist": "拦截名单",
+      "blocklist_help": "Agent 可以使用除所列网站以外的所有网站。",
+      "allowlist": "允许名单",
+      "allowlist_help": "Agent 只能使用所列网站。名单为空时拦截所有网站。",
+      "rules_label": "网站",
+      "placeholder": "mail.google.com\n*.stripe.com",
+      "rules_help": "每行一个网站。*.example.com 也包括 example.com。以 # 开头的行会被忽略。",
+      "invalid": "保存前请修正以下行：",
+      "save": "保存规则"
+    },
     "access": {
       "title": "Agent 访问",
       "paused": "{{label}}（已暂停）",
