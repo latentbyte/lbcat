@@ -206,6 +206,7 @@
         left: 26px;
         top: 76px;
         width: 390px;
+        text-wrap: balance;
         color: #fff;
         font-size: 25px;
         line-height: 1.22;
@@ -238,13 +239,14 @@
           .join("\n");
       const termBox = (style, lines) =>
         `<div class="term" style="${style}"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div><pre>${term(lines)}</pre></div>`;
-      const winBox = (style, url, img) =>
-        `<div class="win" style="${style}"><div class="chrome"><div class="url">${esc(url)}</div><img class="ext" src="raw/logo.png"></div><img class="page" src="raw/${img}"></div>`;
+      // crop: [x0, x1] horizontal slice of a 1280 px wide capture to show
+      const winBox = (style, url, img, [x0, x1] = [0, 1280]) =>
+        `<div class="win" style="${style}"><div class="chrome"><div class="url">${esc(url)}</div><img class="ext" src="raw/logo.png"></div><div style="overflow:hidden"><img class="page" src="raw/${img}" style="width:${(1280 / (x1 - x0)) * 100}%;margin-left:${(-x0 / (x1 - x0)) * 100}%"></div></div>`;
       const band = (cap) => `<div class="band"><img src="raw/logo.png"><h1>${esc(cap)}</h1></div>`;
 
       const SCENES = {
         1: () =>
-          termBox("left:32px;top:40px;width:520px;height:624px", [
+          termBox("left:32px;top:40px;width:500px;height:624px", [
             '$ bctl session begin --label "claude: sign up demo"',
             "chrome:ab12cd34",
             "$ export BROWSER_CONTROL_SESSION=chrome:ab12cd34",
@@ -262,7 +264,7 @@
             '~ @e2 textbox "Email" = "demo@example.com"',
             "$ bctl page click 123 @e3",
             'clicked <input#password> "At least 8 characters"',
-          ]) + winBox("left:576px;top:112px;width:672px", "localhost:8765/signup.html", "signup.png"),
+          ]) + winBox("left:556px;top:72px;width:692px", "localhost:8765/signup.html", "signup.png", [300, 1280]),
         2: () =>
           winBox("left:32px;top:28px;width:1216px", "localhost:8765/article.html", "article.png") +
           `<div class="popup" style="left:880px;top:66px;width:360px;--h:492px"><img src="raw/popup.png"></div>`,
@@ -293,7 +295,7 @@
             "",
             "Pushing demo.user.js...",
             "demo.user.js -> created (uuid: 81e628a6-d72a-48e6-950e-00437b664d49)",
-          ]) + winBox("left:656px;top:150px;width:592px", "localhost:8765/changelog.html", "banner.png"),
+          ]) + winBox("left:656px;top:40px;width:592px", "localhost:8765/changelog.html", "banner.png"),
         5: () => winBox("left:32px;top:28px;width:1216px", "LBcat - Installed scripts", "options.png"),
       };
 
