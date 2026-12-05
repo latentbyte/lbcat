@@ -440,8 +440,7 @@ commit run `just cli-release` (here, or `just cli-release` / `just bctl-cli-rele
    `https://github.com/latentbyte/lbcat/releases/download/v<version>`, which builds four tarballs,
    `lbcat-<version>-{darwin,linux}-{arm64,amd64}.tar.gz`, and a rendered Homebrew formula into `bin/dist/`.
 3. Checks that `bin/dist/lbcat.rb` has no placeholders left and pairs every tarball URL in it with that tarball's
-   sha256. The macOS tarballs must be in the formula; a Linux tarball the template does not reference yet ships as a
-   release asset only.
+   sha256. The formula installs on macOS and Linux, so every tarball must be in it.
 4. Creates a **draft** GitHub release `v<version>` at HEAD with all four tarballs, via `gh`.
 
 `just cli-release --dry-run` (or `DRY_RUN=1`) does all of it except the `gh` calls, which it prints. Then, by hand:

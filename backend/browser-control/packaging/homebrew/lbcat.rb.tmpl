@@ -4,16 +4,28 @@ class Lbcat < Formula
   version "@VERSION@"
   license "Apache-2.0"
 
-  depends_on :macos
-  depends_on "terminal-notifier"
+  on_macos do
+    depends_on "terminal-notifier"
 
-  on_arm do
-    url "@URL_ARM64@"
-    sha256 "@SHA256_ARM64@"
+    on_arm do
+      url "@URL_DARWIN_ARM64@"
+      sha256 "@SHA256_DARWIN_ARM64@"
+    end
+    on_intel do
+      url "@URL_DARWIN_AMD64@"
+      sha256 "@SHA256_DARWIN_AMD64@"
+    end
   end
-  on_intel do
-    url "@URL_AMD64@"
-    sha256 "@SHA256_AMD64@"
+
+  on_linux do
+    on_arm do
+      url "@URL_LINUX_ARM64@"
+      sha256 "@SHA256_LINUX_ARM64@"
+    end
+    on_intel do
+      url "@URL_LINUX_AMD64@"
+      sha256 "@SHA256_LINUX_AMD64@"
+    end
   end
 
   def install
@@ -23,7 +35,7 @@ class Lbcat < Formula
   end
 
   def caveats
-    <<~EOS
+    s = <<~EOS
       Register the Native Messaging host for your browsers, then restart them:
         #{HOMEBREW_PREFIX}/bin/browser-control install
       For an unpacked LBcat build in a Chromium browser, add its ID from chrome://extensions:
@@ -34,6 +46,14 @@ class Lbcat < Formula
       Agent skill for coding agents:
         #{opt_pkgshare}/skills/browser-control
     EOS
+    on_linux do
+      s += <<~EOS
+
+        browser-control install registers the native host for the Chromium and Firefox
+        browsers it finds. Desktop notifications are macOS only for now.
+      EOS
+    end
+    s
   end
 
   test do

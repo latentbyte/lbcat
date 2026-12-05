@@ -88,16 +88,10 @@ fi
 for tarball in "${tarballs[@]}"; do
     name="$(basename "$tarball")"
     url="https://github.com/$repo_slug/releases/download/$tag/$name"
+    # the formula installs on macOS and Linux, so it must reference every tarball
     if ! grep -Fq "url \"$url\"" "$formula"; then
-        # the formula must install on macOS; other targets may ship as release assets only
-        case "$name" in
-        *-darwin-*)
-            echo "formula has no url for $name" >&2
-            exit 1
-            ;;
-        esac
-        echo "release asset only, not in the formula: $name"
-        continue
+        echo "formula has no url for $name" >&2
+        exit 1
     fi
     if command -v sha256sum >/dev/null; then
         tar_sha="$(sha256sum "$tarball" | awk '{print $1}')"

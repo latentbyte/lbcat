@@ -40,15 +40,12 @@ for os in darwin linux; do
             CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w" -o "$stage/$name/$bin" "./cmd/$bin"
         done
         cp -R skills LICENSE NOTICE "$stage/$name/"
-        tar -C "$stage" -czf "$out/$name.tar.gz" "$name"
+        # no xattrs or AppleDouble files: GNU tar warns about macOS provenance headers on unpack
+        COPYFILE_DISABLE=1 tar --no-xattrs -C "$stage" -czf "$out/$name.tar.gz" "$name"
         sha="$(sha256 "$out/$name.tar.gz")"
-        # @URL_<OS>_<ARCH>@ for every target; the bare @URL_<ARCH>@ form means darwin
+        # the template names every target as @URL_<OS>_<ARCH>@ and @SHA256_<OS>_<ARCH>@
         key="$(echo "${os}_$arch" | tr '[:lower:]' '[:upper:]')"
         render+=(-e "s|@URL_${key}@|${url_base%/}/$name.tar.gz|" -e "s|@SHA256_${key}@|$sha|")
-        if [ "$os" = darwin ]; then
-            key="$(echo "$arch" | tr '[:lower:]' '[:upper:]')"
-            render+=(-e "s|@URL_${key}@|${url_base%/}/$name.tar.gz|" -e "s|@SHA256_${key}@|$sha|")
-        fi
         echo "tarball: $out/$name.tar.gz"
         echo "sha256:  $sha"
     done
