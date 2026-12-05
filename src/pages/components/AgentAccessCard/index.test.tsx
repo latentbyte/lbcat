@@ -14,6 +14,7 @@ vi.mock("@App/pkg/browser-control/identity", () => ({
 
 describe("弹出页代理访问卡片的复制按钮", () => {
   let view: TabAccessView;
+  let domainBlock: { host: string; at: number } | undefined;
   const sent: Array<Record<string, unknown>> = [];
   const writeText = vi.fn(async (_text: string) => {});
 
@@ -25,6 +26,7 @@ describe("弹出页代理访问卡片的复制按钮", () => {
     sent.length = 0;
     writeText.mockClear();
     view = { tabId: 116, inAgentWindow: false, sessions: [] };
+    domainBlock = undefined;
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     vi.spyOn(chrome.runtime, "sendMessage").mockImplementation(((message: Record<string, unknown>, callback: any) => {
       sent.push(message);
@@ -32,7 +34,8 @@ describe("弹出页代理访问卡片的复制按钮", () => {
         view = { ...view, grant: view.grant ?? { mode: "all" } };
         return callback({ ok: true, data: view, sessionId: "ab12cd34" });
       }
-      callback({ ok: true, data: view });
+      if (message.action === "domainGrant" || message.action === "domainAllowOnce") domainBlock = undefined;
+      callback({ ok: true, data: view, domainBlock });
     }) as any);
   });
 
@@ -61,6 +64,23 @@ describe("弹出页代理访问卡片的复制按钮", () => {
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     expect(writeText.mock.calls[0][0]).toContain("zen:ab12cd34");
+  });
+
+  it("标签被域名规则拦截时显示放行提示，授予后提示消失", async () => {
+    domainBlock = { host: "mail.google.com", at: 1 };
+    const { findByText, queryByText } = render(<AgentAccessCard />);
+    expect(await findByText("Blocked: mail.google.com")).toBeInTheDocument();
+    await findByText("Allow once");
+    fireEvent.click(await findByText("Grant this tab"));
+
+    await waitFor(() => expect(queryByText("Blocked: mail.google.com")).not.toBeInTheDocument());
+    expect(sent.at(-1)).toEqual({ type: "browserControl.TAB_ACCESS", action: "domainGrant", tabId: 116, at: 1 });
+  });
+
+  it("没有拦截记录时不显示放行提示", async () => {
+    const { findByText, queryByText } = render(<AgentAccessCard />);
+    await findByText("Allow and copy for agent");
+    expect(queryByText("Allow once")).not.toBeInTheDocument();
   });
 
   it("按界面语言显示代理访问卡片", async () => {

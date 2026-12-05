@@ -194,10 +194,12 @@ including personal tabs outside the agent window.
 The user can also block sites with Domain rules in LBcat options (a blocklist,
 or an allowlist that only permits listed sites). On `DOMAIN_BLOCKED`, every
 page, guide, note, focus, and navigation command on that tab is refused; stop
-working on it, close it with `tabs close <tab-id>` if you created it, and tell
-the user which host was blocked. Do not open the site in another tab or ask the
-user to weaken the rules (LBcat 4.35.81+). Opening or going to a blocked URL
-is refused before anything loads. A navigation that redirects onto a blocked
+working on it and tell the user which host was blocked. Do not open the site in
+another tab or ask the user to weaken the rules (LBcat 4.35.81+). The LBcat
+popup on that tab offers "Allow once" (the next command on that host) and
+"Grant this tab" (until the tab closes); leave the tab open and retry only
+after the user says they allowed it (4.35.91+). Opening or going to a blocked
+URL is refused before anything loads. A navigation that redirects onto a blocked
 host leaves the tab on `about:blank` with `DOMAIN_BLOCKED`; with `--wait none`
 the redirect is caught by the next command on that tab instead (4.35.83+).
 

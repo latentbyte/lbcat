@@ -2,6 +2,7 @@ import { Button, Card, Select, Space, Typography } from "@arco-design/web-react"
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AgentSessionView, TabAccessView, TabGrant } from "@App/pkg/browser-control/agent-window";
+import type { DomainBlock } from "@App/pkg/browser-control/domain-policy";
 import { resolveBrowserControlIdentity } from "@App/pkg/browser-control/identity";
 import { agentTabHandoff, grantForHandoff } from "@App/pkg/browser-control/tab-handoff";
 import { presentIndicator } from "@App/pkg/browser-control/tab-indicator";
@@ -25,12 +26,10 @@ function sendTabAccess(body: TabAccessAction): Promise<TabAccessResult> {
   });
 }
 
-const requestTabAccess = (body: TabAccessAction) => sendTabAccess(body).then((response) => response.data);
-
-async function requestHandoff(tabId: number): Promise<{ data: TabAccessView; sessionId: string }> {
-  const { data, sessionId } = await sendTabAccess({ action: "handoff", tabId });
-  if (!sessionId) throw new Error("Handoff returned no session");
-  return { data, sessionId };
+async function requestHandoff(tabId: number): Promise<TabAccessResult & { sessionId: string }> {
+  const response = await sendTabAccess({ action: "handoff", tabId });
+  if (!response.sessionId) throw new Error("Handoff returned no session");
+  return { ...response, sessionId: response.sessionId };
 }
 
 function sessionName(session: AgentSessionView): string {
@@ -51,15 +50,17 @@ function grantFromValue(value: string): TabGrant | undefined {
 function AgentAccessCard() {
   const { t } = useTranslation();
   const [view, setView] = useState<TabAccessView>();
+  const [domainBlock, setDomainBlock] = useState<DomainBlock>();
   const [error, setError] = useState("");
   const [tab, setTab] = useState<chrome.tabs.Tab>();
   const [browserName, setBrowserName] = useState("");
   const [copied, setCopied] = useState(false);
 
   const run = useCallback((body: TabAccessAction) => {
-    requestTabAccess(body).then(
-      (data) => {
-        setView(data);
+    sendTabAccess(body).then(
+      (response) => {
+        setView(response.data);
+        setDomainBlock(response.domainBlock);
         setError("");
       },
       (err: Error) => setError(err.message)
@@ -84,8 +85,9 @@ function AgentAccessCard() {
   const copyForAgent = () => {
     setCopied(false);
     requestHandoff(tabId)
-      .then(({ data, sessionId }) => {
+      .then(({ data, sessionId, domainBlock }) => {
         setView(data);
+        setDomainBlock(domainBlock);
         return navigator.clipboard.writeText(
           agentTabHandoff({ browserName, sessionId, tabId, title: tab?.title, url: tab?.url })
         );
@@ -131,6 +133,19 @@ function AgentAccessCard() {
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           {t("browser_control.access.no_agent")}
         </Typography.Text>
+      )}
+      {domainBlock && (
+        <Space size="mini" wrap>
+          <Typography.Text type="warning" style={{ fontSize: 12 }}>
+            {t("browser_control.access.domain_blocked", { host: domainBlock.host })}
+          </Typography.Text>
+          <Button size="mini" onClick={() => run({ action: "domainAllowOnce", tabId, at: domainBlock.at })}>
+            {t("browser_control.access.allow_once")}
+          </Button>
+          <Button size="mini" type="primary" onClick={() => run({ action: "domainGrant", tabId, at: domainBlock.at })}>
+            {t("browser_control.access.grant_tab")}
+          </Button>
+        </Space>
       )}
       <Select
         size="mini"

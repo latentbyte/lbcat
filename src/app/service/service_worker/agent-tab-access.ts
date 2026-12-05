@@ -3,7 +3,7 @@
 import { endGuide, endSessionGuides } from "./agent-guide";
 import { agentNotesService, noteUrl } from "@App/pkg/browser-control/agent-notes";
 import { agentWindowService } from "@App/pkg/browser-control/agent-window";
-import { forgetDomainTab } from "@App/pkg/browser-control/domain-policy";
+import { allowOnce, forgetDomainTab, grantTab, lastBlock } from "@App/pkg/browser-control/domain-policy";
 import {
   AGENT_OVERLAY_CORNER_KEY,
   type OverlayCorner,
@@ -80,7 +80,12 @@ function scheduleExpiryRefresh() {
 async function handleTabAccess(request: TabAccessRequest): Promise<TabAccessResponse> {
   if (request.action === "handoff") {
     const { sessionId } = await agentWindowService.handoffTab(request.tabId);
-    return { ok: true, data: await agentWindowService.tabAccess(request.tabId), sessionId };
+    return {
+      ok: true,
+      data: await agentWindowService.tabAccess(request.tabId),
+      sessionId,
+      domainBlock: await lastBlock(request.tabId),
+    };
   }
   switch (request.action) {
     case "grant":
@@ -100,8 +105,20 @@ async function handleTabAccess(request: TabAccessRequest): Promise<TabAccessResp
       await agentWindowService.closeSession(request.sessionId);
       endSessionGuides(request.sessionId);
       break;
+    case "domainAllowOnce":
+    case "domainGrant": {
+      // 只放行用户在弹出页看到的那次拦截；记录已被新的拦截覆盖或已清除时不做任何事
+      const block = await lastBlock(request.tabId);
+      if (block?.at === request.at)
+        await (request.action === "domainGrant" ? grantTab : allowOnce)(request.tabId, block.host);
+      break;
+    }
   }
-  return { ok: true, data: await agentWindowService.tabAccess(request.tabId) };
+  return {
+    ok: true,
+    data: await agentWindowService.tabAccess(request.tabId),
+    domainBlock: await lastBlock(request.tabId),
+  };
 }
 
 async function handleNotes(request: NotesRequest): Promise<NotesResponse> {

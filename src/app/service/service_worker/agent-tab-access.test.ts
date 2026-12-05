@@ -23,7 +23,12 @@ const notes = vi.hoisted(() => ({
 
 const guide = vi.hoisted(() => ({ endGuide: vi.fn(), endSessionGuides: vi.fn() }));
 
-const domainPolicy = vi.hoisted(() => ({ forgetDomainTab: vi.fn(async () => {}) }));
+const domainPolicy = vi.hoisted(() => ({
+  forgetDomainTab: vi.fn(async () => {}),
+  allowOnce: vi.fn(async () => {}),
+  grantTab: vi.fn(async () => {}),
+  lastBlock: vi.fn(async (_tabId: number): Promise<{ host: string; at: number } | undefined> => undefined),
+}));
 
 vi.mock("./agent-guide", () => guide);
 vi.mock("@App/pkg/browser-control/domain-policy", () => domainPolicy);
@@ -99,6 +104,72 @@ describe("代理标签访问消息", () => {
     await vi.waitFor(() => expect(respond).toHaveBeenCalled());
     expect(service.setTabGrant).toHaveBeenCalledWith(3, { mode: "all" });
     expect(respond).toHaveBeenCalledWith({ ok: true, data: { tabId: 3, inAgentWindow: false, sessions: [] } });
+  });
+
+  it("弹出页放行域名拦截时只放行该标签记录的主机", async () => {
+    const popup = { id: "ext", url: "chrome-extension://ext/src/popup.html" };
+    domainPolicy.lastBlock.mockResolvedValueOnce({ host: "mail.google.com", at: 1 });
+    const respond = vi.fn();
+    listener(
+      { type: "browserControl.TAB_ACCESS", action: "domainGrant", tabId: 3, at: 1, host: "evil.example" },
+      popup,
+      respond
+    );
+    await vi.waitFor(() => expect(respond).toHaveBeenCalled());
+    expect(domainPolicy.lastBlock).toHaveBeenCalledWith(3);
+    expect(domainPolicy.grantTab).toHaveBeenCalledWith(3, "mail.google.com");
+    expect(domainPolicy.allowOnce).not.toHaveBeenCalled();
+    expect(respond).toHaveBeenCalledWith({
+      ok: true,
+      data: { tabId: 3, inAgentWindow: false, sessions: [] },
+      domainBlock: undefined,
+    });
+
+    domainPolicy.lastBlock.mockResolvedValueOnce({ host: "mail.google.com", at: 1 });
+    const again = vi.fn();
+    listener({ type: "browserControl.TAB_ACCESS", action: "domainAllowOnce", tabId: 3, at: 1 }, popup, again);
+    await vi.waitFor(() => expect(again).toHaveBeenCalled());
+    expect(domainPolicy.allowOnce).toHaveBeenCalledWith(3, "mail.google.com");
+  });
+
+  it("没有拦截记录或记录已被新的拦截覆盖时放行请求不做任何事", async () => {
+    const popup = { id: "ext", url: "chrome-extension://ext/src/popup.html" };
+    const send = (request: object) =>
+      new Promise((resolve) => listener({ type: "browserControl.TAB_ACCESS", tabId: 3, ...request }, popup, resolve));
+    await send({ action: "domainAllowOnce", at: 1 });
+    domainPolicy.lastBlock.mockResolvedValueOnce({ host: "bank.example", at: 2 });
+    await send({ action: "domainGrant", at: 1 });
+    expect(domainPolicy.allowOnce).not.toHaveBeenCalled();
+    expect(domainPolicy.grantTab).not.toHaveBeenCalled();
+  });
+
+  it("内容脚本不能放行域名拦截", () => {
+    const respond = vi.fn();
+    const contentScript = { id: "ext", url: "https://mail.google.com/", tab: { id: 5 } as chrome.tabs.Tab };
+    for (const action of ["domainGrant", "domainAllowOnce"]) {
+      const request = { type: "browserControl.TAB_ACCESS", action, tabId: 5, at: 1 };
+      expect(listener(request, contentScript, respond)).toBeUndefined();
+    }
+    expect(respond).not.toHaveBeenCalled();
+    expect(domainPolicy.lastBlock).not.toHaveBeenCalled();
+    expect(domainPolicy.grantTab).not.toHaveBeenCalled();
+  });
+
+  it("每次返回访问视图时附带该标签尚未处理的拦截", async () => {
+    domainPolicy.lastBlock.mockResolvedValueOnce({ host: "bank.example", at: 9 });
+    const respond = vi.fn();
+    listener(
+      { type: "browserControl.TAB_ACCESS", action: "get", tabId: 4 },
+      { id: "ext", url: "chrome-extension://ext/src/popup.html" },
+      respond
+    );
+    await vi.waitFor(() =>
+      expect(respond).toHaveBeenCalledWith({
+        ok: true,
+        data: { tabId: 4, inAgentWindow: false, sessions: [] },
+        domainBlock: { host: "bank.example", at: 9 },
+      })
+    );
   });
 
   it("操作失败时返回错误信息", async () => {
