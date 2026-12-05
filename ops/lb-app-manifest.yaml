@@ -15,7 +15,7 @@ spec:
       - developers
     tagline: "Let coding agents work in your browser, and run your tabs from a CLI"
     description: |-
-      LBcat is a browser extension plus a small local CLI, `bctl`, that does three jobs in the browser you already use: it lets coding agents work in a window you hand them, it gives you a command line for your tabs, and it turns userscripts into a normal dev loop where you edit files on disk and the browser picks up each build.
+      LBcat is a browser extension plus a small local CLI, LBcat's `bctl`, which you install with `brew install latentbyte/tap/lbcat`. Together they do three jobs in the browser you already use: it lets coding agents work in a window you hand them, it gives you a command line for your tabs, and it turns userscripts into a normal dev loop where you edit files on disk and the browser picks up each build.
 
       ## Browser control for coding agents
       Agents such as Claude Code or Codex, or any tool that can run shell commands, use `bctl` to open tabs, read pages, click, type, and take screenshots with your existing logins.
