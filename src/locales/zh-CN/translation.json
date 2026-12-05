@@ -852,7 +852,10 @@
       "only_session": "仅 {{name}}",
       "allow_and_copy": "允许并复制给 Agent",
       "copy": "复制给 Agent",
-      "copied": "已复制"
+      "copied": "已复制",
+      "domain_blocked": "已拦截：{{host}}",
+      "allow_once": "允许一次",
+      "grant_tab": "允许此标签页"
     }
   }
 }

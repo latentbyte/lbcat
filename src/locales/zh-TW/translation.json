@@ -814,7 +814,10 @@
       "only_session": "僅 {{name}}",
       "allow_and_copy": "允許並複製給 Agent",
       "copy": "複製給 Agent",
-      "copied": "已複製"
+      "copied": "已複製",
+      "domain_blocked": "已封鎖：{{host}}",
+      "allow_once": "允許一次",
+      "grant_tab": "允許此分頁"
     }
   }
 }

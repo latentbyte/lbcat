@@ -814,7 +814,10 @@
       "only_session": "{{name}} のみ",
       "allow_and_copy": "許可してエージェント用にコピー",
       "copy": "エージェント用にコピー",
-      "copied": "コピーしました"
+      "copied": "コピーしました",
+      "domain_blocked": "ブロック済み: {{host}}",
+      "allow_once": "1 回だけ許可",
+      "grant_tab": "このタブで許可"
     }
   }
 }

@@ -814,7 +814,10 @@
       "only_session": "Chỉ {{name}}",
       "allow_and_copy": "Cho phép và sao chép cho agent",
       "copy": "Sao chép cho agent",
-      "copied": "Đã sao chép"
+      "copied": "Đã sao chép",
+      "domain_blocked": "Đã chặn: {{host}}",
+      "allow_once": "Cho phép một lần",
+      "grant_tab": "Cho phép trong tab này"
     }
   }
 }
