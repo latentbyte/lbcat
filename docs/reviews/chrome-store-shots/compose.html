@@ -1,0 +1,316 @@
+<!doctype html>
+<!--
+  LBcat store image composer. Open with ?shot=1..5 or ?shot=tile; render.mjs writes the PNGs.
+  Captions live only in CAPTIONS below: edit them and re-render, no recapture needed.
+  Page and popup captures in raw/ come from a real production build (pnpm build:chrome) driven
+  through bctl in an isolated headless Chromium profile; terminal text is the real command output
+  with session and tab ids shortened and long listings trimmed.
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>LBcat store shot</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        width: 1280px;
+        height: 800px;
+        overflow: hidden;
+        background: #0f1420;
+        font-family: Inter, "Segoe UI", system-ui, sans-serif;
+      }
+      body.tile {
+        width: 440px;
+        height: 280px;
+      }
+      .band {
+        height: 96px;
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        padding: 0 40px;
+        background: #0f1420;
+        color: #fff;
+      }
+      .band img {
+        width: 48px;
+        height: 48px;
+        border-radius: 10px;
+      }
+      .band h1 {
+        margin: 0;
+        flex: 1;
+        white-space: normal;
+        font-size: 40px;
+        font-weight: 650;
+        letter-spacing: -0.3px;
+        line-height: 1.15;
+      }
+      .stage {
+        position: relative;
+        height: 704px;
+        background: linear-gradient(160deg, #1a2235, #121826);
+        overflow: hidden;
+      }
+      .term {
+        position: absolute;
+        background: #0b0f19;
+        border: 1px solid #2a3348;
+        border-radius: 12px;
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+        overflow: hidden;
+      }
+      .term .bar {
+        height: 30px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 0 12px;
+        background: #161d2c;
+      }
+      .dot {
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: #3a4560;
+      }
+      .dot:nth-child(1) {
+        background: #ff5f57;
+      }
+      .dot:nth-child(2) {
+        background: #febc2e;
+      }
+      .dot:nth-child(3) {
+        background: #28c840;
+      }
+      .term pre {
+        margin: 0;
+        padding: 14px 16px;
+        color: #c9d3e6;
+        font:
+          13px/1.55 "JetBrains Mono",
+          "DejaVu Sans Mono",
+          Menlo,
+          monospace;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+      .term .p {
+        color: #6ee7a8;
+      }
+      .term .c {
+        color: #ffffff;
+      }
+      .term .d {
+        color: #8a96ad;
+      }
+      .term .h {
+        color: #ffd479;
+      }
+      .win {
+        position: absolute;
+        background: #fff;
+        border-radius: 10px;
+        overflow: hidden;
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+      }
+      .win .chrome {
+        height: 38px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 12px;
+        background: #e9edf4;
+        border-bottom: 1px solid #d5dbe6;
+      }
+      .win .url {
+        flex: 1;
+        height: 24px;
+        border-radius: 12px;
+        background: #fff;
+        color: #4a5468;
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        padding: 0 12px;
+      }
+      .win .ext {
+        width: 22px;
+        height: 22px;
+        border-radius: 5px;
+      }
+      .win img.page {
+        display: block;
+        width: 100%;
+      }
+      .popup {
+        position: absolute;
+        border-radius: 8px;
+        height: var(--h);
+        overflow: hidden;
+        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
+        border: 1px solid #cfd6e4;
+        background: #fff;
+      }
+      .popup img {
+        display: block;
+        width: 100%;
+      }
+      .tile .wrap {
+        position: relative;
+        width: 440px;
+        height: 280px;
+        background: linear-gradient(150deg, #1a2235, #0f1420);
+        overflow: hidden;
+      }
+      .tile .corner {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        width: 232px;
+        height: 82px;
+        border-top-left-radius: 10px;
+        overflow: hidden;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+      }
+      .tile .corner img {
+        display: block;
+        width: 768px;
+        margin-left: -536px;
+        margin-top: -398px;
+      }
+      .tile .brand {
+        position: absolute;
+        left: 26px;
+        top: 22px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: #fff;
+        font-weight: 700;
+        font-size: 24px;
+      }
+      .tile .brand img {
+        width: 38px;
+        height: 38px;
+        border-radius: 8px;
+      }
+      .tile .claim {
+        position: absolute;
+        left: 26px;
+        top: 76px;
+        width: 390px;
+        color: #fff;
+        font-size: 25px;
+        line-height: 1.22;
+        font-weight: 650;
+      }
+    </style>
+  </head>
+  <body>
+    <script>
+      const CAPTIONS = {
+        1: "Your coding agent works in one window you pick, with your logins.",
+        2: "Your other tabs stay private until you grant one.",
+        3: "When the agent needs you, it leaves a note on the tab.",
+        4: "Manage tabs and push userscripts from your terminal.",
+        5: "Also a full Tampermonkey-compatible userscript manager.",
+        tile: "Coding agents in your real browser, one window at a time.",
+      };
+
+      const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      // lines starting with "$ " are commands; "#" lines are dim notes
+      const term = (lines) =>
+        lines
+          .map((l) =>
+            l.startsWith("$ ")
+              ? `<span class="p">$</span> <span class="c">${esc(l.slice(2))}</span>`
+              : l.startsWith("#")
+                ? `<span class="d">${esc(l)}</span>`
+                : esc(l)
+          )
+          .join("\n");
+      const termBox = (style, lines) =>
+        `<div class="term" style="${style}"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div><pre>${term(lines)}</pre></div>`;
+      const winBox = (style, url, img) =>
+        `<div class="win" style="${style}"><div class="chrome"><div class="url">${esc(url)}</div><img class="ext" src="raw/logo.png"></div><img class="page" src="raw/${img}"></div>`;
+      const band = (cap) => `<div class="band"><img src="raw/logo.png"><h1>${esc(cap)}</h1></div>`;
+
+      const SCENES = {
+        1: () =>
+          termBox("left:32px;top:40px;width:520px;height:624px", [
+            '$ bctl session begin --label "claude: sign up demo"',
+            "chrome:ab12cd34",
+            "$ export BROWSER_CONTROL_SESSION=chrome:ab12cd34",
+            "$ bctl tabs create http://localhost:8765/signup.html",
+            "created tab 123: http://localhost:8765/signup.html",
+            "$ bctl page snapshot 123",
+            "Acme Notes - Create account",
+            'h1 "Create your account"',
+            '@e1 textbox "Full name"',
+            '@e2 textbox "Email"',
+            '@e3 textbox "Password"',
+            '@e4 button "Create account"',
+            "$ bctl page fill 123 '#email' --value demo@example.com",
+            'filled <input#email> "demo@example.com"',
+            '~ @e2 textbox "Email" = "demo@example.com"',
+            "$ bctl page click 123 @e3",
+            'clicked <input#password> "At least 8 characters"',
+          ]) + winBox("left:576px;top:112px;width:672px", "localhost:8765/signup.html", "signup.png"),
+        2: () =>
+          winBox("left:32px;top:28px;width:1216px", "localhost:8765/article.html", "article.png") +
+          `<div class="popup" style="left:880px;top:66px;width:360px;--h:492px"><img src="raw/popup.png"></div>`,
+        3: () =>
+          winBox("left:32px;top:24px;width:780px", "localhost:8765/signin.html", "signin.png") +
+          `<div class="popup" style="left:860px;top:24px;width:388px;--h:520px"><img src="raw/popup-note.png"></div>` +
+          termBox("left:32px;top:564px;width:1216px;height:120px", [
+            '$ bctl note add 124 "Sign in as the demo user, then click Done." --kind needs-human',
+            "c6b9e559-130d-4131-91ef-610b93abab28",
+            "$ bctl note wait c6b9e559-130d-4131-91ef-610b93abab28",
+          ]),
+        4: () =>
+          termBox("left:32px;top:40px;width:600px;height:624px", [
+            "$ bctl human tabs list",
+            " * chrome-01  120  Field notes - Planting a winter garden",
+            "                   http://localhost:8765/article.html",
+            " * chrome-01  121  Acme Notes - Pricing",
+            "                   http://localhost:8765/pricing.html",
+            "   chrome-01  123  Acme Notes - Create account",
+            "                   http://localhost:8765/signup.html",
+            " * chrome-01  124  Acme Notes - Sign in",
+            "                   http://localhost:8765/signin.html",
+            "   chrome-01  125  Acme Notes - Changelog",
+            "                   http://localhost:8765/changelog.html",
+            "$ bctl script watch ~/demo-scripts",
+            "Watching for changes in: ~/demo-scripts",
+            "Press Ctrl+C to stop",
+            "",
+            "Pushing demo.user.js...",
+            "demo.user.js -> created (uuid: 81e628a6-d72a-48e6-950e-00437b664d49)",
+          ]) + winBox("left:656px;top:150px;width:592px", "localhost:8765/changelog.html", "banner.png"),
+        5: () => winBox("left:32px;top:28px;width:1216px", "LBcat - Installed scripts", "options.png"),
+      };
+
+      const shot = new URLSearchParams(location.search).get("shot") || "1";
+      if (shot === "tile") {
+        document.body.className = "tile";
+        document.body.innerHTML = `<div class="wrap"><div class="brand"><img src="raw/logo.png">LBcat</div><div class="claim">${esc(CAPTIONS.tile)}</div><div class="corner"><img src="raw/signup.png"></div></div>`;
+      } else {
+        document.body.innerHTML = band(CAPTIONS[shot]) + `<div class="stage">${SCENES[shot]()}</div>`;
+        // keep the caption on one line
+        const h1 = document.querySelector(".band h1");
+        for (
+          let px = 40;
+          px > 24 && (h1.style.fontSize = px + "px") && h1.getClientRects().length && h1.scrollHeight > px * 1.3;
+          px--
+        );
+      }
+    </script>
+  </body>
+</html>
