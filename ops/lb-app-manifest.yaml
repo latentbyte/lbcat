@@ -51,7 +51,7 @@ spec:
       ## Install
       First install the extension: LBcat from the [Chrome Web Store](https://chromewebstore.google.com/detail/lbcat/kahoajflpencacfboacdkmhldlehmbpa) for Chrome and other Chromium browsers, or from [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/lbcat/) for Firefox and Zen. Both update themselves.
 
-      Then install the CLI with Homebrew and register its native host:
+      Then install the CLI and register its native host. On macOS, or on Linux with [Homebrew](https://docs.brew.sh/Homebrew-on-Linux):
 
       ```sh
       brew install latentbyte/tap/lbcat
@@ -64,5 +64,5 @@ spec:
       Browser control traffic stays on your computer: the CLI reaches the extension over a local socket and the browser's Native Messaging channel. The extension has no analytics or tracking. Details are in the [privacy policy](https://github.com/latentbyte/lbcat/blob/main/PRIVACY.md).
 
       ## Availability
-      Free and open source. macOS is supported today. The CLI builds on Linux, but desktop notifications are macOS-only for now. There is no Windows support yet.
+      Free and open source. Tested on macOS. On Linux the CLI installs with Homebrew or builds from source, but desktop notifications are macOS-only for now. There is no Windows support yet.
 

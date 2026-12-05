@@ -21,9 +21,9 @@ LBcat is a fork of [ScriptCat](https://github.com/scriptscat/scriptcat), so it i
 userscript manager. All three jobs need a native bridge between a local program and the extension, which upstream
 ScriptCat does not include, so we added it and ship our own signed build.
 
-Status: free and open source. Tested on macOS. Linux should work: the tools build and install from source there,
-but we have not tested them on Linux yet, and desktop notifications are macOS-only for now. There is no Windows
-support yet.
+Status: free and open source. Tested on macOS. Linux should work: the tools install with Homebrew or build from
+source there, but we have not tested them on Linux yet, and desktop notifications are macOS-only for now. There is no
+Windows support yet.
 
 ## Why use it
 
