@@ -58,7 +58,7 @@ You need two parts: the extension and the local tools.
 
 ### 2. CLI, daemon, and native host
 
-On macOS:
+On macOS, or on Linux with [Homebrew](https://docs.brew.sh/Homebrew-on-Linux):
 
 ```sh
 brew install latentbyte/tap/lbcat
@@ -67,12 +67,13 @@ browser-control install
 
 The first command installs `browser-control` (also linked as `bctl`), `browser-control-daemon`, and `lbcat-shim`. The
 second registers the Native Messaging host for every browser it finds. Restart the browser afterwards, then run
-`browser-control doctor` to check each piece of the setup.
+`browser-control doctor` to check each piece of the setup. Desktop notifications, including click-to-approve agent
+window requests, are macOS only.
 
 Chromium browsers trust the LBcat Chrome Web Store ID. For an unpacked build, pass its ID from `chrome://extensions`:
 `browser-control install --extension-id <id>`.
 
-On Linux, or to build from source on macOS, you need Go 1.25 or newer and [just](https://github.com/casey/just).
+To build from source on Linux or macOS, you need Go 1.25 or newer and [just](https://github.com/casey/just).
 This puts the tools in `~/.local/bin` (add it to your `PATH`) and registers the Native Messaging host:
 
 ```sh

@@ -821,6 +821,7 @@
     "reset_done": "Reset",
     "retry": "Retry",
     "install_hint": "On macOS, then restart the browser:",
+    "install_hint_linux": "On Linux with Homebrew, run this, then restart the browser. Desktop notifications are macOS only:",
     "cli_outdated": "LBcat CLI {{version}} is older than this extension needs. Run this to update it:",
     "cli_version_unknown": "The LBcat CLI did not report its version, so it is likely older than this extension needs. Run this to update it:",
     "access": {

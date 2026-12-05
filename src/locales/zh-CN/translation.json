@@ -821,6 +821,7 @@
     "reset_done": "已重置",
     "retry": "重试",
     "install_hint": "在 macOS 上运行以下命令，然后重启浏览器：",
+    "install_hint_linux": "在 Linux 上通过 Homebrew 运行以下命令，然后重启浏览器。桌面通知仅支持 macOS：",
     "cli_outdated": "LBcat CLI {{version}} 版本过旧，低于此扩展所需的版本。运行以下命令更新：",
     "cli_version_unknown": "LBcat CLI 未报告版本，可能低于此扩展所需的版本。运行以下命令更新：",
     "access": {

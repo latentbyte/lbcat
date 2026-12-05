@@ -7,6 +7,7 @@ import BrowserControlStatusCard, {
   INSTALL_COMMAND,
   MIN_CLI_VERSION,
   cliNeedsUpdate,
+  isDesktopLinux,
 } from "./index";
 import type { NativeMessagingStatusResponse } from "../BrowserControlSetupHint";
 
@@ -31,6 +32,7 @@ describe("设置页浏览器控制状态卡片", () => {
     cleanup();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("未安装时显示状态、安装命令和重试按钮", async () => {
@@ -44,6 +46,38 @@ describe("设置页浏览器控制状态卡片", () => {
       "https://github.com/latentbyte/lbcat#install"
     );
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("在桌面 Linux 上未安装时显示 Linux 安装提示", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+    );
+    stubStatus({ "nativeMessaging.GET_STATUS": [{ status: "not_installed", hostName }] });
+    render(<BrowserControlStatusCard />);
+
+    expect(await screen.findByText(/On Linux with Homebrew/)).toBeInTheDocument();
+    expect(screen.getByText(/notifications are macOS only/)).toBeInTheDocument();
+    expect(screen.getByText(INSTALL_COMMAND)).toBeInTheDocument();
+  });
+
+  it("在 macOS 上未安装时显示 macOS 安装提示", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+    );
+    stubStatus({ "nativeMessaging.GET_STATUS": [{ status: "not_installed", hostName }] });
+    render(<BrowserControlStatusCard />);
+
+    expect(await screen.findByText("On macOS, then restart the browser:")).toBeInTheDocument();
+    expect(screen.queryByText(/On Linux/)).not.toBeInTheDocument();
+  });
+
+  it("只把桌面 Linux 识别为 Linux", () => {
+    expect(isDesktopLinux("Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/145.0")).toBe(true);
+    expect(isDesktopLinux("Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 Chrome/140.0.0.0")).toBe(true);
+    expect(isDesktopLinux("Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/140.0.0.0")).toBe(false);
+    expect(isDesktopLinux("Mozilla/5.0 (X11; CrOS x86_64 16181.0.0) AppleWebKit/537.36 Chrome/140.0.0.0")).toBe(false);
+    expect(isDesktopLinux("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Gecko/20100101 Firefox/145.0")).toBe(false);
+    expect(isDesktopLinux("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0.0.0")).toBe(false);
   });
 
   it("连接中时显示连接中状态，不显示安装命令", async () => {
@@ -144,6 +178,7 @@ describe("设置页浏览器控制状态卡片", () => {
 
   it("按界面语言显示状态、提示与按钮", async () => {
     await i18n.changeLanguage("zh-CN");
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
     stubStatus({ "nativeMessaging.GET_STATUS": [{ status: "not_installed", hostName }] });
     render(<BrowserControlStatusCard />);
 

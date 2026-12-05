@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -41,6 +42,7 @@ type doctorEnv struct {
 	manifestDirs func(browser string, info browserInfo) ([]string, error)
 	socketPath   string
 	connect      func() ([]doctorPeer, error)
+	goos         string // picks the install hint
 }
 
 // doctorPeer is a daemon connection; ExtensionVersion is the LBcat version a browser reported, if any
@@ -50,13 +52,21 @@ type doctorPeer struct {
 }
 
 const (
-	fixInstallTools = "install the tools: `brew install latentbyte/tap/lbcat` on macOS, or `just browser-control-install` from an lbcat checkout"
-	fixRunInstall   = "run `browser-control install`, then restart the browser"
-	fixUnpacked     = "; for an unpacked Chromium build add `--extension-id <id>`"
-	fixShimFirst    = "install the tools first (see the shim check), then " + fixRunInstall
-	fixUpgradeCLI   = "update the CLI: `brew upgrade lbcat`, or `just browser-control-install` from an lbcat checkout"
-	fixUpgradeExt   = "update the LBcat extension in the browser (extensions page or add-on store)"
+	fixRunInstall = "run `browser-control install`, then restart the browser"
+	fixUnpacked   = "; for an unpacked Chromium build add `--extension-id <id>`"
+	fixShimFirst  = "install the tools first (see the shim check), then " + fixRunInstall
+	fixUpgradeCLI = "update the CLI: `brew upgrade lbcat`, or `just browser-control-install` from an lbcat checkout"
+	fixUpgradeExt = "update the LBcat extension in the browser (extensions page or add-on store)"
 )
+
+// installToolsFix is the hint for a missing shim, in the words of the user's OS
+func installToolsFix(goos string) string {
+	if goos == "linux" {
+		return "install the tools: `brew install latentbyte/tap/lbcat` with Homebrew on Linux, " +
+			"or `just browser-control-install` from an lbcat checkout (needs Go and just)"
+	}
+	return "install the tools: `brew install latentbyte/tap/lbcat` on macOS, or `just browser-control-install` from an lbcat checkout"
+}
 
 // manifestFix is the hint for a missing or broken manifest: installing needs the shim first
 func manifestFix(style, shimPath string) string {
@@ -99,6 +109,7 @@ Exits non-zero when a check fails.`,
 			},
 			socketPath: protocol.SocketPath(),
 			connect:    connectPeers,
+			goos:       runtime.GOOS,
 		})
 		if err := writeDoctorReport(cmd.OutOrStdout(), checks, flagJSON); err != nil {
 			return err
@@ -170,7 +181,7 @@ func extensionVersion(c *cli.Client, id string) (string, error) {
 }
 
 func runDoctor(env doctorEnv) []doctorCheck {
-	shimCheck, shimPath := checkShim(env.findShim)
+	shimCheck, shimPath := checkShim(env.findShim, env.goos)
 	checks := []doctorCheck{shimCheck}
 	checks = append(checks, checkManifests(env.manifestDirs, shimPath)...)
 	daemon, peers := checkDaemon(env.socketPath, env.connect)
@@ -182,14 +193,14 @@ func runDoctor(env doctorEnv) []doctorCheck {
 	return checks
 }
 
-func checkShim(find func() (string, error)) (doctorCheck, string) {
+func checkShim(find func() (string, error), goos string) (doctorCheck, string) {
 	path, err := find()
 	if err != nil {
-		return doctorCheck{Name: "shim", Status: doctorFail, Detail: err.Error(), Fix: fixInstallTools}, ""
+		return doctorCheck{Name: "shim", Status: doctorFail, Detail: err.Error(), Fix: installToolsFix(goos)}, ""
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		return doctorCheck{Name: "shim", Status: doctorFail, Detail: err.Error(), Fix: fixInstallTools}, ""
+		return doctorCheck{Name: "shim", Status: doctorFail, Detail: err.Error(), Fix: installToolsFix(goos)}, ""
 	}
 	if info.Mode()&0o111 == 0 {
 		return doctorCheck{Name: "shim", Status: doctorFail, Detail: path + " is not executable", Fix: "chmod +x '" + path + "'"}, path

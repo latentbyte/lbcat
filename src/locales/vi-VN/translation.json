@@ -783,6 +783,7 @@
     "reset_done": "Đã đặt lại",
     "retry": "Thử lại",
     "install_hint": "Trên macOS, chạy lệnh sau rồi khởi động lại trình duyệt:",
+    "install_hint_linux": "Trên Linux, chạy lệnh sau bằng Homebrew rồi khởi động lại trình duyệt. Thông báo trên màn hình chỉ có trên macOS:",
     "cli_outdated": "LBcat CLI {{version}} cũ hơn phiên bản tiện ích này cần. Chạy lệnh sau để cập nhật:",
     "cli_version_unknown": "LBcat CLI không báo phiên bản, có thể cũ hơn phiên bản tiện ích này cần. Chạy lệnh sau để cập nhật:",
     "access": {

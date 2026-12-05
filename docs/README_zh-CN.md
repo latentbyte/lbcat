@@ -47,18 +47,18 @@ LBcat 是 [ScriptCat](https://github.com/scriptscat/scriptcat) 的分支,因此�
 
 ### 2. 命令行、守护进程和原生宿主
 
-在 macOS 上:
+在 macOS 上,或在装有 [Homebrew](https://docs.brew.sh/Homebrew-on-Linux) 的 Linux 上:
 
 ```sh
 brew install latentbyte/tap/lbcat
 browser-control install
 ```
 
-第一条命令安装 `browser-control`(也链接为 `bctl`)、`browser-control-daemon` 和 `lbcat-shim`。第二条为它发现的每个浏览器注册 Native Messaging 宿主。完成后请重启浏览器。
+第一条命令安装 `browser-control`(也链接为 `bctl`)、`browser-control-daemon` 和 `lbcat-shim`。第二条为它发现的每个浏览器注册 Native Messaging 宿主。完成后请重启浏览器。桌面通知(包括点击批准代理窗口请求)仅支持 macOS。
 
 Chromium 浏览器信任 LBcat 的 Chrome 应用店 ID。使用未打包的构建时,请传入 `chrome://extensions` 中显示的 ID:`browser-control install --extension-id <id>`。
 
-在 Linux 上,或在 macOS 上从源码构建,需要 Go 1.25 或更高版本以及 [just](https://github.com/casey/just)。以下命令会把工具放入 `~/.local/bin`(请将其加入 `PATH`)并注册 Native Messaging 宿主:
+在 Linux 或 macOS 上从源码构建,需要 Go 1.25 或更高版本以及 [just](https://github.com/casey/just)。以下命令会把工具放入 `~/.local/bin`(请将其加入 `PATH`)并注册 Native Messaging 宿主:
 
 ```sh
 git clone https://github.com/latentbyte/lbcat

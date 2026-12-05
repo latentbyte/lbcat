@@ -129,12 +129,24 @@ func TestDoctorMissingShimAndBrowsers(t *testing.T) {
 		manifestDirs: layoutDirs(home, "linux"),
 		socketPath:   protocol.SocketPath(),
 		connect:      connectPeers,
+		goos:         "linux",
 	})
-	if shim := checkByName(t, checks, "shim"); shim.Status != doctorFail || shim.Fix == "" {
-		t.Fatalf("shim = %+v, want fail with fix", shim)
+	if shim := checkByName(t, checks, "shim"); shim.Status != doctorFail || !strings.Contains(shim.Fix, "Homebrew on Linux") ||
+		strings.Contains(shim.Fix, "macOS") {
+		t.Fatalf("shim = %+v, want fail with a Linux install fix", shim)
 	}
 	if m := checkByName(t, checks, "manifests"); m.Status != doctorFail || !strings.Contains(m.Fix, "install the tools first") {
 		t.Fatalf("manifests = %+v, want fail pointing at the shim first", m)
+	}
+}
+
+func TestInstallToolsFixByOS(t *testing.T) {
+	if fix := installToolsFix("darwin"); !strings.Contains(fix, "on macOS") || strings.Contains(fix, "Linux") {
+		t.Fatalf("darwin fix = %q", fix)
+	}
+	if fix := installToolsFix("linux"); !strings.Contains(fix, "brew install latentbyte/tap/lbcat") ||
+		!strings.Contains(fix, "just browser-control-install") || strings.Contains(fix, "macOS") {
+		t.Fatalf("linux fix = %q", fix)
 	}
 }
 

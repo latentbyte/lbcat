@@ -273,3 +273,82 @@ func TestInstallNamesNextStep(t *testing.T) {
 		}
 	})
 }
+
+// Linux users get the same store-ID manifests as macOS, in the XDG and ~/.mozilla host dirs
+func TestInstallManifestsLinuxLayout(t *testing.T) {
+	const chromeOrigin = "chrome-extension://kahoajflpencacfboacdkmhldlehmbpa/"
+	const firefoxID = "lbcat@latentbyte.com"
+	home := t.TempDir()
+	for _, profile := range []string{".config/google-chrome", ".config/chromium", ".mozilla"} {
+		if err := os.MkdirAll(filepath.Join(home, profile), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := map[string]string{
+		"chrome":   filepath.Join(home, ".config/google-chrome/NativeMessagingHosts"),
+		"chromium": filepath.Join(home, ".config/chromium/NativeMessagingHosts"),
+		"firefox":  filepath.Join(home, ".mozilla/native-messaging-hosts"),
+	}
+
+	t.Run("goos=linux 时只选中已有配置目录的浏览器", func(t *testing.T) {
+		for browser, info := range browserRegistry {
+			got := defaultManifestDirs(home, "linux", info)
+			if dir, ok := want[browser]; ok {
+				if !reflect.DeepEqual(got, []string{dir}) {
+					t.Errorf("%s dirs = %v, want [%s]", browser, got, dir)
+				}
+			} else if len(got) != 0 {
+				t.Errorf("%s dirs = %v, want none without a profile", browser, got)
+			}
+		}
+	})
+
+	t.Run("在 Linux 上安装后清单写入 Linux 路径并信任商店扩展 ID", func(t *testing.T) {
+		if runtime.GOOS != "linux" {
+			t.Skip("install reads the host OS layout")
+		}
+		t.Setenv("HOME", home)
+		shim := filepath.Join(home, ".local", "bin", "lbcat-shim")
+		if err := os.MkdirAll(filepath.Dir(shim), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(shim, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		installCmd.SetOut(&out)
+		t.Cleanup(func() { installCmd.SetOut(nil) })
+		if err := installCmd.RunE(installCmd, nil); err != nil {
+			t.Fatalf("install: %v", err)
+		}
+		if !strings.Contains(out.String(), "3 manifest(s) installed") {
+			t.Fatalf("output = %q, want 3 manifests", out.String())
+		}
+		for browser, dir := range want {
+			data, err := os.ReadFile(filepath.Join(dir, extensions[0].hostName+".json"))
+			if err != nil {
+				t.Fatalf("%s manifest: %v", browser, err)
+			}
+			var m struct {
+				Name              string   `json:"name"`
+				Path              string   `json:"path"`
+				Type              string   `json:"type"`
+				AllowedOrigins    []string `json:"allowed_origins"`
+				AllowedExtensions []string `json:"allowed_extensions"`
+			}
+			if err := json.Unmarshal(data, &m); err != nil {
+				t.Fatalf("%s manifest: %v", browser, err)
+			}
+			if m.Name != extensions[0].hostName || m.Path != shim || m.Type != "stdio" {
+				t.Errorf("%s manifest = %+v", browser, m)
+			}
+			if browser == "firefox" {
+				if !reflect.DeepEqual(m.AllowedExtensions, []string{firefoxID}) || m.AllowedOrigins != nil {
+					t.Errorf("firefox manifest ids = %v / %v", m.AllowedExtensions, m.AllowedOrigins)
+				}
+			} else if !reflect.DeepEqual(m.AllowedOrigins, []string{chromeOrigin}) || m.AllowedExtensions != nil {
+				t.Errorf("%s manifest origins = %v / %v", browser, m.AllowedOrigins, m.AllowedExtensions)
+			}
+		}
+	})
+}

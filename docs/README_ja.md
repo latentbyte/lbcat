@@ -47,18 +47,18 @@ LBcat は [ScriptCat](https://github.com/scriptscat/scriptcat) のフォーク�
 
 ### 2. CLI、デーモン、ネイティブホスト
 
-macOS の場合：
+macOS、または [Homebrew](https://docs.brew.sh/Homebrew-on-Linux) を使う Linux の場合：
 
 ```sh
 brew install latentbyte/tap/lbcat
 browser-control install
 ```
 
-1 つ目のコマンドで `browser-control`（`bctl` としてもリンクされます）、`browser-control-daemon`、`lbcat-shim` をインストールします。2 つ目のコマンドは、見つかったすべてのブラウザーに Native Messaging ホストを登録します。その後、ブラウザーを再起動してください。
+1 つ目のコマンドで `browser-control`（`bctl` としてもリンクされます）、`browser-control-daemon`、`lbcat-shim` をインストールします。2 つ目のコマンドは、見つかったすべてのブラウザーに Native Messaging ホストを登録します。その後、ブラウザーを再起動してください。デスクトップ通知（クリックで承認するエージェントウィンドウの要求を含む）は macOS のみ対応です。
 
 Chromium 系ブラウザーは LBcat の Chrome ウェブストア ID を信頼します。パッケージ化されていないビルドでは、`chrome://extensions` に表示される ID を渡します：`browser-control install --extension-id <id>`。
 
-Linux、または macOS でソースからビルドする場合は、Go 1.25 以降と [just](https://github.com/casey/just) が必要です。次のコマンドでツールを `~/.local/bin`（`PATH` に追加してください）に置き、Native Messaging ホストを登録します。
+Linux または macOS でソースからビルドする場合は、Go 1.25 以降と [just](https://github.com/casey/just) が必要です。次のコマンドでツールを `~/.local/bin`（`PATH` に追加してください）に置き、Native Messaging ホストを登録します。
 
 ```sh
 git clone https://github.com/latentbyte/lbcat

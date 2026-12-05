@@ -47,18 +47,18 @@ LBcat это форк [ScriptCat](https://github.com/scriptscat/scriptcat), по
 
 ### 2. CLI, демон и нативный хост
 
-На macOS:
+На macOS или на Linux с [Homebrew](https://docs.brew.sh/Homebrew-on-Linux):
 
 ```sh
 brew install latentbyte/tap/lbcat
 browser-control install
 ```
 
-Первая команда устанавливает `browser-control` (он же `bctl`), `browser-control-daemon` и `lbcat-shim`. Вторая регистрирует хост Native Messaging для каждого найденного браузера. После этого перезапустите браузер.
+Первая команда устанавливает `browser-control` (он же `bctl`), `browser-control-daemon` и `lbcat-shim`. Вторая регистрирует хост Native Messaging для каждого найденного браузера. После этого перезапустите браузер. Уведомления на рабочем столе, включая запросы агентского окна с подтверждением по клику, есть только в macOS.
 
 Браузеры на Chromium доверяют идентификатору LBcat в Chrome Web Store. Для распакованной сборки передайте её идентификатор из `chrome://extensions`: `browser-control install --extension-id <id>`.
 
-На Linux или для сборки из исходников на macOS нужны Go 1.25 или новее и [just](https://github.com/casey/just). Команды ниже положат инструменты в `~/.local/bin` (добавьте его в `PATH`) и зарегистрируют хост Native Messaging:
+Для сборки из исходников на Linux или macOS нужны Go 1.25 или новее и [just](https://github.com/casey/just). Команды ниже положат инструменты в `~/.local/bin` (добавьте его в `PATH`) и зарегистрируют хост Native Messaging:
 
 ```sh
 git clone https://github.com/latentbyte/lbcat

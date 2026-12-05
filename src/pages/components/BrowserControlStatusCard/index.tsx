@@ -8,6 +8,11 @@ export const INSTALL_COMMAND = "brew install latentbyte/tap/lbcat && browser-con
 // stopping the old daemon lets the extension's reconnect start the upgraded one
 export const CLI_UPGRADE_COMMAND = "brew upgrade lbcat && browser-control daemon stop";
 
+// desktop Linux; ChromeOS and Android user agents also say Linux but cannot run the CLI
+export function isDesktopLinux(userAgent: string): boolean {
+  return /Linux/.test(userAgent) && !/Android|CrOS/.test(userAgent);
+}
+
 // the oldest CLI this extension works with; raise it when the extension starts relying on newer daemon behavior
 export const MIN_CLI_VERSION = "4.35.66";
 
@@ -86,7 +91,13 @@ function BrowserControlStatusCard() {
         <BrowserControlSetupHint nativeStatus={status} />
         {status.status === "not_installed" && (
           <div>
-            <Typography.Text type="secondary">{t("browser_control.install_hint")}</Typography.Text>
+            <Typography.Text type="secondary">
+              {t(
+                isDesktopLinux(navigator.userAgent)
+                  ? "browser_control.install_hint_linux"
+                  : "browser_control.install_hint"
+              )}
+            </Typography.Text>
             <Typography.Paragraph copyable code style={{ marginBottom: 0 }}>
               {INSTALL_COMMAND}
             </Typography.Paragraph>
