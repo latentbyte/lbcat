@@ -814,7 +814,10 @@
       "only_session": "Nur {{name}}",
       "allow_and_copy": "Zulassen und für Agenten kopieren",
       "copy": "Für Agenten kopieren",
-      "copied": "Kopiert"
+      "copied": "Kopiert",
+      "domain_blocked": "Blockiert: {{host}}",
+      "allow_once": "Einmal zulassen",
+      "grant_tab": "In diesem Tab zulassen"
     }
   }
 }

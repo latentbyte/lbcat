@@ -852,7 +852,10 @@
       "only_session": "Only {{name}}",
       "allow_and_copy": "Allow and copy for agent",
       "copy": "Copy for agent",
-      "copied": "Copied"
+      "copied": "Copied",
+      "domain_blocked": "Blocked: {{host}}",
+      "allow_once": "Allow once",
+      "grant_tab": "Grant this tab"
     }
   }
 }
