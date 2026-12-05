@@ -87,9 +87,25 @@ if grep -q '@[A-Z0-9_]*@' "$formula"; then
 fi
 for tarball in "${tarballs[@]}"; do
     name="$(basename "$tarball")"
-    tar_sha="$(shasum -a 256 "$tarball" | awk '{print $1}')"
+    url="https://github.com/$repo_slug/releases/download/$tag/$name"
+    if ! grep -Fq "url \"$url\"" "$formula"; then
+        # the formula must install on macOS; other targets may ship as release assets only
+        case "$name" in
+        *-darwin-*)
+            echo "formula has no url for $name" >&2
+            exit 1
+            ;;
+        esac
+        echo "release asset only, not in the formula: $name"
+        continue
+    fi
+    if command -v sha256sum >/dev/null; then
+        tar_sha="$(sha256sum "$tarball" | awk '{print $1}')"
+    else
+        tar_sha="$(shasum -a 256 "$tarball" | awk '{print $1}')"
+    fi
     # the template puts each sha256 on the line right after its url
-    pair="$(grep -F -A1 "url \"https://github.com/$repo_slug/releases/download/$tag/$name\"" "$formula" || true)"
+    pair="$(grep -F -A1 "url \"$url\"" "$formula" || true)"
     if [[ "$pair" != *"sha256 \"$tar_sha\""* ]]; then
         echo "formula does not pair $name with sha256 $tar_sha" >&2
         exit 1
