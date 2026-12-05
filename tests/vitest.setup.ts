@@ -32,9 +32,15 @@ function createStorageMock(): Storage {
   );
 }
 
-// Ensure localStorage exists
+// Ensure localStorage exists. Node 25+ ships its own localStorage, which shadows jsdom's and has no getItem
+// without --localstorage-file. Define it as an environment polyfill, not vi.stubGlobal, so tests that call
+// vi.unstubAllGlobals() keep it
 if (typeof window !== "undefined" && !global.localStorage?.getItem) {
-  vi.stubGlobal("localStorage", createStorageMock());
+  Object.defineProperty(globalThis, "localStorage", {
+    value: createStorageMock(),
+    configurable: true,
+    writable: true,
+  });
 }
 
 vi.stubGlobal("chrome", chromeMock);
