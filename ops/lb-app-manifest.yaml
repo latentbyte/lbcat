@@ -7,7 +7,7 @@ spec:
   environment: prod
   # catalog product only: LBcat is a browser extension plus a local CLI, with no hosted app, auth or database
   product:
-    title: "LBcat (Agent Browser Control, Tab CLI, and Userscript Dev Loop)"
+    title: "LBcat: browser control for coding agents"
     coolName: LBcat
     status: public
     gitRepoUrl: https://github.com/latentbyte/lbcat
