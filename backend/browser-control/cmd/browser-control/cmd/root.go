@@ -42,10 +42,18 @@ func Execute() error {
 const noBrowsersHint = "open a browser with LBcat enabled; in LBcat Settings, Browser Control shows the state and a Retry button. " +
 	"Run `browser-control doctor` to check the setup"
 
-// errorHint names the next step for errors a new user hits before setup is complete
+// domainBlockedHint is the next step when LBcat domain rules refuse a page; the agent must not retry
+const domainBlockedHint = "edit Domain rules in LBcat options, or allow it from the LBcat popup"
+
+// errorHint names the next step for errors a new user hits before setup is complete, or for a page
+// the user's domain rules block
 func errorHint(err error) string {
 	if errors.Is(err, browsercontrol.ErrNoBrowsers) {
 		return noBrowsersHint
+	}
+	var commandError *cli.CommandError
+	if errors.As(err, &commandError) && commandError.Code == "DOMAIN_BLOCKED" {
+		return domainBlockedHint
 	}
 	return ""
 }

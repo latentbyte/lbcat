@@ -3,11 +3,15 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/latentbyte/lbcat/backend/browser-control/internal/cli"
 	"github.com/latentbyte/lbcat/backend/browser-control/pkg/browsercontrol"
+	"github.com/spf13/cobra"
 )
 
 func TestBrowserPeersFiltersCLIConnections(t *testing.T) {
@@ -111,4 +115,60 @@ func TestErrorHintForNoBrowsers(t *testing.T) {
 	if hint := errorHint(errors.New("tab 5 not found")); hint != "" {
 		t.Fatalf("errorHint() = %q for an unrelated error, want none", hint)
 	}
+}
+
+// a page refused by LBcat domain rules names the host and tells the agent where the user changes the rules
+func TestErrorHintForDomainBlocked(t *testing.T) {
+	blocked := &cli.CommandError{Code: "DOMAIN_BLOCKED", Message: "example.com is blocked by LBcat domain rules"}
+	for name, err := range map[string]error{
+		"扩展直接返回":   blocked,
+		"命令包装后的错误": fmt.Errorf("page screenshot failed: %w", blocked),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if !strings.Contains(err.Error(), "DOMAIN_BLOCKED: example.com is blocked") {
+				t.Fatalf("error = %q, want the code and blocked host", err)
+			}
+			hint := errorHint(err)
+			if hint != "edit Domain rules in LBcat options, or allow it from the LBcat popup" {
+				t.Fatalf("errorHint() = %q, want the domain rules hint", hint)
+			}
+		})
+	}
+	if hint := errorHint(&cli.CommandError{Code: "TAB_NOT_FOUND", Message: "tab 5"}); hint != "" {
+		t.Fatalf("errorHint() = %q for another command error, want none", hint)
+	}
+}
+
+// Execute returns the error so main exits nonzero, and prints the hint on stderr
+func TestExecuteReturnsDomainBlocked(t *testing.T) {
+	blocked := &cli.CommandError{Code: "DOMAIN_BLOCKED", Message: "example.com is blocked by LBcat domain rules"}
+	probe := &cobra.Command{Use: "domain-blocked-probe", Hidden: true, RunE: func(*cobra.Command, []string) error { return blocked }}
+	rootCmd.AddCommand(probe)
+	t.Cleanup(func() { rootCmd.RemoveCommand(probe); rootCmd.SetArgs(nil) })
+	rootCmd.SetArgs([]string{"domain-blocked-probe"})
+	rootCmd.SetErr(io.Discard)
+	t.Cleanup(func() { rootCmd.SetErr(nil) })
+	stderr := captureStderr(t, func() {
+		if err := Execute(); !errors.Is(err, blocked) {
+			t.Fatalf("Execute() = %v, want the DOMAIN_BLOCKED error", err)
+		}
+	})
+	if !strings.Contains(stderr, "hint: edit Domain rules in LBcat options") {
+		t.Fatalf("stderr = %q, want the domain rules hint", stderr)
+	}
+}
+
+func captureStderr(t *testing.T, run func()) string {
+	t.Helper()
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := os.Stderr
+	os.Stderr = writer
+	defer func() { os.Stderr = original }()
+	run()
+	_ = writer.Close()
+	out, _ := io.ReadAll(reader)
+	return string(out)
 }
