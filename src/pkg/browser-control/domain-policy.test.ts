@@ -124,6 +124,23 @@ describe("checkUrl", () => {
     expect(checkUrl("https://example.com/", allow("# nothing yet")).allowed).toBe(false);
   });
 
+  it("主机名末尾的点不能绕过规则", () => {
+    expect(checkUrl("https://example.com./", block("example.com"))).toEqual({
+      allowed: false,
+      host: "example.com",
+      rule: "example.com",
+    });
+    expect(checkUrl("https://example.com%2e/", block("example.com")).allowed).toBe(false);
+    expect(checkUrl("https://dash.x.com./", block("*.x.com")).allowed).toBe(false);
+    expect(checkUrl("http://127.0.0.1./", block("127.0.0.1")).allowed).toBe(false);
+    expect(checkUrl("http://localhost./", allow("localhost")).allowed).toBe(true);
+    expect(checkUrl("https://example.com./", block("example.com.")).allowed).toBe(false);
+  });
+
+  it("带下划线的主机名也能写成规则", () => {
+    expect(checkUrl("https://foo_bar.example.com/", block("foo_bar.example.com")).allowed).toBe(false);
+  });
+
   it("无效规则被忽略", () => {
     expect(checkUrl("https://example.com/", block("exa mple.com")).allowed).toBe(true);
   });

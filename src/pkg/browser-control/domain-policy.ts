@@ -10,16 +10,21 @@ export type DomainCheck = { allowed: boolean; host: string; rule?: string };
 
 export const DEFAULT_DOMAIN_RULES: DomainRules = { mode: "blocklist", rules: [] };
 
-const HOST_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
+const HOST_RE = /^(?=.{1,253}$)([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)(\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)*$/;
 const DEFAULT_PORTS: Record<string, string> = { "http:": "80", "https:": "443" };
 
 const IPV6_RE = /^\[[0-9a-f:.]+\]$/;
+
+// 浏览器把 example.com. 当作 example.com 加载（同一站点、同一 Cookie），比较前去掉末尾的点
+function canonicalHost(hostname: string): string {
+  return hostname.replace(/\.+$/, "");
+}
 
 function normalizeHost(host: string): string | null {
   if (!host || /[@\s\\]/.test(host)) return null;
   try {
     // 交给 URL 解析统一小写与 IDN（punycode），再限制为普通主机名、IPv4 或 [IPv6]
-    const parsed = new URL(`http://${host}/`).hostname;
+    const parsed = canonicalHost(new URL(`http://${host}/`).hostname);
     return HOST_RE.test(parsed) || IPV6_RE.test(parsed) ? parsed : null;
   } catch {
     return null;
@@ -77,7 +82,7 @@ export function checkUrl(url: string, settings: DomainRules): DomainCheck {
     return { allowed: true, host: "" };
   }
   if (!DEFAULT_PORTS[parsed.protocol]) return { allowed: true, host: "" };
-  const host = parsed.hostname;
+  const host = canonicalHost(parsed.hostname);
   const port = parsed.port || DEFAULT_PORTS[parsed.protocol];
   const hit = parseDomainRules(settings.rules).patterns.find((pattern) => matches(pattern, host, port));
   if (settings.mode === "allowlist") return hit ? { allowed: true, host, rule: hit.source } : { allowed: false, host };
