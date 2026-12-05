@@ -52,7 +52,7 @@ func AwaitWindowApproval(target, browserName string, timeout time.Duration) erro
 		return err
 	}
 	approve := shellJoin(executable, "agent-window", "approve", id)
-	if err := runNotify("Agent browser window", "An agent wants to reopen its "+browserName+" agent window. Click to allow.",
+	if err := runClickNotify("Agent browser window", "An agent wants to reopen its "+browserName+" agent window. Click to allow.",
 		"--on-click", approve, "--group", windowGroup(target)); err != nil {
 		return err
 	}
@@ -71,7 +71,7 @@ func AwaitWindowApproval(target, browserName string, timeout time.Duration) erro
 	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return &CommandError{Code: "AGENT_WINDOW_APPROVAL_TIMEOUT", Message: fmt.Sprintf(
-			"nobody approved reopening the agent window within %s (approval needs a notification click, which requires terminal-notifier)", timeout)}
+			"nobody approved reopening the agent window within %s (approval needs a notification click, which requires %s)", timeout, clickNotifier())}
 	}
 	if ctx.Err() != nil {
 		return fmt.Errorf("approval wait interrupted")
