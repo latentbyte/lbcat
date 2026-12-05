@@ -1,0 +1,5 @@
+This is a command line update: run brew upgrade lbcat to get it. The browser extension is unchanged.
+New browser-control doctor command checks your setup and prints a fix for each problem it finds.
+Commands wait briefly for the browser after it starts or reconnects, instead of failing with "no browsers connected".
+When no browser is connected, or setup finds no browser, the command line tells you what to do next.
+The command line now installs on Linux with Homebrew, as well as on macOS.
