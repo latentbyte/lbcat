@@ -135,9 +135,12 @@ func TestNotificationFailurePreservesBrowserError(t *testing.T) {
 }
 
 func TestNotifyWithoutNotifyScript(t *testing.T) {
-	// stubTool installs a recording executable as the only thing on PATH, with no notify.sh under HOME
+	// stubTool installs a recording executable as the only thing on PATH, with no notify.sh under HOME, on macOS
 	stubTool := func(t *testing.T, name string) string {
 		t.Helper()
+		previous := goos
+		goos = "darwin"
+		t.Cleanup(func() { goos = previous })
 		dir := t.TempDir()
 		output := filepath.Join(dir, "calls")
 		if name != "" {
