@@ -1560,8 +1560,9 @@ function scheduleReconnect() {
   );
 }
 
-function onDisconnect() {
-  const err = chrome.runtime.lastError;
+// Firefox passes the failure on port.error; Chrome sets runtime.lastError
+function onDisconnect(disconnectedPort?: chrome.runtime.Port & { error?: { message?: string } }) {
+  const err = disconnectedPort?.error || chrome.runtime.lastError;
   const message = err?.message || "unknown reason";
   log.warn("disconnected: " + message);
   port = null;

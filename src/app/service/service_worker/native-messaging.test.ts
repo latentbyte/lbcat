@@ -2426,10 +2426,10 @@ describe("原生消息并发控制", () => {
 });
 
 describe("设置页手动重连浏览器控制", () => {
-  const stubChrome = (connectNative: () => unknown) =>
+  const stubChrome = (connectNative: () => unknown, lastError?: { message: string }) =>
     vi.stubGlobal("chrome", {
       action: { setBadgeText: vi.fn(), setBadgeBackgroundColor: vi.fn(), setTitle: vi.fn() },
-      runtime: { connectNative, onMessage: { addListener: vi.fn() } },
+      runtime: { connectNative, lastError, onMessage: { addListener: vi.fn() } },
       tabs: { onRemoved: { addListener: vi.fn(), removeListener: vi.fn() } },
     });
 
@@ -2479,6 +2479,37 @@ describe("设置页手动重连浏览器控制", () => {
     // 退避计时器只保留一个
     vi.advanceTimersByTime(60_000);
     expect(connectNative).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    [
+      "Firefox port.error",
+      { error: { message: "No such native application com.latentbyte.browser_control" } },
+      undefined,
+    ],
+    ["Chrome runtime.lastError", {}, { message: "Specified native messaging host not found." }],
+  ])("断开时读取 %s：未安装归为 not_installed，60 秒后重试", (_name, portFields, lastError) => {
+    vi.useFakeTimers();
+    let onPortDisconnect: ((p: unknown) => void) | undefined;
+    const fakePort = {
+      ...portFields,
+      postMessage: vi.fn(),
+      disconnect: vi.fn(),
+      onMessage: { addListener: vi.fn() },
+      onDisconnect: { addListener: (fn: (p: unknown) => void) => (onPortDisconnect = fn) },
+    };
+    const connectNative = vi.fn(() => fakePort);
+    stubChrome(connectNative, lastError);
+    initNativeMessaging({} as ScriptService);
+
+    onPortDisconnect!(fakePort);
+
+    expect(getNativeMessagingStatus().status).toBe("not_installed");
+    expect(getNativeMessagingStatus().lastError).toMatch(/native/i);
+    vi.advanceTimersByTime(59_000);
+    expect(connectNative).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1_000);
+    expect(connectNative).toHaveBeenCalledTimes(2);
   });
 
   it("已连接时重试不重复建立连接", () => {
