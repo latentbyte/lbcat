@@ -1,0 +1,168 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  checkUrl,
+  DOMAIN_RULES_KEY,
+  type DomainRules,
+  loadDomainRules,
+  parseDomainRule,
+  parseDomainRules,
+  saveDomainRules,
+} from "./domain-policy";
+
+const block = (...rules: string[]): DomainRules => ({ mode: "blocklist", rules });
+const allow = (...rules: string[]): DomainRules => ({ mode: "allowlist", rules });
+
+describe("parseDomainRule", () => {
+  it("空行与 # 注释被忽略", () => {
+    expect(parseDomainRule("")).toBeNull();
+    expect(parseDomainRule("   ")).toBeNull();
+    expect(parseDomainRule("# 工作邮箱")).toBeNull();
+  });
+
+  it("去掉首尾空白并转小写，保留原文作为 source", () => {
+    expect(parseDomainRule("  Mail.Google.COM ")).toEqual({
+      pattern: { source: "Mail.Google.COM", host: "mail.google.com", wildcard: false },
+    });
+  });
+
+  it("解析通配与端口", () => {
+    expect(parseDomainRule("*.stripe.com")).toEqual({
+      pattern: { source: "*.stripe.com", host: "stripe.com", wildcard: true },
+    });
+    expect(parseDomainRule("localhost:3000")).toEqual({
+      pattern: { source: "localhost:3000", host: "localhost", wildcard: false, port: "3000" },
+    });
+    expect(parseDomainRule("[::1]:8080")).toEqual({
+      pattern: { source: "[::1]:8080", host: "[::1]", wildcard: false, port: "8080" },
+    });
+  });
+
+  it("粘贴的完整网址只取主机", () => {
+    expect(parseDomainRule("https://console.aws.amazon.com/billing?x=1")).toEqual({
+      pattern: {
+        source: "https://console.aws.amazon.com/billing?x=1",
+        host: "console.aws.amazon.com",
+        wildcard: false,
+      },
+    });
+  });
+
+  it("国际化域名转为 punycode", () => {
+    expect(parseDomainRule("bücher.de")).toMatchObject({ pattern: { host: "xn--bcher-kva.de" } });
+  });
+
+  it("无效写法返回错误", () => {
+    for (const line of [
+      "mail.*.com",
+      "*",
+      "exa mple.com",
+      "user@example.com",
+      "example.com:0",
+      "example.com:99999",
+      "a..b",
+    ]) {
+      expect(parseDomainRule(line), line).toHaveProperty("error");
+    }
+  });
+
+  it("parseDomainRules 分出有效规则与无效行", () => {
+    const result = parseDomainRules(["example.com", "", "# note", " bad host ", "*.test.dev"]);
+    expect(result.patterns.map((pattern) => pattern.source)).toEqual(["example.com", "*.test.dev"]);
+    expect(result.invalid).toEqual(["bad host"]);
+  });
+});
+
+describe("checkUrl", () => {
+  it("拦截名单为空时全部放行", () => {
+    expect(checkUrl("https://example.com/", block())).toEqual({ allowed: true, host: "example.com" });
+  });
+
+  it("精确主机只匹配自己，不匹配子域名", () => {
+    const rules = block("example.com");
+    expect(checkUrl("https://example.com/path", rules)).toEqual({
+      allowed: false,
+      host: "example.com",
+      rule: "example.com",
+    });
+    expect(checkUrl("http://EXAMPLE.com:8080/", rules).allowed).toBe(false);
+    expect(checkUrl("https://www.example.com/", rules).allowed).toBe(true);
+    expect(checkUrl("https://notexample.com/", rules).allowed).toBe(true);
+  });
+
+  it("通配匹配任意子域名和主域名本身", () => {
+    const rules = block("*.stripe.com");
+    expect(checkUrl("https://dashboard.stripe.com/", rules)).toEqual({
+      allowed: false,
+      host: "dashboard.stripe.com",
+      rule: "*.stripe.com",
+    });
+    expect(checkUrl("https://a.b.stripe.com/", rules).allowed).toBe(false);
+    expect(checkUrl("https://stripe.com/", rules).allowed).toBe(false);
+    expect(checkUrl("https://evilstripe.com/", rules).allowed).toBe(true);
+  });
+
+  it("带端口的规则只匹配该端口，默认端口按协议推断", () => {
+    expect(checkUrl("http://localhost:3000/", block("localhost:3000")).allowed).toBe(false);
+    expect(checkUrl("http://localhost:4000/", block("localhost:3000")).allowed).toBe(true);
+    expect(checkUrl("https://example.com/", block("example.com:443")).allowed).toBe(false);
+    expect(checkUrl("http://example.com/", block("example.com:443")).allowed).toBe(true);
+  });
+
+  it("允许名单只有 localhost 时只放行 localhost", () => {
+    const rules = allow("localhost");
+    expect(checkUrl("http://localhost:5173/app", rules)).toEqual({
+      allowed: true,
+      host: "localhost",
+      rule: "localhost",
+    });
+    expect(checkUrl("https://example.com/", rules)).toEqual({ allowed: false, host: "example.com" });
+    expect(checkUrl("http://127.0.0.1/", rules).allowed).toBe(false);
+    expect(checkUrl("http://127.0.0.1:8000/", allow("localhost", "127.0.0.1")).allowed).toBe(true);
+  });
+
+  it("允许名单为空时拦截所有网站", () => {
+    expect(checkUrl("https://example.com/", allow("# nothing yet")).allowed).toBe(false);
+  });
+
+  it("无效规则被忽略", () => {
+    expect(checkUrl("https://example.com/", block("exa mple.com")).allowed).toBe(true);
+  });
+
+  it("非 http(s) 地址、about:blank 与扩展页不受限制", () => {
+    const rules = allow("localhost");
+    for (const url of [
+      "about:blank",
+      "chrome://extensions/",
+      "chrome-extension://abcdef/src/options.html",
+      "moz-extension://1234/src/popup.html",
+      "file:///home/user/a.html",
+      "data:text/html,hi",
+      "",
+      "not a url",
+    ]) {
+      expect(checkUrl(url, rules), url).toEqual({ allowed: true, host: "" });
+    }
+  });
+});
+
+describe("loadDomainRules / saveDomainRules", () => {
+  beforeEach(async () => {
+    await chrome.storage.local.remove(DOMAIN_RULES_KEY);
+  });
+
+  it("未保存时默认拦截名单且无规则", async () => {
+    expect(await loadDomainRules()).toEqual({ mode: "blocklist", rules: [] });
+  });
+
+  it("保存后原样读回，含注释行", async () => {
+    await saveDomainRules({ mode: "allowlist", rules: ["# dev", "localhost"] });
+    expect(await loadDomainRules()).toEqual({ mode: "allowlist", rules: ["# dev", "localhost"] });
+  });
+
+  it("存储内容损坏时回退到安全默认值", async () => {
+    await chrome.storage.local.set({ [DOMAIN_RULES_KEY]: { mode: "everything", rules: ["a.com", 3, null] } });
+    expect(await loadDomainRules()).toEqual({ mode: "blocklist", rules: ["a.com"] });
+    await chrome.storage.local.set({ [DOMAIN_RULES_KEY]: "garbage" });
+    expect(await loadDomainRules()).toEqual({ mode: "blocklist", rules: [] });
+  });
+});
