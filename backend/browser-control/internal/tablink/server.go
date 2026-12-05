@@ -70,7 +70,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer client.Close()
-	connected, err := Connected(ctx, client)
+	connected, err := Connected(ctx, client, browserID)
 	if err == nil {
 		browserID, err = Resolve(ctx, client, browserID, tabID, connected)
 	}

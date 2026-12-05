@@ -44,9 +44,11 @@ func Resolve(ctx context.Context, client browsercontrol.Client, browserID model.
 	}
 }
 
-// Connected lists the IDs of the browsers connected to the daemon
-func Connected(ctx context.Context, client browsercontrol.Client) ([]string, error) {
-	status, err := client.Status(ctx)
+// Connected lists the IDs of the browsers connected to the daemon, first waiting briefly for a
+// browser with the name of browser (any browser when empty) to register. Waiting by name lets a
+// link's stale ID resolve as soon as its browser reconnects under a new ID
+func Connected(ctx context.Context, client browsercontrol.Client, browser model.BrowserID) ([]string, error) {
+	status, err := browsercontrol.WaitForBrowser(ctx, client, model.BrowserID(browsercontrol.BrowserNameFromID(string(browser))))
 	if err != nil {
 		return nil, err
 	}

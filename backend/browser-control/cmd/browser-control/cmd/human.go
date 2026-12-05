@@ -43,11 +43,7 @@ then macOS "open -a".`,
 				return err
 			}
 			defer client.Close()
-			connected, err := tablink.Connected(ctx, client)
-			if err != nil {
-				return err
-			}
-			browserID, tabID, err := focusTarget(ctx, client, args[0], connected)
+			browserID, tabID, err := focusTarget(ctx, client, args[0])
 			if err != nil {
 				return err
 			}
@@ -63,9 +59,13 @@ then macOS "open -a".`,
 }
 
 // focusTarget reads a tab ID for the selected browser, or a tab link naming its own
-func focusTarget(ctx context.Context, client browsercontrol.Client, arg string, connected []string) (model.BrowserID, int64, error) {
+func focusTarget(ctx context.Context, client browsercontrol.Client, arg string) (model.BrowserID, int64, error) {
 	if !browsercontrol.IsTabLink(arg) {
 		tabID, err := parseTabArg(arg)
+		if err != nil {
+			return "", 0, err
+		}
+		connected, err := tablink.Connected(ctx, client, model.BrowserID(browserSelection()))
 		if err != nil {
 			return "", 0, err
 		}
@@ -73,6 +73,10 @@ func focusTarget(ctx context.Context, client browsercontrol.Client, arg string, 
 		return model.BrowserID(target), int64(tabID), err
 	}
 	browserID, tabID, err := browsercontrol.ParseTabLink(arg)
+	if err != nil {
+		return "", 0, err
+	}
+	connected, err := tablink.Connected(ctx, client, browserID)
 	if err != nil {
 		return "", 0, err
 	}

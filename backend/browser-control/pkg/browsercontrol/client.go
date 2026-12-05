@@ -450,7 +450,13 @@ type targetOptions struct {
 }
 
 func (c *daemonClient) browserTargets(ctx context.Context, opts targetOptions) ([]BrowserStatus, error) {
-	status, err := c.waitForTarget(ctx, opts)
+	var status Status
+	var err error
+	if opts.NoWait {
+		status, err = c.Status(ctx)
+	} else {
+		status, err = WaitForBrowser(ctx, c, opts.BrowserID)
+	}
 	if opts.BrowserID != "" {
 		if err == nil {
 			resolved, err := ResolveBrowserAlias(string(opts.BrowserID), status.browserIDs())
@@ -482,13 +488,14 @@ func (c *daemonClient) browserTargets(ctx context.Context, opts targetOptions) (
 	return status.Browsers, nil
 }
 
-// waitForTarget polls the daemon for up to BrowserWait until the requested browser, or any
-// browser, has registered, as right after the extension reconnects; then returns what it has
-func (c *daemonClient) waitForTarget(ctx context.Context, opts targetOptions) (Status, error) {
+// WaitForBrowser polls the daemon status for up to a brief wait until the requested browser (an
+// ID or a name; empty means any browser) has registered, as right after the extension
+// reconnects; then returns the latest status
+func WaitForBrowser(ctx context.Context, c Client, browser model.BrowserID) (Status, error) {
 	deadline := time.Now().Add(internalcli.BrowserWait)
 	for {
 		status, err := c.Status(ctx)
-		if err != nil || opts.NoWait || targetReady(status.browserIDs(), opts.BrowserID) || !time.Now().Before(deadline) {
+		if err != nil || targetReady(status.browserIDs(), browser) || !time.Now().Before(deadline) {
 			return status, err
 		}
 		select {
