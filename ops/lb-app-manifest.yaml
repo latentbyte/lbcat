@@ -1,0 +1,68 @@
+apiVersion: services.latentbyte.com/v1alpha1
+kind: App
+metadata:
+  slug: lbcat
+  displayName: LBcat
+spec:
+  environment: prod
+  # catalog product only: LBcat is a browser extension plus a local CLI, with no hosted app, auth or database
+  product:
+    title: "LBcat (Agent Browser Control, Tab CLI, and Userscript Dev Loop)"
+    coolName: LBcat
+    status: public
+    gitRepoUrl: https://github.com/latentbyte/lbcat
+    audiences:
+      - developers
+    tagline: "Let coding agents work in your browser, and run your tabs from a CLI"
+    description: |-
+      LBcat is a browser extension plus a small local CLI, `bctl`, that does three jobs in the browser you already use: it lets coding agents work in a window you hand them, it gives you a command line for your tabs, and it turns userscripts into a normal dev loop where you edit files on disk and the browser picks up each build.
+
+      ## Browser control for coding agents
+      Agents such as Claude Code or Codex, or any tool that can run shell commands, use `bctl` to open tabs, read pages, click, type, and take screenshots with your existing logins.
+
+      - Your real browser: no separate profile and no logging in again. The agent sees sites the way you do.
+      - A scoped agent window: commands never fall back to your personal window, and a personal tab is only reachable when you grant that exact tab.
+      - Task sessions and tab leases: each task owns the tabs it opens, so several agents can share one browser. You can pause a task or take a tab back at any time.
+      - Needs-human notes: an agent that hits a login or approval step leaves a note on the tab, and you get a desktop notification that takes you to it.
+      - Tab links: `bctl tabs link` prints a link that focuses a tab and raises its window, so an agent can point you at a tab from a chat app.
+      - Built for agents: compact text output by default, JSON on request, to keep token use low.
+
+      This is command targeting and task ownership, not a sandbox. Cookies and site state are shared with your profile, so only point agents you trust at it.
+
+      ## A command line for your tabs
+      `bctl human tabs` lists, focuses, and closes tabs across every window, with no agent session needed. Output is plain text or JSON, so it fits shell scripts, launchers, and tab switchers. Focusing a tab also raises its window. Tab listings mark which tabs belong to an agent task, so a switcher can filter them out.
+
+      ## Userscripts from your editor to the browser
+      LBcat is a full Tampermonkey-compatible userscript manager, and `bctl` connects it to files on disk:
+
+      - Write scripts in TypeScript, or anything else, and build them to `.user.js` with your usual tools.
+      - `bctl script push` installs or updates a script straight from the file, with no install dialog. Scripts are matched by `@name` and `@namespace`, so a push updates the installed copy in place.
+      - `bctl script watch` pushes every change as soon as the file is saved.
+      - `bctl script push-all` installs a whole folder, in one browser or all connected browsers.
+
+      Edit, build, and the new version is running in the browser, with no copying and pasting into an editor and no manual install step.
+
+      ## Why a ScriptCat fork
+      LBcat is built on [ScriptCat](https://github.com/scriptscat/scriptcat), an open source userscript manager. Agent control, the tab CLI, and script pushes all need a native bridge between a local program and the extension, which upstream ScriptCat does not include. So we added that bridge, the agent window, and the tab tools, and we sign and ship our own build of the extension with its own update channel.
+
+      ## Works in
+      Chrome, Brave, Edge, Vivaldi, Firefox, Zen, and other forks are detected.
+
+      ## Install
+      First install the extension: LBcat from the [Chrome Web Store](https://chromewebstore.google.com/detail/lbcat/kahoajflpencacfboacdkmhldlehmbpa) for Chrome and other Chromium browsers, or from [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/lbcat/) for Firefox and Zen. Both update themselves.
+
+      Then install the CLI with Homebrew and register its native host:
+
+      ```sh
+      brew install latentbyte/tap/lbcat
+      browser-control install
+      ```
+
+      Restart the browser afterwards, then run `browser-control doctor` to check the setup. Full steps, including building from source, are in the [install guide](https://github.com/latentbyte/lbcat#install).
+
+      ## Privacy
+      Browser control traffic stays on your computer: the CLI reaches the extension over a local socket and the browser's Native Messaging channel. The extension has no analytics or tracking. Details are in the [privacy policy](https://github.com/latentbyte/lbcat/blob/main/PRIVACY.md).
+
+      ## Availability
+      Free and open source. macOS is supported today. The CLI builds on Linux, but desktop notifications are macOS-only for now. There is no Windows support yet.
+

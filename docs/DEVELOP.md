@@ -124,6 +124,10 @@ The update notification opens the "What's new" section of https://latentbyte.com
 the notes in `release-notes/<version>/en-US.txt` once they are synced (internal `lb-release-notes` runbook).
 LBcat runs no extension version check of its own; browsers and stores deliver updates.
 
+The rest of that page (title, tagline, description, status) comes from
+[`ops/lb-app-manifest.yaml`](../ops/lb-app-manifest.yaml). Edit the manifest, not the admin UI, and keep
+shell commands in fenced `sh` blocks rather than inline code; `lb app plan` then `lb app apply` publish it.
+
 LBcat's AMO listing is https://addons.mozilla.org/firefox/addon/lbcat/; 4.35.15 is the first version sent to the
 listed channel (earlier versions were unlisted only, so the page is not public until it is approved). Listing metadata (slug,
 categories, summary, description, links, license, reviewer notes) lives in
