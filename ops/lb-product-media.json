@@ -1,0 +1,12 @@
+{
+  "media": [
+    {
+      "url": "https://raw.githubusercontent.com/latentbyte/lbcat/4e6152bebf98c4ab79baca6ca42ca4cc1d504435/docs/reviews/chrome-store-shots/lbcat-shot-1-agent-window.png",
+      "alt": "A coding agent filling a form in its own LBcat agent window, next to the bctl commands it ran"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/latentbyte/lbcat/4e6152bebf98c4ab79baca6ca42ca4cc1d504435/docs/reviews/chrome-store-shots/lbcat-shot-5-userscript-manager.png",
+      "alt": "LBcat's userscript manager listing installed userscripts with their versions and enable toggles"
+    }
+  ]
+}
