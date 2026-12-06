@@ -2,8 +2,10 @@ import { WindowMessage } from "@Packages/message/window_message";
 import LoggerCore from "./app/logger/core";
 import MessageWriter from "./app/logger/message_writer";
 import { SandboxManager } from "./app/service/sandbox";
+import { absorbRuntimeBroadcasts } from "./app/service/sandbox/runtime-broadcast";
 
 function main() {
+  absorbRuntimeBroadcasts();
   // 建立与offscreen页面的连接
   const windowMessage: WindowMessage = new WindowMessage(window, parent);
 
