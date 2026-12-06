@@ -1,0 +1,8 @@
+New Domain rules card in Settings: list the sites coding agents must stay away from, or the only sites they may use. LBcat refuses agent commands on blocked sites, including links and redirects that lead to one, and tells the agent why.
+When an agent hits a blocked site, the popup on that tab shows it. Click "Allow once" to let one command through, or "Grant this tab" to let the agent keep working there.
+Settings has a Browser Control card that shows whether the command line tools are connected, with a Retry button and the install command when they are missing.
+If your command line tools are too old for the extension, LBcat says so and shows the command to update them.
+A new install opens Settings once, with a short tour of setting up an agent.
+The update notice opens LBcat's release notes.
+Tab badges stay correct after the browser restarts LBcat in the background.
+Run brew upgrade lbcat to update the command line tools too. Focusing a tab right after the browser reconnects now waits for it instead of failing.
