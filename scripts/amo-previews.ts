@@ -1,8 +1,9 @@
 // Replace the AMO listing previews with the store shots in docs/reviews/chrome-store-shots.
 // usage: node scripts/amo-previews.ts [--dry-run]
 // --dry-run only GETs the listing (and the API key's profile when keys are set) and prints the plan.
-// The live run uploads missing shots first, one preview per 5 minutes, and deletes the old
-// previews only once every shot is on the listing. Safe to rerun: done steps are skipped.
+// The live run makes one write per 5 minutes: each shot is a POST (image, position) then a
+// caption PATCH, and the old previews are deleted only once every shot is on the listing.
+// Safe to rerun: done steps are skipped. After a failure, wait 5 minutes before rerunning.
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -88,12 +89,13 @@ export function planSteps(current: Preview[], shots: Shot[]): Step[] {
   return current.filter((p) => !kept.has(p.id)).map((preview) => ({ kind: "delete", preview }));
 }
 
-// apply a step to a local copy of the listing; uploads get placeholder ids below zero
+// apply a step to a local copy of the listing; uploads land uncaptioned, with placeholder ids below zero
 export function simulate(current: Preview[], step: Step): Preview[] {
   if (step.kind === "delete") return current.filter((p) => p.id !== step.preview.id);
+  if (step.kind === "upload")
+    return [...current, { id: -1 - step.shot.position, position: step.shot.position, caption: null }];
   const caption = { [LOCALE]: step.shot.caption };
-  if (step.kind === "caption") return current.map((p) => (p.id === step.preview.id ? { ...p, caption } : p));
-  return [...current, { id: -1 - step.shot.position, position: step.shot.position, caption }];
+  return current.map((p) => (p.id === step.preview.id ? { ...p, caption } : p));
 }
 
 // every write a run makes from this listing, in order
@@ -112,9 +114,11 @@ export function inShotOrder(current: Preview[], shots: Shot[]): boolean {
 }
 
 export function describeStep(step: Step): string {
-  if (step.kind === "upload")
-    return `upload ${step.shot.file} at position ${step.shot.position}: "${step.shot.caption}"`;
-  if (step.kind === "caption") return `caption preview ${step.preview.id}: "${step.shot.caption}"`;
+  if (step.kind === "upload") return `upload ${step.shot.file} at position ${step.shot.position}`;
+  if (step.kind === "caption") {
+    const id = step.preview.id < 0 ? "just uploaded" : step.preview.id;
+    return `caption preview ${id} at position ${step.preview.position}: "${step.shot.caption}"`;
+  }
   return `delete preview ${step.preview.id} (position ${step.preview.position}, "${captionOf(step.preview)}")`;
 }
 
@@ -171,16 +175,14 @@ async function apply(step: Step, keys: Keys): Promise<void> {
     await setCaption(step.preview.id, step.shot.caption);
     return;
   }
-  // AMO takes image and position as form data; the caption needs its own JSON PATCH
+  // AMO takes image and position as form data; the caption is the next step, a JSON PATCH
   const { shot } = step;
-  const created = await write(`upload ${shot.file}`, () => {
+  await write(`upload ${shot.file}`, () => {
     const form = new FormData();
     form.set("image", new Blob([readFileSync(shot.file)], { type: "image/png" }), shot.file.split("/").pop());
     form.set("position", String(shot.position));
     return amo(base, { method: "POST", body: form }, keys);
   });
-  const { id } = (await created.json()) as Preview;
-  await setCaption(id, shot.caption);
 }
 
 async function main(args: string[]): Promise<void> {
@@ -212,19 +214,24 @@ async function main(args: string[]): Promise<void> {
   }
   const plan = fullPlan(current, shots);
   console.log(
-    plan.length === 0
-      ? "nothing to do"
-      : `plan (${plan.length} steps, ${WRITE_GAP_MS / 60_000} min apart; an upload is a POST plus a caption PATCH):`
+    plan.length === 0 ? "nothing to do" : `plan (${plan.length} writes, ${WRITE_GAP_MS / 60_000} min apart):`
   );
   plan.forEach((step, i) => console.log(`  ${i + 1}. ${describeStep(step)}`));
+  if (plan.length === 0 && !inShotOrder(current, shots)) {
+    throw new Error("listing has every shot but not in shot order; fix positions by hand");
+  }
   if (dryRun || plan.length === 0) return;
 
   if (!keys) throw new Error("WEB_EXT_API_KEY and WEB_EXT_API_SECRET are required");
   // re-read the listing before each write so a rerun or a dashboard edit never doubles a shot
   for (let i = 0; ; i++) {
-    if (i >= plan.length + 1) throw new Error("listing did not converge on the plan; stopping");
-    if (i > 0) await wait(WRITE_GAP_MS);
     current = await previews(keys);
+    if (planSteps(current, shots).length === 0) break;
+    if (i >= plan.length) throw new Error("listing did not converge on the plan; stopping");
+    if (i > 0) {
+      await wait(WRITE_GAP_MS);
+      current = await previews(keys);
+    }
     const next = planSteps(current, shots)[0];
     if (!next) break;
     console.log(`${new Date().toISOString()} ${describeStep(next)}`);

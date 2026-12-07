@@ -23,7 +23,14 @@ const kinds = (steps: ReturnType<typeof planSteps>) =>
 
 describe("AMO 预览图替换计划", () => {
   it("先上传全部新图，再删除旧图", () => {
-    expect(kinds(fullPlan(old, shots))).toEqual(["upload A", "upload B", "delete 1", "delete 2"]);
+    expect(kinds(fullPlan(old, shots))).toEqual([
+      "upload A",
+      "caption A",
+      "upload B",
+      "caption B",
+      "delete 1",
+      "delete 2",
+    ]);
   });
 
   it("还有新图未上传时不删除旧图", () => {
@@ -33,7 +40,7 @@ describe("AMO 预览图替换计划", () => {
 
   it("上传后标题未写入的空白预览只补标题", () => {
     const blank = [...old, { id: 3, position: 0, caption: null }];
-    expect(kinds(fullPlan(blank, shots))).toEqual(["caption A", "upload B", "delete 1", "delete 2"]);
+    expect(kinds(fullPlan(blank, shots))).toEqual(["caption A", "upload B", "caption B", "delete 1", "delete 2"]);
   });
 
   it("重复的新图只保留一张", () => {
