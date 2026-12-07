@@ -116,6 +116,29 @@ describe("代理标签标识", () => {
 });
 
 describe("服务进程重启后的徽标", () => {
+  it("重启后清除停机期间结束的租约留在页面上的边框，仍有租约的标签不清除", async () => {
+    const { deps, instance } = controller({ tabs: [1, 2] });
+    await instance.resume();
+    expect(deps.setOverlay).not.toHaveBeenCalled();
+    instance.apply(new Map([[2, owned("s2")]]));
+    expect(deps.setOverlay).toHaveBeenCalledWith(1, null);
+    expect(deps.setOverlay).not.toHaveBeenCalledWith(2, null);
+    expect(deps.setOverlay).toHaveBeenLastCalledWith(2, expect.objectContaining({ paused: false }));
+    deps.setOverlay.mockClear();
+    instance.apply(new Map());
+    expect(deps.setOverlay).toHaveBeenCalledTimes(1);
+    expect(deps.setOverlay).toHaveBeenCalledWith(2, null);
+  });
+
+  it("标识先于恢复记录到达时，恢复直接清除已无标识标签的边框", async () => {
+    const { deps, instance } = controller({ tabs: [1, 2] });
+    instance.apply(new Map([[2, owned("s2")]]));
+    deps.setOverlay.mockClear();
+    await instance.resume();
+    expect(deps.setOverlay).toHaveBeenCalledTimes(1);
+    expect(deps.setOverlay).toHaveBeenCalledWith(1, null);
+  });
+
   it("重启后把上次留下标签专属徽标的标签恢复为当前全局徽标", async () => {
     const store = { tabs: [] as number[] };
     const before = controller(store);

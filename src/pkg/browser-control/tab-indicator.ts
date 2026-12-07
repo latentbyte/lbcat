@@ -58,6 +58,9 @@ export class TabIndicatorController {
   private painted = new Set<number>();
   // resume 读取旧记录之前不写入，避免覆盖上一进程的记录；读取失败时本进程不再写入，保留旧记录
   private resumed = false;
+  // 上一进程留下边框、尚不知道是否仍有租约的标签；首次 apply 时清除不再有标识的
+  private staleOverlays = new Set<number>();
+  private applied = false;
 
   constructor(
     private readonly deps: TabIndicatorDependencies,
@@ -65,6 +68,9 @@ export class TabIndicatorController {
   ) {}
 
   apply(next: Map<number, TabIndicator>): void {
+    for (const tabId of this.staleOverlays) if (!next.has(tabId)) this.run(this.deps.setOverlay(tabId, null));
+    this.staleOverlays.clear();
+    this.applied = true;
     for (const tabId of [...this.current.keys()]) {
       if (next.has(tabId)) continue;
       this.current.delete(tabId);
@@ -103,6 +109,7 @@ export class TabIndicatorController {
     this.current.delete(tabId);
     this.notes.delete(tabId);
     this.restored.delete(tabId);
+    this.staleOverlays.delete(tabId);
     if (this.painted.delete(tabId)) this.savePainted();
   }
 
@@ -114,6 +121,9 @@ export class TabIndicatorController {
         if (this.painted.has(tabId)) return;
         this.painted.add(tabId);
         this.restored.add(tabId);
+        // 停机期间结束的租约会把边框留在页面上；已 apply 过说明该标签已无标识，否则交给首次 apply 判断
+        if (this.applied) this.run(this.deps.setOverlay(tabId, null));
+        else this.staleOverlays.add(tabId);
         try {
           await this.deps.setBadge(tabId, { ...this.defaults });
         } catch {
