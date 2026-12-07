@@ -729,6 +729,36 @@ describe("原生消息并发控制", () => {
         expect(executeScript).not.toHaveBeenCalled();
       });
 
+      it("页面请求的目标主机同样受域名规则限制，相对地址按标签地址解析", async () => {
+        const fetchMock = vi.fn(async () => new Response("ok"));
+        vi.stubGlobal("fetch", fetchMock);
+        tabsGet.mockResolvedValue({ id: 101, windowId: 7, url: "https://a.test/", status: "complete" });
+        await request("fetch-blocked", "page.fetch", { tabId: 101, url: "https://example.com/api", method: "post" });
+        expect(responseOf("fetch-blocked").error.code).toBe("DOMAIN_BLOCKED");
+        expect(await lastBlock(101)).toMatchObject({ host: "example.com" });
+        await request("fetch-relative", "page.fetch", { tabId: 101, url: "/api" });
+        expect(responseOf("fetch-relative").data).toMatchObject({ status: 200 });
+        expect(executeScript).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        await allowOnce(101, "example.com");
+        await request("fetch-once", "page.fetch", { tabId: 101, url: "https://example.com/api" });
+        expect(responseOf("fetch-once").data).toMatchObject({ status: 200 });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      });
+
+      it("页面请求重定向到被拦截主机时不返回响应正文", async () => {
+        const redirected = new Response("secret");
+        Object.defineProperty(redirected, "url", { value: "https://example.com/inbox" });
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async () => redirected)
+        );
+        tabsGet.mockResolvedValue({ id: 101, windowId: 7, url: "https://a.test/", status: "complete" });
+        await request("fetch-redirect", "page.fetch", { tabId: 101, url: "https://a.test/go" });
+        expect(responseOf("fetch-redirect").error.code).toBe("DOMAIN_BLOCKED");
+        expect(JSON.stringify(responseOf("fetch-redirect"))).not.toContain("secret");
+      });
+
       it("正在加载被拦截地址的标签同样拒绝", async () => {
         tabsGet.mockResolvedValue({ id: 101, windowId: 7, url: "https://a.test/", pendingUrl: "https://example.com/" });
         await request("pending-click", "page.click", { tabId: 101, selector: "button" });

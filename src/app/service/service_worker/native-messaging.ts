@@ -350,6 +350,15 @@ async function assertUrlAllowed(url: string, scope?: DomainScope): Promise<void>
   if (blocked) throw blocked;
 }
 
+// 解析失败（如标签没有地址时的相对地址）原样返回：checkUrl 放行，与 assertNativeTab 对无地址标签的处理一致
+function resolveUrl(url: string, base: string | undefined): string {
+  try {
+    return new URL(url, base).href;
+  } catch {
+    return url;
+  }
+}
+
 // 导航结束后复查落地地址：重定向停在被拦截的站点时把标签送回 about:blank
 async function assertLandedAllowed(args: Record<string, unknown>, tab: chrome.tabs.Tab): Promise<void> {
   const scope = tab.id === undefined ? undefined : { args, tabId: tab.id };
@@ -1110,7 +1119,9 @@ const handlers: Record<string, Handler> = {
     const results = await withNativeTabOperation(
       tabId,
       async (operation) => {
-        await assertNativeTab(args, tabId);
+        const tab = await assertNativeTab(args, tabId);
+        // 请求带着页面的 cookie 发出，目标主机也要过域名规则；相对地址按页面地址解析
+        await assertUrlAllowed(resolveUrl(request.url, tab.url), { args, tabId });
         operation.bindToDocument();
         return chrome.scripting.executeScript({ target: { tabId }, func: runPageFetch, args: [request] });
       },
@@ -1124,6 +1135,8 @@ const handlers: Record<string, Handler> = {
     const result = injection?.result;
     if (!result) throw new Error("page fetch produced no result");
     if (!result.success) throw new BrowserControlError(result.code, result.error);
+    // 跟随重定向落到被拦截主机时，请求已发出，但不把响应交给代理
+    await assertUrlAllowed(result.value.url, { args, tabId });
     return { data: result.value };
   },
 

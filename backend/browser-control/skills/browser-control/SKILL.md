@@ -202,6 +202,9 @@ after the user says they allowed it (4.35.93+). Opening or going to a blocked
 URL is refused before anything loads. A navigation that redirects onto a blocked
 host leaves the tab on `about:blank` with `DOMAIN_BLOCKED`; with `--wait none`
 the redirect is caught by the next command on that tab instead (4.35.83+).
+`page fetch` to a blocked host is refused the same way, even from an allowed
+page; if it redirects onto one, the request was sent but no response comes
+back (4.35.98+).
 
 The popup's "Copy for agent" button grants access to the current tab and copies
 a handoff naming its browser, tab ID, title, URL, and a ready session handle.
