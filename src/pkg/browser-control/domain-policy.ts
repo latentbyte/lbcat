@@ -48,6 +48,9 @@ export function parseDomainRule(line: string): DomainRuleLine {
     value = value.slice(0, portMatch.index);
   }
   if (value.includes("*")) return { error: `"*" is only allowed as a leading "*." in "${source}"` };
+  // 去掉端口后仍有冒号只能是完整的 [IPv6]；否则 fe80::1 会被拆成主机 fe80 加端口 1
+  if (value.includes(":") && !(value.startsWith("[") && value.endsWith("]")))
+    return { error: `"${source}" is not a host name` };
   const host = normalizeHost(value);
   if (!host) return { error: `"${source}" is not a host name` };
   return { pattern: { source, host, wildcard, ...(port ? { port } : {}) } };

@@ -41,6 +41,7 @@ describe("parseDomainRule", () => {
     expect(parseDomainRule("[::1]:8080")).toEqual({
       pattern: { source: "[::1]:8080", host: "[::1]", wildcard: false, port: "8080" },
     });
+    expect(parseDomainRule("[::1]")).toEqual({ pattern: { source: "[::1]", host: "[::1]", wildcard: false } });
   });
 
   it("粘贴的完整网址只取主机", () => {
@@ -66,6 +67,11 @@ describe("parseDomainRule", () => {
       "example.com:0",
       "example.com:99999",
       "a..b",
+      // 不带方括号的 IPv6 会被拆成主机加端口
+      "fe80::1",
+      "fe80::1:8080",
+      "2001:db8::",
+      "[::1]:80:90",
     ]) {
       expect(parseDomainRule(line), line).toHaveProperty("error");
     }

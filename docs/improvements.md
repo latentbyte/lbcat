@@ -11,18 +11,17 @@ native host errors, the Browser Control tip row). Evidence comes from reading th
 
 | # | Finding | Evidence | Impact | Effort | Status |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `page.fetch` checked only the tab's own URL, so an agent on an allowed page could send a cookie-bearing request to a blocked host and read the response; a redirect onto a blocked host also returned its body | `native-messaging.ts` `"page.fetch"` called only `assertNativeTab`; the new tests got data instead of `DOMAIN_BLOCKED` | high: bypasses the user's domain rules | s | done (this commit) |
+| 1 | `page.fetch` checked only the tab's own URL, so an agent on an allowed page could send a cookie-bearing request to a blocked host and read the response; a redirect onto a blocked host also returned its body | `native-messaging.ts` `"page.fetch"` called only `assertNativeTab`; the new tests got data instead of `DOMAIN_BLOCKED` | high: bypasses the user's domain rules | s | done c1326402 |
+| 2 | A bare IPv6 rule such as `fe80::1` parsed as host `fe80` with port 1 and was saved as a working rule that blocked nothing | `domain-policy.ts` `parseDomainRule` stripped `:1` as a port; new case in `domain-policy.test.ts` returned a pattern | low: the user believes a host is blocked when it is not | s | done (this commit) |
 
 Below the cutline:
 
-2. An agent tab that lands on a blocked page through a click cannot `page.goto` away, because `assertNativeTab`
+3. An agent tab that lands on a blocked page through a click cannot `page.goto` away, because `assertNativeTab`
    runs first. Recommended: keep it. It matches the documented "stop working on it" rule; closing the tab works.
-3. Grants and allow-once are keyed by host without the port, so granting `localhost:3000` also passes
+4. Grants and allow-once are keyed by host without the port, so granting `localhost:3000` also passes
    `localhost:5432` on that tab. Recommended: key by host and port if users ask for per-port rules. Low impact.
-4. Tab grants survive a release or handoff of the tab to another session until the tab closes. Recommended: product
+5. Tab grants survive a release or handoff of the tab to another session until the tab closes. Recommended: product
    decision. The popup labels the grant "for this tab", which matches the current behavior.
-5. A bare IPv6 rule such as `fe80::1` parses as host `fe80` with port 1 instead of being rejected. Recommended:
-   reject unbracketed IPv6 in `parseDomainRule` in a small follow-up.
 6. A redirect from `page.fetch` onto a blocked host is caught only after the request was sent. Recommended: keep the
    post-check. A real pre-check needs a declarativeNetRequest or webRequest redesign.
 
