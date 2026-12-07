@@ -325,7 +325,7 @@ export class AgentWindowService implements AgentWindowScope {
     return this.withState(async (state) => {
       const grant = this.grant(state, tabId);
       if (grant?.mode === "session") return { sessionId: grant.sessionId };
-      const inAgentWindow = !!state.registration?.eligibleTabIds?.includes(tabId);
+      const inAgentWindow = await this.inAgentWindow(state, tabId);
       const needed = grantForHandoff({ grant, inAgentWindow });
       if (needed) (state.tabGrants ??= {})[tabId] = needed;
       const existing = state.sessions.find(
@@ -371,7 +371,10 @@ export class AgentWindowService implements AgentWindowScope {
       const session = state.sessions.find((item) => item.sessionId === sessionId);
       const closedTabIds: number[] = [];
       const keptTabIds: number[] = [];
-      const registration = state.registration;
+      // 先尝试确认登记（扩展更新后标签 ID 仍有效）；仍未确认时可能是重启前的旧标签 ID，
+      // 一律保留，避免关掉复用该 ID 的个人标签
+      if (options.closeTabs) await this.registration(state).catch(() => undefined);
+      const registration = this.verifiedRegistration(state);
       for (const tabId of options.closeTabs ? (session?.tabIds ?? []) : []) {
         const tab = await this.deps.getTab(tabId).catch(() => undefined);
         if (!tab) continue;
@@ -591,18 +594,30 @@ export class AgentWindowService implements AgentWindowScope {
       return {
         tabId,
         grant: this.grant(state, tabId),
-        inAgentWindow: !!state.registration?.eligibleTabIds?.includes(tabId),
+        inAgentWindow: await this.inAgentWindow(state, tabId),
         ...(owner ? { owner: sessionView(owner) } : {}),
         sessions: state.sessions.filter((item) => this.live(item)).map((item) => sessionView(item)),
       };
     });
   }
 
-  // 只读分类，不恢复登记；标签 ID 在本次浏览器运行内确认过标记后才可信
+  // 标签 ID 在本次浏览器运行内确认过标记后才可信：重启后旧工作标签的 ID 可能已分给个人标签
+  private verifiedRegistration(state: State): Registration | undefined {
+    return state.registration?.markerUrl === state.verifiedMarkerUrl ? state.registration : undefined;
+  }
+
+  private async inAgentWindow(state: State, tabId: number): Promise<boolean> {
+    const registration = this.verifiedRegistration(state);
+    if (!registration?.eligibleTabIds?.includes(tabId)) return false;
+    const tab = await this.deps.getTab(tabId).catch(() => undefined);
+    return tab?.windowId === registration.windowId;
+  }
+
+  // 只读分类，不恢复登记
   async agentTabs(tabs: Array<Pick<chrome.tabs.Tab, "id" | "windowId">>): Promise<Map<number, AgentTabView>> {
     return this.withState(async (state) => {
       const views = new Map<number, AgentTabView>();
-      const registration = state.registration?.markerUrl === state.verifiedMarkerUrl ? state.registration : undefined;
+      const registration = this.verifiedRegistration(state);
       for (const tab of tabs) {
         if (tab.id === undefined) continue;
         if (registration?.markerTabId === tab.id) {

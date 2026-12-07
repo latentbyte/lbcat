@@ -754,6 +754,49 @@ describe("代理专用窗口与标签租约", () => {
     expect((await service.agentTabs([...tabs.values()])).size).toBe(0);
   });
 
+  it("浏览器重启后复用旧工作标签 ID 的个人标签交接时仍写入授权", async () => {
+    tabs.set(2, mockTab({ id: 2, windowId: 7 }));
+    await service.designate(7);
+    restartBrowser();
+    tabs.set(2, mockTab({ id: 2, windowId: 9, url: "https://personal.example" }));
+    expect((await service.tabAccess(2)).inAgentWindow).toBe(false);
+    const { sessionId } = await service.handoffTab(2);
+    expect((await service.tabAccess(2)).grant).toEqual({ mode: "all" });
+    await expect(service.assertTabAccess(2, sessionId)).resolves.toMatchObject({ id: 2 });
+  });
+
+  it("浏览器重启后未确认登记前结束任务不关闭复用旧 ID 的标签", async () => {
+    const sessionId = await prepare();
+    const work = await service.createTab(sessionId, "https://example.com");
+    restartBrowser();
+    tabs.set(work.id!, mockTab({ id: work.id!, windowId: 7, url: "https://personal.example" }));
+    await expect(service.closeSession(sessionId, { closeTabs: true })).resolves.toEqual({
+      closedTabIds: [],
+      keptTabIds: [work.id],
+    });
+    expect(deps.removeTab).not.toHaveBeenCalled();
+  });
+
+  it("扩展更新清空会话存储后结束任务仍能关闭自己的工作标签", async () => {
+    const sessionId = await prepare();
+    const work = await service.createTab(sessionId, "https://example.com");
+    delete (stored as { verifiedMarkerUrl?: string }).verifiedMarkerUrl;
+    await expect(service.closeSession(sessionId, { closeTabs: true })).resolves.toEqual({
+      closedTabIds: [work.id],
+      keptTabIds: [],
+    });
+  });
+
+  it("确认登记后，移出代理窗口的工作标签交接时写入授权", async () => {
+    const sessionId = await prepare();
+    const work = await service.createTab(sessionId, "https://example.com");
+    expect((await service.tabAccess(work.id!)).inAgentWindow).toBe(true);
+    tabs.set(work.id!, { ...tabs.get(work.id!)!, windowId: 9 });
+    expect((await service.tabAccess(work.id!)).inAgentWindow).toBe(false);
+    await service.handoffTab(work.id!);
+    expect((await service.tabAccess(work.id!)).grant).toEqual({ mode: "all" });
+  });
+
   it("标签关闭后清除授权与租约记录", async () => {
     await service.designate(7);
     const sessionId = (await service.openSession()).sessionId;
