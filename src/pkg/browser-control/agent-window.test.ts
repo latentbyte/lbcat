@@ -671,6 +671,16 @@ describe("代理专用窗口与标签租约", () => {
     await expect(service.assertTabAccess(1, "missing")).rejects.toMatchObject({ code: "SESSION_EXPIRED" });
   });
 
+  it("没有代理窗口时交接任务也能暂停、恢复与续期", async () => {
+    tabs.set(1, mockTab({ id: 1, windowId: 8, url: "https://personal.example" }));
+    const { sessionId } = await service.handoffTab(1);
+    await service.pauseSession(sessionId);
+    await expect(service.assertTabAccess(1, sessionId)).rejects.toMatchObject({ code: "SESSION_PAUSED" });
+    await service.resumeSession(sessionId);
+    await expect(service.renewSession(sessionId)).resolves.toMatchObject({ expiresAt: expect.any(Number) });
+    await expect(service.assertTabAccess(1, sessionId)).resolves.toMatchObject({ id: 1 });
+  });
+
   it("重复交接同一标签复用交接任务，任务结束后另开", async () => {
     tabs.set(1, mockTab({ id: 1, windowId: 8, url: "https://personal.example" }));
     tabs.set(2, mockTab({ id: 2, windowId: 8, url: "https://other.example" }));

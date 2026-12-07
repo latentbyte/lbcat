@@ -338,9 +338,9 @@ export class AgentWindowService implements AgentWindowScope {
     });
   }
 
+  // 交接任务不需要代理窗口，暂停、恢复与续期都不检查登记
   async renewSession(sessionId: string): Promise<{ expiresAt: number }> {
     return this.withState(async (state) => {
-      await this.registration(state);
       const session = this.session(state, sessionId);
       session.expiresAt = this.deps.now() + session.ttlMs;
       return { expiresAt: session.expiresAt };
@@ -355,7 +355,6 @@ export class AgentWindowService implements AgentWindowScope {
 
   async resumeSession(sessionId: string): Promise<void> {
     await this.withState(async (state) => {
-      await this.registration(state);
       const session = this.session(state, sessionId, true);
       session.paused = false;
       // 接管可能超过原租约，恢复后重新计时
