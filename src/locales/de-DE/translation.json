@@ -818,6 +818,11 @@
       "domain_blocked": "Blockiert: {{host}}",
       "allow_once": "Einmal zulassen",
       "grant_tab": "In diesem Tab zulassen"
+    },
+    "tip": {
+      "text": "LBcat hat keine Bezahlschranke. Wenn Browser Control Ihnen Zeit spart, hilft ein Trinkgeld, es am Laufen zu halten.",
+      "link": "Trinkgeld geben",
+      "dismiss": "Ausblenden"
     }
   }
 }

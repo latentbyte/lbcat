@@ -818,6 +818,11 @@
       "domain_blocked": "ブロック済み: {{host}}",
       "allow_once": "1 回だけ許可",
       "grant_tab": "このタブで許可"
+    },
+    "tip": {
+      "text": "LBcat は無料です。Browser Control が役に立っているなら、チップで開発を支えていただけます。",
+      "link": "チップを送る",
+      "dismiss": "閉じる"
     }
   }
 }

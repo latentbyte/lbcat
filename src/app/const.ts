@@ -8,6 +8,8 @@ export const EnableAgent = process.env.SC_ENABLE_AGENT === "true";
 export const ProjectRepo = "https://github.com/latentbyte/lbcat";
 export const ProjectIssues = `${ProjectRepo}/issues`;
 export const ProductPage = "https://latentbyte.com/products/lbcat";
+// 产品页的打赏区块（锚点随产品页 Support 区块标题）
+export const ProductTipPage = `${ProductPage}#product-support-heading`;
 // README 章节：开发指南与"允许用户脚本"设置说明（锚点随 README 标题，见 external-links.test.ts）
 export const UserscriptsGuide = `${ProjectRepo}#userscripts`;
 export const AllowUserScriptsGuide = `${ProjectRepo}#allow-user-scripts`;

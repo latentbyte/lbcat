@@ -9,6 +9,7 @@ import {
   GreasyForkScripts,
   OpenUserJS,
   ProductPage,
+  ProductTipPage,
   ProjectIssues,
   ProjectRepo,
   UpstreamDocsSite,
@@ -22,6 +23,7 @@ describe("外部链接目标", () => {
     expect(ProjectRepo).toBe("https://github.com/latentbyte/lbcat");
     expect(ProjectIssues).toBe("https://github.com/latentbyte/lbcat/issues");
     expect(ProductPage).toBe("https://latentbyte.com/products/lbcat");
+    expect(ProductTipPage).toBe("https://latentbyte.com/products/lbcat#product-support-heading");
     expect(UserscriptsGuide).toBe("https://github.com/latentbyte/lbcat#userscripts");
     expect(AllowUserScriptsGuide).toBe("https://github.com/latentbyte/lbcat#allow-user-scripts");
     expect(AllowUserScriptsToggleGuide).toBe("https://github.com/latentbyte/lbcat#allow-user-scripts-toggle");
@@ -114,6 +116,13 @@ describe("界面不再链接上游站点", () => {
       })
       .map(([key]) => key);
     expect(offenders).toEqual([]);
+  });
+
+  it.each(locales)("%s 有打赏提示文案", (locale) => {
+    const strings = JSON.parse(readFileSync(join("src/locales", locale, "translation.json"), "utf8"));
+    for (const key of ["text", "link", "dismiss"]) {
+      expect(strings.browser_control.tip[key]).toEqual(expect.any(String));
+    }
   });
 
   it.each(locales)("%s 启用用户脚本提示链接到 README", (locale) => {

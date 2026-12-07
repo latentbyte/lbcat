@@ -856,6 +856,11 @@
       "domain_blocked": "Blocked: {{host}}",
       "allow_once": "Allow once",
       "grant_tab": "Grant this tab"
+    },
+    "tip": {
+      "text": "LBcat has no paywall. If Browser Control saves you time, a tip helps keep it running.",
+      "link": "Leave a tip",
+      "dismiss": "Dismiss"
     }
   }
 }

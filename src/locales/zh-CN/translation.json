@@ -856,6 +856,11 @@
       "domain_blocked": "已拦截：{{host}}",
       "allow_once": "允许一次",
       "grant_tab": "允许此标签页"
+    },
+    "tip": {
+      "text": "LBcat 不设付费墙。如果 Browser Control 帮你省了时间，打赏可以支持它持续维护。",
+      "link": "打赏",
+      "dismiss": "关闭"
     }
   }
 }

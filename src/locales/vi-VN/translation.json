@@ -818,6 +818,11 @@
       "domain_blocked": "Đã chặn: {{host}}",
       "allow_once": "Cho phép một lần",
       "grant_tab": "Cho phép trong tab này"
+    },
+    "tip": {
+      "text": "LBcat hoàn toàn miễn phí. Nếu Browser Control giúp bạn tiết kiệm thời gian, một khoản tip sẽ giúp dự án tiếp tục phát triển.",
+      "link": "Gửi tip",
+      "dismiss": "Bỏ qua"
     }
   }
 }

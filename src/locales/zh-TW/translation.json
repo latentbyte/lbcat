@@ -818,6 +818,11 @@
       "domain_blocked": "已封鎖：{{host}}",
       "allow_once": "允許一次",
       "grant_tab": "允許此分頁"
+    },
+    "tip": {
+      "text": "LBcat 沒有付費牆。如果 Browser Control 幫您省下時間，贊助小費可以支持它持續維護。",
+      "link": "贊助小費",
+      "dismiss": "關閉"
     }
   }
 }

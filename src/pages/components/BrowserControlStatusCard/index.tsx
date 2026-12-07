@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import BrowserControlSetupHint, { type NativeMessagingStatus } from "../BrowserControlSetupHint";
 import { useNativeMessagingStatus } from "../BrowserControlSetupHint/useNativeMessagingStatus";
+import BrowserControlTip from "./tip";
 
 export const INSTALL_COMMAND = "brew install latentbyte/tap/lbcat && browser-control install";
 // stopping the old daemon lets the extension's reconnect start the upgraded one
@@ -103,6 +104,7 @@ function BrowserControlStatusCard() {
             </Typography.Paragraph>
           </div>
         )}
+        <BrowserControlTip connected={status.status === "connected"} />
       </Space>
     </Card>
   );

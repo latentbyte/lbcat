@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import i18n from "i18next";
 import { initLanguage } from "@App/locales/locales";
+import chromeMock from "@Packages/chrome-extension-mock";
 import BrowserControlStatusCard, {
   CLI_UPGRADE_COMMAND,
   INSTALL_COMMAND,
@@ -18,7 +19,7 @@ function stubStatus(replies: Record<string, NativeMessagingStatusResponse[]>) {
     const queue = replies[message.type];
     callback(queue.length > 1 ? queue.shift()! : queue[0]);
   });
-  vi.stubGlobal("chrome", { runtime: { sendMessage, lastError: undefined } });
+  vi.stubGlobal("chrome", { storage: chromeMock.storage, runtime: { sendMessage, lastError: undefined } });
   return sendMessage;
 }
 
