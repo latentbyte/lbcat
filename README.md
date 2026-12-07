@@ -83,6 +83,26 @@ just browser-control-install
 brew install terminal-notifier   # macOS only: click-to-approve notifications
 ```
 
+## Allow user scripts
+
+Browsers only let an extension run userscripts after you allow it. Until you do, the LBcat popup shows a warning and
+scripts do not run. Chrome and Edge need version 120 or newer; on older versions, update the browser first.
+
+### Allow User Scripts toggle
+
+Chrome 138 or newer and Edge 144 or newer: open `chrome://extensions` (or `edge://extensions`), click **Details** on
+LBcat, and turn on **Allow User Scripts**.
+
+### Developer mode
+
+Chrome 120 to 137 and Edge 120 to 143: open `chrome://extensions` (or `edge://extensions`) and turn on **Developer
+mode** in the top corner of the page.
+
+### Firefox
+
+Click **Request Permission** in the LBcat popup and accept the prompt. You can also open `about:addons`, choose LBcat,
+and turn on the userscripts permission on the **Permissions** tab.
+
 ## Quick start
 
 ```sh
@@ -108,7 +128,10 @@ Go programs can use the SDK in `backend/browser-control/pkg/browsercontrol`.
 ## Userscripts
 
 Everything ScriptCat does still works: Tampermonkey-compatible scripts, background and scheduled scripts, cloud sync,
-and the built-in editor. See the [ScriptCat documentation](https://docs.scriptcat.org/) for writing scripts.
+and the built-in editor. The API reference lives in the upstream
+[ScriptCat documentation](https://docs.scriptcat.org/). Find scripts to install on
+[Greasy Fork](https://greasyfork.org/scripts) and [OpenUserJS](https://openuserjs.org/). Questions and bug reports go
+to [GitHub Issues](https://github.com/latentbyte/lbcat/issues).
 
 To develop scripts on disk instead of in the built-in editor, point your build at a folder and watch it:
 

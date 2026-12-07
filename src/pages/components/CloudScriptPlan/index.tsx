@@ -1,4 +1,4 @@
-import { DocumentationSite } from "@App/app/const";
+import { UpstreamDocsSite } from "@App/app/const";
 import type { Export, ExportTarget } from "@App/app/repo/export";
 import { ExportDAO } from "@App/app/repo/export";
 import type { Script } from "@App/app/repo/scripts";
@@ -79,7 +79,8 @@ const CloudScriptPlan: React.FC<{
                 }}
               />
             }
-            href={`${DocumentationSite}${localePath}/docs/dev/cloudcat/`}
+            href={`${UpstreamDocsSite}${localePath}/docs/dev/cloudcat/`}
+            title={t("api_docs")}
             target="_blank"
             iconOnly
           />

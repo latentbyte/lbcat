@@ -35,7 +35,7 @@ import "./index.css";
 import { arcoLocale } from "@App/locales/arco";
 import { prepareScriptByCode, parseMetadata } from "@App/pkg/utils/script";
 import { parseSkillScriptMetadata } from "@App/pkg/utils/skill_script";
-import { EnableAgent } from "@App/app/const";
+import { EnableAgent, ProjectIssues } from "@App/app/const";
 import { saveHandle } from "@App/pkg/utils/filehandle-db";
 import { makeBlobURL, openInCurrentTab } from "@App/pkg/utils/utils";
 import ScrollBoundary from "@App/pages/components/layout/ScrollBoundary";
@@ -501,7 +501,7 @@ const MainLayout: React.FC<{
                           key={value.key}
                           onClick={() => {
                             if (value.key === "help") {
-                              window.open("https://github.com/scriptscat/scriptcat/discussions/531", "_blank");
+                              window.open(ProjectIssues, "_blank");
                               return;
                             }
                             systemConfig.setLanguage(value.key);

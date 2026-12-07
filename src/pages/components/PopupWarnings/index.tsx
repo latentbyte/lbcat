@@ -2,6 +2,12 @@ import { Alert, Button } from "@arco-design/web-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { checkUserScriptsAvailable, getBrowserType, BrowserType, isPermissionOk } from "@App/pkg/utils/utils";
+import {
+  AllowUserScriptsGuide,
+  AllowUserScriptsToggleGuide,
+  DeveloperModeGuide,
+  FirefoxUserScriptsGuide,
+} from "@App/app/const";
 import edgeMobileQrCode from "@App/assets/images/edge_mobile_qrcode.png";
 import BrowserControlCard from "../BrowserControlCard";
 import BrowserControlSetupHint, { type NativeMessagingStatusResponse } from "../BrowserControlSetupHint";
@@ -42,24 +48,22 @@ function PopupWarnings({ isBlacklist, nativeStatus }: PopupWarningsProps) {
 
     if (!browserType) return "";
 
-    const browser = browserType.chrome & BrowserType.Edge ? "edge" : "chrome";
-
     let warningMessageHTML;
 
     if (browserType.firefox) {
       // firefox
-      warningMessageHTML = t("develop_mode_guide", { browser: "firefox" });
+      warningMessageHTML = t("develop_mode_guide", { guideUrl: FirefoxUserScriptsGuide });
     } else if (browserType.chrome) {
       // chrome
       warningMessageHTML =
         browserType.chrome & BrowserType.noUserScriptsAPI
-          ? t("lower_version_browser_guide")
+          ? t("lower_version_browser_guide", { guideUrl: AllowUserScriptsGuide })
           : // 120+
             browserType.chrome & BrowserType.guardedByDeveloperMode
-            ? t("develop_mode_guide", { browser }) // Edge浏览器目前没有允许用户脚本选项，开启开发者模式即可
+            ? t("develop_mode_guide", { guideUrl: DeveloperModeGuide }) // Edge浏览器目前没有允许用户脚本选项，开启开发者模式即可
             : // Edge 144+ / Chrome 138+
               browserType.chrome & BrowserType.guardedByAllowScript
-              ? t("allow_user_script_guide", { browser }) // Edge 144+ 后使用`允许用户脚本`控制
+              ? t("allow_user_script_guide", { guideUrl: AllowUserScriptsToggleGuide }) // Edge 144+ 后使用`允许用户脚本`控制
               : // 用于日后扩充更新版本
                 "UNKNOWN";
     } else {

@@ -6,6 +6,7 @@ import { systemConfig } from "@App/pages/store/global";
 import type { FileSystemType } from "@Packages/filesystem/factory";
 import FileSystemFactory from "@Packages/filesystem/factory";
 import { isPermissionOk, isFirefox } from "@App/pkg/utils/utils";
+import { ProjectRepo } from "@App/app/const";
 
 const CollapseItem = Collapse.Item;
 
@@ -98,10 +99,7 @@ const RuntimeSetting: React.FC = () => {
                 headerContent={
                   <Typography.Text>
                     {t("settings")}
-                    <Link
-                      target="_black"
-                      href="https://github.com/scriptscat/scriptcat/blob/main/example/cat_file_storage.js"
-                    >
+                    <Link target="_black" href={`${ProjectRepo}/blob/main/example/cat_file_storage.js`}>
                       {"CAT_fileStorage"}
                     </Link>
                     {t("use_file_system")}

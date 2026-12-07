@@ -25,7 +25,7 @@ import {
   obtainBlackList,
   sourceMapTo,
 } from "@App/pkg/utils/utils";
-import { BrowserType, getBrowserInstalledVersion, getBrowserType, isPermissionOk } from "@App/pkg/utils/utils";
+import { BrowserType, getBrowserInstalledVersion, getBrowserType } from "@App/pkg/utils/utils";
 import { cacheInstance } from "@App/app/cache";
 import { UrlMatch } from "@App/pkg/utils/match";
 import { ExtensionContentMessageSend } from "@Packages/message/extension_message";
@@ -48,8 +48,7 @@ import { type ResourceService } from "./resource";
 import { type LocalStorageDAO } from "@App/app/repo/localStorage";
 import Logger from "@App/app/logger/logger";
 import type { GMInfoEnv, ValueUpdateDataEncoded } from "../content/types";
-import { initLocalesPromise, localePath } from "@App/locales/locales";
-import { DocumentationSite } from "@App/app/const";
+import { AllowUserScriptsGuide, AllowUserScriptsToggleGuide, DeveloperModeGuide } from "@App/app/const";
 import { extractUrlPatterns, RuleType, type URLRuleEntry } from "@App/pkg/utils/url_matcher";
 import { parseUserConfig } from "@App/pkg/utils/yaml";
 import type { CompiledResource, ResourceType } from "@App/app/repo/resource";
@@ -240,25 +239,16 @@ export class RuntimeService {
       key: storageKey,
       value: currentInstalledBrowser,
     });
-    await Promise.allSettled([initLocalesPromise, this.initReady, savePromise]); // 等一下语言加载和 isUserScriptsAvailable 检查之类的
+    await Promise.allSettled([this.initReady, savePromise]);
 
-    const userscript_enabled: boolean = this.isUserScriptsAvailable;
-    const permission = await isPermissionOk("userScripts");
     const browserType = getBrowserType();
-    const guard =
+    const url =
       browserType.chrome & BrowserType.guardedByDeveloperMode
-        ? "developerMode"
+        ? DeveloperModeGuide
         : browserType.chrome & BrowserType.guardedByAllowScript
-          ? "allowScript"
-          : "none";
-
-    // 打开页面
-    const path = `${DocumentationSite}${localePath}/docs/use/open-dev/`;
-    let search = `?userscript_enabled=${userscript_enabled}&userscript_permission=${permission}&userscript_guard=${guard}`;
-    if (browserType.chrome & BrowserType.Edge) search += "&browser=edge";
-    else if (browserType.chrome & BrowserType.Chrome) search += "&browser=chrome";
-    const hash = `${guard === "developerMode" ? "#enable-developer-mode" : guard === "allowScript" ? "#allow-user-scripts" : ""}`;
-    chrome.tabs.create({ url: `${path}${search}${hash}` });
+          ? AllowUserScriptsToggleGuide
+          : AllowUserScriptsGuide;
+    chrome.tabs.create({ url });
   }
 
   async getInjectJsCode() {

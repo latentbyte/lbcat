@@ -24,6 +24,7 @@ import { useEffect, useMemo } from "react";
 import { systemConfig } from "@App/pages/store/global";
 import { initRegularUpdateCheck } from "@App/app/service/service_worker/regular_updatecheck";
 import { HookManager } from "@App/pkg/utils/hookManager";
+import { ProjectIssues } from "@App/app/const";
 
 function Setting() {
   const [editorConfig, setEditorConfig, submitEditorConfig] = useSystemConfig("editor_config");
@@ -123,7 +124,7 @@ function Setting() {
               className="tw-w-50 tw-max-w-75"
               onChange={(value) => {
                 if (value === "help") {
-                  window.open("https://github.com/scriptscat/scriptcat/discussions/531", "_blank");
+                  window.open(ProjectIssues, "_blank");
                   return;
                 }
                 submitLanguage(value);

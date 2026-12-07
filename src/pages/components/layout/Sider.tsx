@@ -27,7 +27,16 @@ import SiderGuide from "./SiderGuide";
 import { RouteMenuSync } from "./RouteMenuSync";
 import CustomLink from "../CustomLink";
 import { localePath } from "@App/locales/locales";
-import { DocumentationSite, EnableAgent } from "@App/app/const";
+import {
+  EnableAgent,
+  GreasyForkScripts,
+  OpenUserJS,
+  ProductPage,
+  ProjectIssues,
+  ProjectRepo,
+  UpstreamDocsSite,
+  UserscriptsGuide,
+} from "@App/app/const";
 
 const MenuItem = Menu.Item;
 let { hash } = window.location;
@@ -188,13 +197,13 @@ const Sider: React.FC = () => {
                     </>
                   }
                 >
-                  <Menu.Item key="scriptcat/docs/dev/">
-                    <a href={`${DocumentationSite}${localePath}/docs/dev/`} target="_blank" rel="noreferrer">
+                  <Menu.Item key="upstream/docs/dev/">
+                    <a href={`${UpstreamDocsSite}${localePath}/docs/dev/`} target="_blank" rel="noreferrer">
                       <RiFileCodeLine /> {t("api_docs")}
                     </a>
                   </Menu.Item>
-                  <Menu.Item key="scriptcat/docs/learn/">
-                    <a href="https://learn.scriptcat.org/docs/%E7%AE%80%E4%BB%8B/" target="_blank" rel="noreferrer">
+                  <Menu.Item key="lbcat/userscripts">
+                    <a href={UserscriptsGuide} target="_blank" rel="noreferrer">
                       <RiFileCodeLine /> {t("development_guide")}
                     </a>
                   </Menu.Item>
@@ -206,29 +215,24 @@ const Sider: React.FC = () => {
                       </span>
                     }
                   >
-                    <Menu.Item key="scriptcat/userscript">
-                      <a href="https://scriptcat.org/search" target="_blank" rel="noreferrer">
-                        ScriptCat
-                      </a>
-                    </Menu.Item>
                     <Menu.Item key="greasyfork/userscript">
-                      <a href="https://greasyfork.org/scripts" target="_blank" rel="noreferrer">
-                        Greasy Fork
+                      <a href={GreasyForkScripts} target="_blank" rel="noreferrer">
+                        {"Greasy Fork"}
                       </a>
                     </Menu.Item>
                     <Menu.Item key="openuserjs/userscript">
-                      <a href="https://openuserjs.org/" target="_blank" rel="noreferrer">
-                        OpenUserJS
+                      <a href={OpenUserJS} target="_blank" rel="noreferrer">
+                        {"OpenUserJS"}
                       </a>
                     </Menu.Item>
                   </Menu.SubMenu>
-                  <Menu.Item key="tampermonkey/bbs">
-                    <a href="https://bbs.tampermonkey.net.cn/" target="_blank" rel="noreferrer">
+                  <Menu.Item key="lbcat/issues">
+                    <a href={ProjectIssues} target="_blank" rel="noreferrer">
                       <IconLink /> {t("community_forum")}
                     </a>
                   </Menu.Item>
                   <Menu.Item key="GitHub">
-                    <a href="https://github.com/scriptscat/scriptcat" target="_blank" rel="noreferrer">
+                    <a href={ProjectRepo} target="_blank" rel="noreferrer">
                       <IconGithub /> {"GitHub"}
                     </a>
                   </Menu.Item>
@@ -241,8 +245,8 @@ const Sider: React.FC = () => {
                 >
                   <RiGuideLine /> {t("guide")}
                 </Menu.Item>
-                <Menu.Item key="scriptcat/docs/use/">
-                  <a href={`${DocumentationSite}${localePath}/docs/use/use/`} target="_blank" rel="noreferrer">
+                <Menu.Item key="lbcat/product">
+                  <a href={ProductPage} target="_blank" rel="noreferrer">
                     <RiFileCodeLine /> {t("user_guide")}
                   </a>
                 </Menu.Item>

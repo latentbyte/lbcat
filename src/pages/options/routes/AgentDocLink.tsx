@@ -1,7 +1,7 @@
 import { Button, Tooltip } from "@arco-design/web-react";
 import { IconQuestionCircle } from "@arco-design/web-react/icon";
 import { useTranslation } from "react-i18next";
-import { DocumentationSite } from "@App/app/const";
+import { UpstreamDocsSite } from "@App/app/const";
 import { localePath } from "@App/locales/locales";
 
 // Agent 各页面对应的文档路径
@@ -19,7 +19,7 @@ function AgentDocLink({ page }: { page: keyof typeof DOC_PATHS }) {
   const docPath = DOC_PATHS[page];
   return (
     <Tooltip content={t("agent_doc_link")} getPopupContainer={() => document.body}>
-      <a href={`${DocumentationSite}${localePath}/docs/dev/agent/${docPath}`} target="_blank" rel="noreferrer">
+      <a href={`${UpstreamDocsSite}${localePath}/docs/dev/agent/${docPath}`} target="_blank" rel="noreferrer">
         <Button icon={<IconQuestionCircle />} type="text" size="small" />
       </a>
     </Tooltip>
