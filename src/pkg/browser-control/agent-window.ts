@@ -264,11 +264,16 @@ export class AgentWindowService implements AgentWindowScope {
     });
   }
 
+  // 暂停（人工接管）的任务不随租约过期，直到恢复或结束
+  private live(session: Session): boolean {
+    return session.paused || session.expiresAt > this.deps.now();
+  }
+
   private session(state: State, sessionId: string | undefined, allowPaused = false): Session {
     if (!sessionId)
       throw new BrowserControlScopeError("SESSION_REQUIRED", "Begin a browser task and pass its session ID");
     const session = state.sessions.find((item) => item.sessionId === sessionId);
-    if (!session || session.expiresAt <= this.deps.now()) {
+    if (!session || !this.live(session)) {
       throw new BrowserControlScopeError("SESSION_EXPIRED", "Browser task session expired; begin a new task");
     }
     if (session.paused && !allowPaused) throw new BrowserControlScopeError("SESSION_PAUSED", "Browser task is paused");
@@ -286,7 +291,7 @@ export class AgentWindowService implements AgentWindowScope {
 
   private startSession(state: State, ttlMs: number, label?: string): { sessionId: string; expiresAt: number } {
     // 保留过期暂停记录，避免其他任务清理租约后绕过人工接管
-    state.sessions = state.sessions.filter((item) => item.paused || item.expiresAt > this.deps.now());
+    state.sessions = state.sessions.filter((item) => this.live(item));
     // 短 ID 节省代理每次命令携带的 token；仅需在本浏览器的现存会话内唯一
     let sessionId: string;
     do sessionId = this.deps.id().slice(0, 8);
@@ -351,7 +356,10 @@ export class AgentWindowService implements AgentWindowScope {
   async resumeSession(sessionId: string): Promise<void> {
     await this.withState(async (state) => {
       await this.registration(state);
-      this.session(state, sessionId, true).paused = false;
+      const session = this.session(state, sessionId, true);
+      session.paused = false;
+      // 接管可能超过原租约，恢复后重新计时
+      session.expiresAt = this.deps.now() + session.ttlMs;
     });
   }
 
@@ -389,7 +397,7 @@ export class AgentWindowService implements AgentWindowScope {
   async listSessions(): Promise<Array<AgentSessionView & { tabIds: number[]; tabs: AgentSessionTab[] }>> {
     return this.withState(async (state) => {
       await this.registration(state);
-      const live = state.sessions.filter((session) => session.expiresAt > this.deps.now());
+      const live = state.sessions.filter((session) => this.live(session));
       return Promise.all(
         live.map(async (session) => ({
           ...sessionView(session),
@@ -406,16 +414,14 @@ export class AgentWindowService implements AgentWindowScope {
   }
 
   private owner(state: State, tabId: number): Session | undefined {
-    return state.sessions.find((item) => item.expiresAt > this.deps.now() && item.tabIds.includes(tabId));
+    return state.sessions.find((item) => this.live(item) && item.tabIds.includes(tabId));
   }
 
   // 指定任务的授权仅在该任务仍存在（含暂停）时生效
   private grant(state: State, tabId: number): TabGrant | undefined {
     const grant = state.tabGrants?.[tabId];
     if (grant?.mode !== "session") return grant;
-    const live = state.sessions.some(
-      (item) => item.sessionId === grant.sessionId && (item.paused || item.expiresAt > this.deps.now())
-    );
+    const live = state.sessions.some((item) => item.sessionId === grant.sessionId && this.live(item));
     return live ? grant : undefined;
   }
 
@@ -588,9 +594,7 @@ export class AgentWindowService implements AgentWindowScope {
         grant: this.grant(state, tabId),
         inAgentWindow: !!state.registration?.eligibleTabIds?.includes(tabId),
         ...(owner ? { owner: sessionView(owner) } : {}),
-        sessions: state.sessions
-          .filter((item) => item.paused || item.expiresAt > this.deps.now())
-          .map((item) => sessionView(item)),
+        sessions: state.sessions.filter((item) => this.live(item)).map((item) => sessionView(item)),
       };
     });
   }
@@ -649,7 +653,7 @@ export class AgentWindowService implements AgentWindowScope {
       if (grant.mode === "off") indicators.set(Number(tabId), { kind: "off" });
     }
     for (const session of state.sessions) {
-      if (session.expiresAt <= this.deps.now()) continue;
+      if (!this.live(session)) continue;
       const { sessionId, label, paused, expiresAt } = session;
       for (const tabId of session.tabIds) {
         if (!indicators.has(tabId)) indicators.set(tabId, { kind: "owned", sessionId, label, paused, expiresAt });

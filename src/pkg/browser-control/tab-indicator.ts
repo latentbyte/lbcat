@@ -134,7 +134,9 @@ export class TabIndicatorController {
   nextExpiry(): number | undefined {
     let next: number | undefined;
     for (const indicator of this.current.values()) {
-      if (indicator.kind === "owned" && (next === undefined || indicator.expiresAt < next)) next = indicator.expiresAt;
+      // 暂停的租约不会到期
+      if (indicator.kind !== "owned" || indicator.paused) continue;
+      if (next === undefined || indicator.expiresAt < next) next = indicator.expiresAt;
     }
     return next;
   }

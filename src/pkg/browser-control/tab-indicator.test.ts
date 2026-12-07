@@ -105,6 +105,14 @@ describe("代理标签标识", () => {
     );
     expect(instance.nextExpiry()).toBe(900);
   });
+
+  it("暂停的租约不会到期，不参与刷新计时", () => {
+    const { instance } = controller();
+    instance.apply(
+      new Map<number, TabIndicator>([[1, { ...owned("s1"), paused: true, expiresAt: 900 } as TabIndicator]])
+    );
+    expect(instance.nextExpiry()).toBeUndefined();
+  });
 });
 
 describe("服务进程重启后的徽标", () => {

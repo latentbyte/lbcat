@@ -183,7 +183,8 @@ opening a duplicate of a site another task already holds (LBcat 4.23.0+).
 
 For human takeover, the operator uses `session pause <session-id>` and later
 `session resume <session-id>`. On `SESSION_PAUSED`, stop interacting and wait for
-operator resume. Do not resume automatically to make a command succeed.
+operator resume. Do not resume automatically to make a command succeed. A paused
+task keeps its tabs past its lease and gets a fresh lease on resume (4.35.100+).
 
 The user controls per-tab access from the extension popup or the page's Stop
 button. On `TAB_ACCESS_DENIED`, access is off or the tab is reserved for another

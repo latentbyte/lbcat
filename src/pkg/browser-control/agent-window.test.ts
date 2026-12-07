@@ -400,6 +400,29 @@ describe("代理专用窗口与标签租约", () => {
     await expect(service.assertTabAccess(1, next)).resolves.toMatchObject({ id: 1 });
   });
 
+  it("暂停的任务租约过期后仍占用标签，恢复后重新计时", async () => {
+    const sessionId = await prepare();
+    const tab = await service.createTab(sessionId, "https://example.com");
+    await service.pauseSession(sessionId);
+    now += 60 * 60 * 1000;
+    const other = (await service.openSession()).sessionId;
+    await expect(service.assertTabAccess(tab.id!, other)).rejects.toMatchObject({ code: "TAB_BUSY" });
+    expect((await service.listSessions()).map((item) => item.sessionId)).toContain(sessionId);
+    expect((await service.currentIndicators()).get(tab.id!)).toMatchObject({ kind: "owned", sessionId, paused: true });
+    await service.resumeSession(sessionId);
+    await expect(service.assertTabAccess(tab.id!, sessionId)).resolves.toMatchObject({ id: tab.id });
+  });
+
+  it("结束过期的暂停任务后其他任务可使用其标签", async () => {
+    const sessionId = await prepare();
+    const tab = await service.createTab(sessionId, "https://example.com");
+    await service.pauseSession(sessionId);
+    now += 60 * 60 * 1000;
+    await service.closeSession(sessionId);
+    const other = (await service.openSession()).sessionId;
+    await expect(service.assertTabAccess(tab.id!, other)).resolves.toMatchObject({ id: tab.id });
+  });
+
   it("结束任务释放租约而不关闭工作标签", async () => {
     const first = await prepare();
     const tab = await service.createTab(first, "https://example.com");

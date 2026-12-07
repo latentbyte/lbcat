@@ -12,18 +12,30 @@ native host errors, the Browser Control tip row). Evidence comes from reading th
 | # | Finding | Evidence | Impact | Effort | Status |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `page.fetch` checked only the tab's own URL, so an agent on an allowed page could send a cookie-bearing request to a blocked host and read the response; a redirect onto a blocked host also returned its body | `native-messaging.ts` `"page.fetch"` called only `assertNativeTab`; the new tests got data instead of `DOMAIN_BLOCKED` | high: bypasses the user's domain rules | s | done c1326402 |
-| 2 | A bare IPv6 rule such as `fe80::1` parsed as host `fe80` with port 1 and was saved as a working rule that blocked nothing | `domain-policy.ts` `parseDomainRule` stripped `:1` as a port; new case in `domain-policy.test.ts` returned a pattern | low: the user believes a host is blocked when it is not | s | done (this commit) |
+| 2 | A bare IPv6 rule such as `fe80::1` parsed as host `fe80` with port 1 and was saved as a working rule that blocked nothing | `domain-policy.ts` `parseDomainRule` stripped `:1` as a port; new case in `domain-policy.test.ts` returned a pattern | low: the user believes a host is blocked when it is not | s | done 4f888340 |
+| 3 | A paused (human takeover) task lost its tabs once its lease ran out: resume failed with `SESSION_EXPIRED` and another agent session could take the tab, although expired paused records were kept on purpose | `agent-window.ts` `session()`, `owner()`, `listSessions`, `indicators` checked raw `expiresAt`; new `agent-window.test.ts` case got the tab from another session | high: breaks human takeover after 15 minutes | s | done (this commit) |
 
 Below the cutline:
 
-3. An agent tab that lands on a blocked page through a click cannot `page.goto` away, because `assertNativeTab`
+4. An agent tab that lands on a blocked page through a click cannot `page.goto` away, because `assertNativeTab`
    runs first. Recommended: keep it. It matches the documented "stop working on it" rule; closing the tab works.
-4. Grants and allow-once are keyed by host without the port, so granting `localhost:3000` also passes
+5. Grants and allow-once are keyed by host without the port, so granting `localhost:3000` also passes
    `localhost:5432` on that tab. Recommended: key by host and port if users ask for per-port rules. Low impact.
-5. Tab grants survive a release or handoff of the tab to another session until the tab closes. Recommended: product
+6. Tab grants survive a release or handoff of the tab to another session until the tab closes. Recommended: product
    decision. The popup labels the grant "for this tab", which matches the current behavior.
-6. A redirect from `page.fetch` onto a blocked host is caught only after the request was sent. Recommended: keep the
+7. A redirect from `page.fetch` onto a blocked host is caught only after the request was sent. Recommended: keep the
    post-check. A real pre-check needs a declarativeNetRequest or webRequest redesign.
+8. `resumeSession` and `renewSession` require a registered agent window, while handoff sessions work without one,
+   so a paused handoff session cannot be resumed with no agent window. Recommended: drop the registration check
+   there, matching `assertTabAccess`.
+9. After a service worker restart, `TabIndicatorController.resume` resets badges but not the page overlay, so a
+   lease that ended while the worker slept leaves the "Agent" border and Stop pill on the page. Recommended: clear
+   overlays on painted tabs with no current indicator in `resume`.
+10. `handoffTab` and the popup access view read persisted `eligibleTabIds` without the marker check `agentTabs`
+   uses, so after a browser restart a reused tab ID can skip the handoff grant. Recommended: gate on
+   `verifiedMarkerUrl` as `agentTabs` does.
+11. `navigateTab` waits for a fresh `loading` event; a tab already loading when the action starts can report
+   `LOAD_TIMEOUT` after it loaded. Recommended: seed the loading flag from the tab's status; reproduce first.
 
 ## 2026-12-04: new user, product page to a working extension plus CLI
 
