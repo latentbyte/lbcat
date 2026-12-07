@@ -158,3 +158,8 @@ ScriptCat authors and contributors for the userscript engine.
 
 The Go CLI, daemon, and SDK in `backend/browser-control/` are original work licensed under
 [Apache-2.0](./backend/browser-control/LICENSE).
+
+### Support LBcat
+
+LBcat and the bctl tools are free, with no paid tier. If LBcat saves you time, you can
+[support it](https://latentbyte.com/support-us?app=lbcat&utm_source=lbcat&utm_medium=github&utm_campaign=support) with a tip.
