@@ -24,6 +24,7 @@
     "firefox:updates": "node ./scripts/firefox-release.ts",
     "stash:publish": "node ./scripts/stash-publish.ts",
     "amo:fetch": "node ./scripts/amo-fetch.ts",
+    "amo:previews": "node ./scripts/amo-previews.ts",
     "mozilla-source": "node ./scripts/mozilla-source.mjs",
     "lint": "tsc --noEmit && eslint .",
     "lint:ci": "tsc --noEmit && eslint . --cache --cache-location .eslintcache",

@@ -224,6 +224,13 @@ amo-submit:
         --approval-timeout 0
     echo "submitted $version; run 'just amo-publish' once Mozilla approves it"
 
+# replace the AMO listing previews with docs/reviews/chrome-store-shots, one per 5 min; --dry-run only reads
+amo-previews *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -f .env ]; then set -a; . ./.env; set +a; fi
+    pnpm --silent amo:previews {{args}}
+
 # download the approved listed XPI (default: package version) into dist, then publish via stash-publish
 amo-publish version="":
     #!/usr/bin/env bash
