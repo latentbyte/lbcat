@@ -477,3 +477,23 @@ func TestInstallManifestsLinuxLayout(t *testing.T) {
 		}
 	})
 }
+
+// --extension-id only takes a Chromium ID, which has no place in Firefox's allowed_extensions
+func TestFirefoxManifestIgnoresChromiumExtensionID(t *testing.T) {
+	t.Parallel()
+
+	chromiumID := strings.Repeat("a", 32)
+	data, err := buildManifestData(browserInfo{manifestStyle: "firefox"}, "firefox", "/shim", chromiumID, false, "", nil, extensions[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m firefoxManifest
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range m.AllowedExtensions {
+		if id == chromiumID {
+			t.Fatalf("allowed_extensions = %v, want no Chromium ID", m.AllowedExtensions)
+		}
+	}
+}

@@ -364,7 +364,7 @@ func buildChromeOrigins(extID string, devMode bool, browser string, devChromeIDs
 
 func buildManifestData(info browserInfo, browser, shimPath, extID string, devMode bool, devFirefoxID string, devChromeIDs []string, reg extensionRegistry) ([]byte, error) {
 	if info.manifestStyle == "firefox" {
-		ids := buildFirefoxIDs(extID, devFirefoxID, browser, reg)
+		ids := buildFirefoxIDs(devFirefoxID, browser, reg)
 		m := firefoxManifest{
 			Name:              reg.hostName,
 			Description:       reg.description,
@@ -389,8 +389,9 @@ func buildManifestData(info browserInfo, browser, shimPath, extID string, devMod
 	return json.MarshalIndent(m, "", "  ")
 }
 
-// buildFirefoxIDs returns the allowed_extensions list for a Firefox manifest.
-func buildFirefoxIDs(extID, devFirefoxID, browser string, reg extensionRegistry) []string {
+// buildFirefoxIDs returns the allowed_extensions list for a Firefox manifest; --extension-id is a Chromium ID,
+// so it plays no part here
+func buildFirefoxIDs(devFirefoxID, browser string, reg extensionRegistry) []string {
 	var ids []string
 
 	storeID := extIDForBrowser(browser, reg)
@@ -400,10 +401,6 @@ func buildFirefoxIDs(extID, devFirefoxID, browser string, reg extensionRegistry)
 
 	if devFirefoxID != "" && devFirefoxID != storeID {
 		ids = append(ids, devFirefoxID)
-	}
-
-	if extID != "" && extID != storeID && extID != devFirefoxID {
-		ids = append(ids, extID)
 	}
 
 	return ids
