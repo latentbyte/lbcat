@@ -190,6 +190,11 @@ export function consumeAllowance(tabId: number, host: string): Promise<boolean> 
   });
 }
 
+// 本标签是否一直放行该主机；不消耗放行一次
+export async function hasTabGrant(tabId: number, host: string): Promise<boolean> {
+  return (await readTabState(tabId)).grants.includes(host);
+}
+
 export function forgetDomainTab(tabId: number): Promise<void> {
   return serial(() => chrome.storage.session.remove(tabKey(tabId)));
 }

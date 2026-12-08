@@ -302,7 +302,9 @@ in the page's main world and re-attached after each navigation; reload after `st
 `read` prints entries since the last read (`--keep` leaves them); `stop` prints the rest. `start --dialogs
 accept|dismiss` answers alert/confirm/prompt without showing them (default `pass` shows them, which blocks the page and
 later commands). Buffers hold 500 entries per tab; monitors end when the extension background restarts
-(`MONITOR_NOT_STARTED`). No debugger is attached, so Chrome shows no debugging banner.
+(`MONITOR_NOT_STARTED`), and when the task stops holding the tab (Stop, grant off, release, pause, `end`, or lease
+expiry), which restores the page's own dialogs. Hooks are not attached on a host the domain rules block. No debugger is
+attached, so Chrome shows no debugging banner.
 
 `page viewport <tab> [--width W] [--height H] [--reset]` sets the page viewport to W x H CSS pixels (one flag keeps
 the other dimension); `--reset` undoes it; with no flags it prints the current viewport. Only the size changes: no

@@ -18,6 +18,7 @@ import { clearTabActivations, consumeTabActivation } from "@App/pkg/browser-cont
 import { agentNotesService } from "@App/pkg/browser-control/agent-notes";
 import { guideService } from "@App/pkg/browser-control/guide";
 import { allowOnce, DOMAIN_RULES_KEY, grantTab, lastBlock } from "@App/pkg/browser-control/domain-policy";
+import { agentWindowService } from "@App/pkg/browser-control/agent-window";
 import { captureShadowRoots } from "@Tests/jsdom-shadow";
 
 describe("原生主机连接错误分类", () => {
@@ -1390,6 +1391,68 @@ describe("原生消息并发控制", () => {
       expect(requestEvents.onCompleted.size).toBe(0);
       await request("monitor-gone", "page.monitor.read", { tabId: 101 });
       expect(responseOf("monitor-gone").error.code).toBe("MONITOR_NOT_STARTED");
+    });
+
+    describe("失去标签访问时撤下监控", () => {
+      const navigate = async (url: string) => {
+        for (const listener of [...commits]) listener({ tabId: 101, frameId: 0, url } as never);
+        await vi.advanceTimersByTimeAsync(0);
+      };
+      const monitorCalls = (op: string) =>
+        executeScript.mock.calls.filter(([options]) => options.world === "MAIN" && options.args?.[0] === op);
+
+      async function startThen(loseAccess: () => Promise<unknown>) {
+        await request("monitor-access", "page.monitor.start", { tabId: 101, dialogs: "accept" });
+        expect(responseOf("monitor-access").data).toEqual({ tabId: 101, monitoring: true });
+        executeScript.mockClear();
+        await loseAccess();
+        await vi.advanceTimersByTimeAsync(0);
+        // 页面钩子恢复，confirm/prompt 不再被自动应答
+        expect(monitorCalls("remove")).toEqual([[expect.objectContaining({ target: { tabId: 101 } })]]);
+        executeScript.mockClear();
+        await navigate("https://a.test/after");
+        expect(monitorCalls("install")).toEqual([]);
+        expect(requestEvents.onCompleted.size).toBe(0);
+      }
+
+      it("人工按 Stop（关闭本标签授权）后导航不再注入", async () => {
+        await startThen(() => agentWindowService.setTabGrant(101, { mode: "off" }));
+      });
+
+      it("结束任务后导航不再注入", async () => {
+        await startThen(() => request("monitor-end", "sessions.close", {}));
+      });
+
+      it("释放标签后导航不再注入", async () => {
+        await startThen(() => agentWindowService.releaseTab(101));
+      });
+
+      it("暂停任务（人工接管）后导航不再注入", async () => {
+        await startThen(() => request("monitor-pause", "sessions.pause", {}));
+        await request("monitor-resume", "sessions.resume", {});
+      });
+
+      it("租约到期后导航不再注入", async () => {
+        await startThen(async () => {
+          vi.setSystemTime(Date.now() + 2 * 900000);
+          await agentWindowService.currentIndicators();
+        });
+      });
+
+      it("导航到被拦截的主机时不注入钩子，记录里也不出现该地址", async () => {
+        await chrome.storage.local.set({ [DOMAIN_RULES_KEY]: { mode: "blocklist", rules: ["blocked.test"] } });
+        await request("monitor-blocked", "page.monitor.start", { tabId: 101, dialogs: "accept" });
+        executeScript.mockClear();
+        await navigate("https://blocked.test/secret");
+        expect(monitorCalls("install")).toEqual([]);
+        await navigate("https://a.test/ok");
+        expect(monitorCalls("install")).toHaveLength(1);
+        executeScript.mockResolvedValue([{ result: { entries: [], dropped: 0 } }]);
+        await request("monitor-blocked-stop", "page.monitor.stop", { tabId: 101 });
+        const entries = responseOf("monitor-blocked-stop").data.entries as Array<{ message: string; url?: string }>;
+        expect(JSON.stringify(entries)).not.toContain("blocked.test");
+        expect(entries.map((entry) => entry.url)).toEqual([undefined, "https://a.test/ok"]);
+      });
     });
 
     it("分块接收上传内容后交给页面设置文件", async () => {

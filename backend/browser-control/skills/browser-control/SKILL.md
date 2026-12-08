@@ -401,7 +401,9 @@ bctl --session <s> page monitor stop <tab-id>
 ```
 
 Use `--dialogs dismiss` (or `accept`) for unattended work; the default `pass`
-shows dialogs to the user and blocks the page and later commands.
+shows dialogs to the user and blocks the page and later commands. The monitor
+ends when your task stops holding the tab (Stop, release, pause, `end`, lease
+expiry); start it again after a resume.
 
 Actions, `goto`/`back`/`forward`/`reload`, and `tabs create` wait for any
 navigation they start (`--wait load`, the default; `--wait none` to skip).

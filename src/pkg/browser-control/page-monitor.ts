@@ -1,3 +1,5 @@
+import { agentWindowService, type TabIndicator, type TabIndicatorListener } from "./agent-window";
+import { checkUrl, hasTabGrant, loadDomainRules } from "./domain-policy";
 import { BrowserControlError } from "./errors";
 
 export type PageMonitorEntry = {
@@ -124,13 +126,24 @@ export function runPageMonitor(op: "install" | "drain" | "remove", dialogs: Page
   return { entries: [], dropped: 0 };
 }
 
-type TabMonitor = PageMonitorBatch & { dialogs: PageDialogMode };
+type TabMonitor = PageMonitorBatch & { dialogs: PageDialogMode; sessionId: string };
+
+export type PageMonitorDependencies = {
+  // 订阅各标签的代理访问状态，返回取消订阅
+  subscribeAccess: (listener: TabIndicatorListener) => () => void;
+  // 导航落地的地址是否允许代理在该标签上操作（域名规则与本标签放行）
+  allowsUrl: (tabId: number, url: string) => Promise<boolean>;
+};
 
 const MONITOR_LIMIT = 500;
 
 // 网络失败由 webRequest 在后台记录（跨导航保留）；页面钩子在每次主框架提交后重新注入
+// 监控属于开启它的任务：任务不再持有该标签（关闭授权、Stop、释放、暂停、结束或租约到期）时撤下
 export class PageMonitorService {
   private readonly monitors = new Map<number, TabMonitor>();
+  private unsubscribe: (() => void) | undefined;
+
+  constructor(private readonly deps: PageMonitorDependencies) {}
 
   private readonly onCompleted = (details: chrome.webRequest.OnCompletedDetails) => {
     if (details.statusCode < 400) return;
@@ -161,13 +174,7 @@ export class PageMonitorService {
   private readonly onCommitted = (details: chrome.webNavigation.WebNavigationTransitionCallbackDetails) => {
     const monitor = this.monitors.get(details.tabId);
     if (!monitor || details.frameId !== 0) return;
-    this.record(details.tabId, {
-      time: Date.now(),
-      type: "navigation",
-      url: details.url,
-      message: `navigated to ${details.url}`,
-    });
-    this.inject(details.tabId, "install", monitor.dialogs, true).catch((error: unknown) => {
+    this.reattach(details.tabId, monitor, details.url).catch((error: unknown) => {
       this.record(details.tabId, {
         time: Date.now(),
         type: "error",
@@ -177,16 +184,25 @@ export class PageMonitorService {
     });
   };
 
+  private readonly onAccess = (indicators: Map<number, TabIndicator>) => {
+    for (const [tabId, monitor] of this.monitors) {
+      const access = indicators.get(tabId);
+      if (access?.kind === "owned" && access.sessionId === monitor.sessionId && !access.paused) continue;
+      this.stop(tabId).catch(() => undefined);
+    }
+  };
+
   private readonly onRemoved = (tabId: number) => {
     if (this.monitors.delete(tabId)) this.unlistenIfIdle();
   };
 
-  async start(tabId: number, dialogs: PageDialogMode): Promise<void> {
+  // 调用方须已确认 sessionId 持有该标签
+  async start(tabId: number, sessionId: string, dialogs: PageDialogMode): Promise<void> {
     const existing = this.monitors.get(tabId);
-    if (existing) existing.dialogs = dialogs;
+    if (existing) Object.assign(existing, { dialogs, sessionId });
     else {
       if (this.monitors.size === 0) this.listen();
-      this.monitors.set(tabId, { entries: [], dropped: 0, dialogs });
+      this.monitors.set(tabId, { entries: [], dropped: 0, dialogs, sessionId });
     }
     await this.inject(tabId, "install", dialogs, false);
   }
@@ -209,6 +225,23 @@ export class PageMonitorService {
     this.unlistenIfIdle();
     this.merge(monitor, await this.inject(tabId, "remove", monitor.dialogs, false));
     return { entries: monitor.entries.sort((a, b) => a.time - b.time), dropped: monitor.dropped };
+  }
+
+  // 被拦截的主机不注入钩子，记录也不写出地址
+  private async reattach(tabId: number, monitor: TabMonitor, url: string): Promise<void> {
+    const time = Date.now();
+    if (!(await this.deps.allowsUrl(tabId, url))) {
+      this.record(tabId, {
+        time,
+        type: "navigation",
+        message: "navigated to a blocked host; monitor hooks not attached",
+      });
+      return;
+    }
+    this.record(tabId, { time, type: "navigation", url, message: `navigated to ${url}` });
+    // 检查期间监控可能已撤下
+    if (this.monitors.get(tabId) !== monitor) return;
+    await this.inject(tabId, "install", monitor.dialogs, true);
   }
 
   private require(tabId: number): TabMonitor {
@@ -258,6 +291,7 @@ export class PageMonitorService {
     chrome.webRequest.onErrorOccurred.addListener(this.onErrorOccurred, { urls: ["<all_urls>"] });
     chrome.webNavigation.onCommitted.addListener(this.onCommitted);
     chrome.tabs.onRemoved.addListener(this.onRemoved);
+    this.unsubscribe = this.deps.subscribeAccess(this.onAccess);
   }
 
   private unlistenIfIdle() {
@@ -266,7 +300,15 @@ export class PageMonitorService {
     chrome.webRequest.onErrorOccurred.removeListener(this.onErrorOccurred);
     chrome.webNavigation.onCommitted.removeListener(this.onCommitted);
     chrome.tabs.onRemoved.removeListener(this.onRemoved);
+    this.unsubscribe?.();
+    this.unsubscribe = undefined;
   }
 }
 
-export const pageMonitorService = new PageMonitorService();
+export const pageMonitorService = new PageMonitorService({
+  subscribeAccess: (listener) => agentWindowService.subscribe(listener),
+  allowsUrl: async (tabId, url) => {
+    const check = checkUrl(url, await loadDomainRules());
+    return check.allowed || (await hasTabGrant(tabId, check.host));
+  },
+});

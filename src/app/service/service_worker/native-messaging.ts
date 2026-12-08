@@ -1242,7 +1242,7 @@ const handlers: Record<string, Handler> = {
     if (dialogs !== "pass" && dialogs !== "accept" && dialogs !== "dismiss")
       throw new BrowserControlError("INVALID_ARGUMENT", "dialogs must be pass, accept, or dismiss");
     await assertNativeTab(args, tabId);
-    await pageMonitorService.start(tabId, dialogs as PageDialogMode);
+    await pageMonitorService.start(tabId, sessionId(args) ?? "", dialogs as PageDialogMode);
     return { data: { tabId, monitoring: true } };
   },
 
