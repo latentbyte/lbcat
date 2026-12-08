@@ -16,13 +16,16 @@ import (
 // Router dispatches messages between connections based on envelope metadata.
 // It tracks pending requests so responses can be routed back to the originator.
 type Router struct {
-	reg     *Registry
-	pending sync.Map // msg_id -> pendingRequest
+	reg        *Registry
+	pending    sync.Map // msg_id -> pendingRequest
+	offloadDir string
+	sweepMu    sync.Mutex
+	sweepTimer *time.Timer
 }
 
 // NewRouter creates a router backed by the given registry.
 func NewRouter(reg *Registry) *Router {
-	return &Router{reg: reg}
+	return &Router{reg: reg, offloadDir: protocol.OffloadDir()}
 }
 
 type pendingRequest struct {
@@ -36,6 +39,9 @@ type pendingRequest struct {
 
 // Route handles a single envelope from the given source connection.
 func (rt *Router) Route(src *Conn, env *protocol.Envelope) error {
+	if offloadFile(rt.offloadDir, env.Payload) != "" {
+		rt.armSweep()
+	}
 	switch env.Type {
 	case protocol.MsgRequest:
 		return rt.routeRequest(src, env)
@@ -138,16 +144,19 @@ func (rt *Router) routeResponse(src *Conn, env *protocol.Envelope) error {
 	raw, ok := rt.pending.Load(env.ID)
 	if !ok {
 		log.Printf("router: no pending request for response id=%s", env.ID)
+		rt.dropOffload(env.Payload)
 		return nil
 	}
 
 	req, ok := raw.(pendingRequest)
 	if !ok {
 		log.Printf("router: malformed pending entry for response id=%s", env.ID)
+		rt.dropOffload(env.Payload)
 		return nil
 	}
 	if src.ID != req.targetID {
 		log.Printf("router: unexpected response source %s for id=%s", src.ID, env.ID)
+		rt.dropOffload(env.Payload)
 		return nil
 	}
 	rt.pending.Delete(env.ID)
@@ -157,6 +166,7 @@ func (rt *Router) routeResponse(src *Conn, env *protocol.Envelope) error {
 	dst, ok := rt.reg.Get(originID)
 	if !ok {
 		log.Printf("router: origin %s disconnected before response", originID)
+		rt.dropOffload(env.Payload)
 		return nil
 	}
 
@@ -164,7 +174,11 @@ func (rt *Router) routeResponse(src *Conn, env *protocol.Envelope) error {
 		// 授权绑定到收到成功订阅响应的客户端连接与浏览器
 		dst.switcherSubscriptions.Store(req.targetID, struct{}{})
 	}
-	return dst.WriteEnvelope(env)
+	if err := dst.WriteEnvelope(env); err != nil {
+		rt.dropOffload(env.Payload)
+		return err
+	}
+	return nil
 }
 
 func successfulSwitcherSubscription(raw json.RawMessage) bool {

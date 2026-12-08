@@ -50,6 +50,32 @@ func TestRelayBrowserToDaemonOffloadsLargeResponse(t *testing.T) {
 	}
 }
 
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+// the daemon never sees a frame it could not receive, so the shim removes that frame's file itself
+func TestRelayBrowserToDaemonRemovesOffloadWhenDaemonWriteFails(t *testing.T) {
+	response := &protocol.Envelope{
+		ID:      "large-response",
+		Type:    protocol.MsgResponse,
+		Payload: json.RawMessage(`{"cmd":"page.content","data":"` + strings.Repeat("x", 2*1024*1024) + `"}`),
+	}
+	var browserFrame bytes.Buffer
+	data, err := json.Marshal(response)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := protocol.WriteFrameN(&browserFrame, data, 64*1024*1024); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	relayBrowserToDaemon(&browserFrame, failingWriter{}, dir)
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("offload files left after a failed daemon write: %v", entries)
+	}
+}
+
 func TestRelayBothClosesConnectionAfterOversizedFrame(t *testing.T) {
 	browserIn, browserWriter := io.Pipe()
 	shimConn, daemonConn := net.Pipe()

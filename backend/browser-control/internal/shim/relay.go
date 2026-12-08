@@ -145,6 +145,7 @@ func relayBrowserToDaemon(src io.Reader, dst io.Writer, offloadDir string) {
 		}
 		if err := protocol.WriteFrame(dst, rewritten); err != nil {
 			log.Printf("browser->daemon write error (offloaded): %v", err)
+			removeOffloaded(rewritten)
 			return
 		}
 	}
@@ -188,6 +189,18 @@ func offloadFrame(frame json.RawMessage, offloadDir string) (json.RawMessage, er
 		return nil, fmt.Errorf("re-encoding offloaded envelope: %w", err)
 	}
 	return rewritten, nil
+}
+
+// removeOffloaded deletes the file of an offloaded envelope the daemon never received.
+func removeOffloaded(rewritten json.RawMessage) {
+	var env struct {
+		Payload struct {
+			Offload string `json:"_offload"`
+		} `json:"payload"`
+	}
+	if json.Unmarshal(rewritten, &env) == nil && env.Payload.Offload != "" {
+		os.Remove(env.Payload.Offload)
+	}
 }
 
 // connectToDaemon tries to connect to the daemon socket.

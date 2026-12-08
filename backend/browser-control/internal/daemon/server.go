@@ -128,6 +128,8 @@ func (s *Server) Serve(ctx context.Context) error {
 
 	// start idle timer if no connections arrive
 	s.resetIdleTimer()
+	// frame files left by a previous daemon or by CLIs that never read them
+	s.router.SweepOffload()
 
 	for {
 		raw, err := s.listener.Accept()
