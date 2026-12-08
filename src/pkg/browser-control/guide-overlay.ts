@@ -16,7 +16,8 @@ export type GuideGotoEvent = { kind: "goto"; tabId: number };
 export type GuideOverlayMessage = { type: string; stepId: number; event: GuidePageEvent | GuideGotoEvent };
 
 // 在页面隔离世界执行，需保持自包含；与快照共享 __bctlRefs 取回标注元素
-// 卡片在 iframe 自己的文档里，页面脚本和页面快捷键都碰不到卡片；标注交互只记录可信事件
+// 卡片 iframe 与标注框放在宿主元素的封闭 shadow root 里，页面脚本查不到卡片，读不到也改不了人工的回复；
+// 卡片的按钮、输入与拖动和标注交互一样只认可信事件，页面伪造不了人工的下一步、代办或回复
 export function renderGuideOverlay(view: GuideOverlayView | null, options: GuideOverlayOptions): void {
   const store = globalThis as {
     __lbcatGuideTeardown?: () => void;
@@ -46,6 +47,7 @@ export function renderGuideOverlay(view: GuideOverlayView | null, options: Guide
   const font = "font: 13px/1.45 system-ui, -apple-system, sans-serif;";
   const host = document.createElement("lbcat-agent-guide");
   host.style.cssText = "all: initial; position: fixed; inset: 0; pointer-events: none; z-index: 2147483646;";
+  const root = host.attachShadow({ mode: "closed" });
   // 卡片放在同源 iframe 自己的文档里：页面拿不到卡片里的按键，即使页面在捕获阶段监听 keydown 并 preventDefault
   // （Gmail 的单键快捷键就是这样把页面内输入的字符吃掉），也碰不到人工在卡片里输入的字符
   const frame = document.createElement("iframe");
@@ -53,7 +55,7 @@ export function renderGuideOverlay(view: GuideOverlayView | null, options: Guide
   frame.style.cssText =
     "all: initial; position: fixed; left: 50%; transform: translateX(-50%); width: min(400px, calc(100vw - 24px)); " +
     "display: block; height: 0; border: 0; background: transparent; pointer-events: auto;";
-  host.append(frame);
+  root.append(frame);
   document.documentElement.append(host);
   const doc = frame.contentDocument;
   const win = frame.contentWindow;
@@ -70,6 +72,15 @@ export function renderGuideOverlay(view: GuideOverlayView | null, options: Guide
     if (text !== undefined) element.textContent = text;
     return element;
   };
+  // 卡片只响应人工操作：脚本派发的事件 isTrusted 为 false
+  const onHuman = <K extends keyof HTMLElementEventMap>(
+    element: HTMLElement,
+    type: K,
+    listener: (event: HTMLElementEventMap[K]) => void
+  ) =>
+    element.addEventListener(type, (event) => {
+      if (event.isTrusted) listener(event);
+    });
 
   // 标注框与标签，元素消失或不可见时隐藏
   const marks = view.marks
@@ -89,7 +100,7 @@ export function renderGuideOverlay(view: GuideOverlayView | null, options: Guide
         mark.label
       );
       label.dataset.mark = mark.ref;
-      host.append(box, label);
+      root.append(box, label);
       return { mark, el, box, label };
     });
 
@@ -127,13 +138,13 @@ export function renderGuideOverlay(view: GuideOverlayView | null, options: Guide
     fold.setAttribute("aria-expanded", String(!folded));
     schedule();
   };
-  fold.addEventListener("click", () => setFolded(body.style.display !== "none"));
+  onHuman(fold, "click", () => setFolded(body.style.display !== "none"));
   header.append(fold);
   // 点击写入剪贴板并短暂提示已复制；剪贴板不可用时选中文本供手动复制
   const copyOnClick = (trigger: HTMLElement, value: string, selectable: Node, show: (title: string) => void) => {
     let reset = 0;
     show("Copy");
-    trigger.addEventListener("click", () => {
+    onHuman(trigger, "click", () => {
       clearTimeout(reset);
       // 卡片文档在前台时只有它自己的剪贴板可用
       win.navigator.clipboard.writeText(value).then(
@@ -298,7 +309,7 @@ export function renderGuideOverlay(view: GuideOverlayView | null, options: Guide
         (primary ? `background: ${ACCENT}; color: #111827; font-weight: 600;` : "background: #374151; color: #F9FAFB;"),
       label
     );
-    element.addEventListener("click", onClick);
+    onHuman(element, "click", onClick);
     return element;
   };
   body.append(text);
@@ -452,7 +463,7 @@ export function renderGuideOverlay(view: GuideOverlayView | null, options: Guide
       sendReply.disabled = !reply();
       sendReply.style.opacity = reply() ? "1" : ".5";
     };
-    field.addEventListener("input", syncReply);
+    onHuman(field, "input", syncReply);
     syncReply();
     actions.append(
       button("No, let's talk", false, () => {
@@ -478,20 +489,20 @@ export function renderGuideOverlay(view: GuideOverlayView | null, options: Guide
 
   let drag: { x: number; y: number } | undefined;
   // 拖动在卡片文档里进行：指针被捕获后移出 iframe 也继续收到事件，坐标加上 iframe 在页面里的位置换算
-  header.addEventListener("pointerdown", (event) => {
+  onHuman(header, "pointerdown", (event) => {
     if (event.button !== 0 || event.composedPath().includes(fold)) return;
     drag = { x: event.clientX, y: event.clientY };
     header.setPointerCapture(event.pointerId);
     event.preventDefault();
   });
-  header.addEventListener("pointermove", (event) => {
+  onHuman(header, "pointermove", (event) => {
     if (!drag) return;
     const rect = frame.getBoundingClientRect();
     store.__lbcatGuidePosition = place(rect.left + event.clientX - drag.x, rect.top + event.clientY - drag.y);
   });
   const drop = () => (drag = undefined);
-  header.addEventListener("pointerup", drop);
-  header.addEventListener("pointercancel", drop);
+  onHuman(header, "pointerup", drop);
+  onHuman(header, "pointercancel", drop);
 
   // 标注元素上的人工点击与输入，同一元素同一类型每步只上报一次；勾选框与单选框的输入已由点击表示
   const reported = new Set<string>();

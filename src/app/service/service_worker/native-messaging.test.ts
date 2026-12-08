@@ -18,6 +18,7 @@ import { clearTabActivations, consumeTabActivation } from "@App/pkg/browser-cont
 import { agentNotesService } from "@App/pkg/browser-control/agent-notes";
 import { guideService } from "@App/pkg/browser-control/guide";
 import { allowOnce, DOMAIN_RULES_KEY, grantTab, lastBlock } from "@App/pkg/browser-control/domain-policy";
+import { captureShadowRoots } from "@Tests/jsdom-shadow";
 
 describe("原生主机连接错误分类", () => {
   it.each([
@@ -973,10 +974,13 @@ describe("原生消息并发控制", () => {
           },
         });
         tabsGet.mockImplementation(async (id: number) => ({ id, windowId: 7, url: "https://a.test/", title: "A" }));
+        // 卡片 iframe 在封闭的 shadow root 里，jsdom 默认不加载
+        captureShadowRoots();
       });
       afterEach(async () => {
         await request("guide-cleanup", "guide.clear", { tabId: 101 });
         delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+        vi.mocked(Element.prototype.attachShadow).mockRestore();
       });
 
       it("解析标注后绘制步骤，等待在人工点击下一步时返回", async () => {

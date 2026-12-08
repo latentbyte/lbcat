@@ -33,7 +33,9 @@ test-e2e-guide-keys:
 
 It covers `src/pkg/browser-control/guide-overlay.ts`: the guide card must receive what the human types even when
 the page treats non-editable key targets as shortcuts (bubble, window-capture, and `activeElement` variants) and on
-pages with `frame-src 'none'`. Each run loads the current build, so a rebuilt extension needs no manual reload step.
+pages with `frame-src 'none'`, and page script must not find the card (closed shadow root, `window.length` 0) or
+send a step response with a synthetic click. Each run loads the current build, so a rebuilt extension needs no
+manual reload step.
 
 ## Prerequisite gate (cheap signals first)
 
