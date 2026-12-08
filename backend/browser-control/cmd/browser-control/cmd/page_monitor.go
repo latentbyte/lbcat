@@ -60,7 +60,8 @@ func runMonitorCommand(cmd *cobra.Command, name string, args map[string]any) (*m
 	return &result.Data, nil
 }
 
-func printMonitorBatch(out io.Writer, batch *monitorBatch) error {
+func printMonitorBatch(w io.Writer, batch *monitorBatch) error {
+	out := termSafeWriter{w}
 	if batch.Dropped > 0 {
 		if _, err := fmt.Fprintf(out, "[%d older entries dropped]\n", batch.Dropped); err != nil {
 			return err

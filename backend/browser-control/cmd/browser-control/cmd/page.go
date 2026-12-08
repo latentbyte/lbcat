@@ -77,7 +77,7 @@ var pageContentCmd = &cobra.Command{
 			_, err := fmt.Fprintln(out, string(resp))
 			return err
 		}
-		_, err = fmt.Fprint(out, result.Data)
+		_, err = fmt.Fprint(termSafeWriter{out}, result.Data)
 		return err
 	},
 }

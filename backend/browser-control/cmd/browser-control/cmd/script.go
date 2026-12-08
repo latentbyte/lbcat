@@ -155,7 +155,7 @@ var scriptListCmd = &cobra.Command{
 			if s.Enabled {
 				status = " on"
 			}
-			fmt.Printf("  %-36s  [%s]  %-40s  v%s\n", s.UUID, status, s.Name, s.Version)
+			fmt.Fprintf(termSafeWriter{cmd.OutOrStdout()}, "  %-36s  [%s]  %-40s  v%s\n", s.UUID, status, s.Name, s.Version)
 		}
 		return nil
 	},

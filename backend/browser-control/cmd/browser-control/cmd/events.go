@@ -52,7 +52,7 @@ var eventsCmd = &cobra.Command{
 				fmt.Fprintln(cmd.OutOrStdout(), string(data))
 				continue
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), formatEvent(evt))
+			fmt.Fprintln(termSafeWriter{cmd.OutOrStdout()}, formatEvent(evt))
 		}
 		return nil
 	},

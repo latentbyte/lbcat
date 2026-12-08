@@ -440,7 +440,7 @@ single command. Earlier steps take a snapshot only when asked ("snapshot": "diff
 				break
 			}
 			if !flagJSON {
-				if _, err := fmt.Fprintf(out, "[%d/%d] %s:%s\n", i+1, len(steps), step.action, line); err != nil {
+				if _, err := fmt.Fprintf(termSafeWriter{out}, "[%d/%d] %s:%s\n", i+1, len(steps), step.action, line); err != nil {
 					return err
 				}
 			}

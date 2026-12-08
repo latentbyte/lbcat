@@ -213,7 +213,10 @@ exact Host, so other sites cannot trigger it. The endpoint only focuses tabs; it
 
 `bctl human tabs focus <link>` does the same from a shell, and also takes the `lbcat://tab/<browser-id>/<tab-id>`
 form. On macOS, `browser-control install` registers `~/Applications/LBcat Links.app` as the `lbcat://` handler for
-apps that pass custom schemes through; `uninstall` removes it. A link carries the browser's connection ID. If that
+apps that pass custom schemes through; `uninstall` removes it. The handler accepts any `lbcat://` link it is given:
+macOS does not say which app or site opened it, so it has no equivalent of the http form's cross-site check, and a
+site the browser lets open `lbcat://` links (after "always allow" in the external-protocol prompt) can focus tabs and
+raise windows. It still only focuses tabs and returns no tab data. A link carries the browser's connection ID. If that
 browser has since reconnected under a new ID, the link goes to the connected browser of the same name that has the
 tab. Tab IDs do not survive a browser restart.
 

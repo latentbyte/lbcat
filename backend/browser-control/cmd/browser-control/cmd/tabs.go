@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strconv"
 	"time"
 
@@ -63,21 +64,7 @@ func newTabsListCmd(human bool) *cobra.Command {
 				return err
 			}
 
-			for _, tab := range tabs {
-				marker := " "
-				if tab.Active {
-					marker = "*"
-				}
-				title := tab.Title
-				titleRunes := []rune(title)
-				if len(titleRunes) > 60 {
-					title = string(titleRunes[:57]) + "..."
-				}
-				if _, err := fmt.Fprintf(cmd.OutOrStdout(), " %s %-12s %5d  %-60s  %s\n", marker, tab.BrowserID, tab.ID, title, tab.URL); err != nil {
-					return err
-				}
-			}
-			return nil
+			return printTabRows(cmd.OutOrStdout(), tabs)
 		},
 	}
 	if human {
@@ -85,6 +72,26 @@ func newTabsListCmd(human bool) *cobra.Command {
 	}
 	command.Flags().Bool("all-browsers", false, "list tabs from all connected browsers")
 	return command
+}
+
+// printTabRows prints one line per tab; titles and URLs come from pages
+func printTabRows(w io.Writer, tabs []model.Tab) error {
+	out := termSafeWriter{w}
+	for _, tab := range tabs {
+		marker := " "
+		if tab.Active {
+			marker = "*"
+		}
+		title := tab.Title
+		titleRunes := []rune(title)
+		if len(titleRunes) > 60 {
+			title = string(titleRunes[:57]) + "..."
+		}
+		if _, err := fmt.Fprintf(out, " %s %-12s %5d  %-60s  %s\n", marker, tab.BrowserID, tab.ID, title, tab.URL); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 var tabsGetCmd = &cobra.Command{
@@ -139,7 +146,7 @@ var tabsGetCmd = &cobra.Command{
 		if t.Active {
 			marker = "*"
 		}
-		fmt.Printf(" %s %5d  %s\n         %s\n", marker, t.ID, t.Title, t.URL)
+		fmt.Fprintf(termSafeWriter{cmd.OutOrStdout()}, " %s %5d  %s\n         %s\n", marker, t.ID, t.Title, t.URL)
 		return nil
 	},
 }
@@ -312,7 +319,7 @@ var tabsCreateCmd = &cobra.Command{
 		}
 
 		t := result.Data
-		fmt.Printf("created tab %d: %s\n", t.ID, t.URL)
+		fmt.Fprintf(termSafeWriter{cmd.OutOrStdout()}, "created tab %d: %s\n", t.ID, t.URL)
 		return nil
 	},
 }

@@ -172,7 +172,7 @@ func printPageResult(cmd *cobra.Command, verb string, result *pageResult) error 
 	if result.Navigated {
 		line += "; navigated to " + result.URL
 	}
-	_, err := fmt.Fprint(cmd.OutOrStdout(), line+"\n"+formatObservation(result))
+	_, err := fmt.Fprint(termSafeWriter{cmd.OutOrStdout()}, line+"\n"+formatObservation(result))
 	return err
 }
 
@@ -321,7 +321,7 @@ func newPageNavigateCmd(use, short, verb, op string, exactArgs int, build func([
 			if err != nil || result == nil {
 				return err
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s tab %d: %s\n", verb, tabID, result.URL)
+			_, err = fmt.Fprintf(termSafeWriter{cmd.OutOrStdout()}, "%s tab %d: %s\n", verb, tabID, result.URL)
 			return err
 		},
 	}
@@ -375,7 +375,7 @@ All conditions share one --timeout. Fails with WAIT_TIMEOUT.`,
 		if result.Matched != nil {
 			line += " " + result.Matched.String()
 		}
-		_, err = fmt.Fprintln(cmd.OutOrStdout(), line)
+		_, err = fmt.Fprintln(termSafeWriter{cmd.OutOrStdout()}, line)
 		return err
 	},
 }
@@ -469,7 +469,7 @@ Fails with FETCH_FAILED (network/CORS) or FETCH_TIMEOUT.`,
 		if err := json.Unmarshal(resp, &result); err != nil {
 			return fmt.Errorf("decoding page.fetch response: %w", err)
 		}
-		fmt.Fprint(out, result.Data.Body)
+		fmt.Fprint(termSafeWriter{out}, result.Data.Body)
 		if result.Data.Truncated {
 			fmt.Fprintf(out, "\n\n[truncated: %d of %d characters]", len([]rune(result.Data.Body)), result.Data.TotalLength)
 		}
@@ -578,7 +578,7 @@ Refs stay stable for the same element across snapshots and expire when the page 
 		if err := json.Unmarshal(resp, &result); err != nil {
 			return fmt.Errorf("decoding page.snapshot response: %w", err)
 		}
-		_, err = fmt.Fprint(out, formatSnapshot(result.Data))
+		_, err = fmt.Fprint(termSafeWriter{out}, formatSnapshot(result.Data))
 		return err
 	},
 }
