@@ -1,6 +1,6 @@
 import { initTestEnv } from "@Tests/utils";
 import { RuntimeService } from "./runtime";
-import { vi, describe, it, expect, beforeEach, onTestFinished, type MockedFunction } from "vitest";
+import { vi, describe, it, expect, beforeEach, afterEach, onTestFinished, type MockedFunction } from "vitest";
 import { randomUUID } from "crypto";
 import type { Script, ScriptRunResource } from "@App/app/repo/scripts";
 import { SCRIPT_STATUS_DISABLE, SCRIPT_STATUS_ENABLE, SCRIPT_TYPE_NORMAL } from "@App/app/repo/scripts";
@@ -127,13 +127,6 @@ describe.concurrent("RuntimeService - getPageScriptMatchingResultByUrl 脚本匹
       expect(scripts.every((script) => !script.matches?.includes("<all_urls>"))).toBe(true);
       expect(scripts.every((script) => script.runAt === "document_start")).toBe(true);
       expect(scripts.every((script) => script.excludeMatches?.[0] === "https://blocked.example.com/*")).toBe(true);
-    });
-
-    it.concurrent("should treat scripting fallback as a page script runner", () => {
-      runtime.isUserScriptsAvailable = false;
-      runtime.isScriptingFallbackAvailable = true;
-
-      expect(runtime.hasPageScriptRunner()).toBe(true);
     });
   });
 
@@ -490,5 +483,82 @@ describe.concurrent("RuntimeService - getPageScriptMatchingResultByUrl 脚本匹
       expect(blacklistResult2).toBe(true);
       expect(normalResult2).toBe(false);
     });
+  });
+});
+
+// scripting 后备只注册引导脚本，不运行任何用户脚本：不能让图标与徽标看起来正常，也不能跳过启用引导和开关轮询
+describe("userScripts 不可用时的启用引导", () => {
+  let runtime: RuntimeService;
+  const action = {
+    setIcon: vi.fn(),
+    setBadgeText: vi.fn(),
+    setBadgeBackgroundColor: vi.fn(),
+    setBadgeTextColor: vi.fn(),
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    Object.assign(chrome.action, action);
+    const group = { use: vi.fn().mockReturnThis() } as unknown as Group;
+    const mq = { group: vi.fn().mockReturnValue(group) } as unknown as IMessageQueue;
+    runtime = new RuntimeService(
+      {} as SystemConfig,
+      group,
+      {} as ServiceWorkerMessageSend,
+      mq,
+      {} as ValueService,
+      {} as ScriptService,
+      {} as ResourceService,
+      {} as ScriptDAO,
+      new LocalStorageDAO()
+    );
+    vi.spyOn(runtime, "showUserscriptActivationGuide").mockResolvedValue(undefined);
+    runtime.isLoadScripts = true;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    for (const name of Object.keys(action)) delete (chrome.action as unknown as Record<string, unknown>)[name];
+  });
+
+  const icon = () => action.setIcon.mock.calls.at(-1)?.[0].path["32"] as string;
+
+  it("只有 scripting 后备时显示灰色图标与启用引导，开关打开后自动重载扩展", async () => {
+    runtime.isUserScriptsAvailable = false;
+    runtime.isScriptingFallbackAvailable = true;
+    const register = vi.spyOn(chrome.userScripts, "register").mockRejectedValue(new Error("not enabled"));
+    const reload = vi.fn();
+    Object.assign(chrome.runtime, { reload });
+
+    runtime.applyPageScriptRunner();
+    expect(icon()).toContain("logo-gray-32.png");
+    expect(runtime.showUserscriptActivationGuide).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(register).toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+
+    // 用户打开 Allow User Scripts：探测注册成功后重载，脚本随之开始运行
+    register.mockResolvedValue(undefined);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(reload).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    delete (chrome.runtime as unknown as { reload?: unknown }).reload;
+  });
+
+  it("userScripts 可用时显示正常图标，清除警告且不轮询", async () => {
+    runtime.isUserScriptsAvailable = true;
+    runtime.isScriptingFallbackAvailable = false;
+    const register = vi.spyOn(chrome.userScripts, "register");
+
+    runtime.applyPageScriptRunner();
+    expect(icon()).toContain("logo-32.png");
+    expect(icon()).not.toContain("gray");
+    expect(runtime.showUserscriptActivationGuide).not.toHaveBeenCalled();
+    expect(action.setBadgeText).toHaveBeenCalledWith({ text: "" });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(register).not.toHaveBeenCalled();
   });
 });

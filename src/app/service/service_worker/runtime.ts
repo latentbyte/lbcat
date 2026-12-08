@@ -560,10 +560,8 @@ export class RuntimeService {
       this.blacklist = obtainBlackList(blacklist);
       this.loadBlacklist();
       await this.unregisterUserscripts();
-      if (this.hasPageScriptRunner() && this.isLoadScripts) {
-        // 重新注册用户脚本；注册是会用加入 blacklistExcludeMatches 和 blacklistExcludeGlobs
-        await this.registerUserscripts();
-      }
+      // 重新注册用户脚本（或 scripting 后备的引导脚本）；注册时会加入 blacklistExcludeMatches 和 blacklistExcludeGlobs
+      await this.registerUserscripts();
       this.logger.info("blacklist updated", {
         blacklist,
       });
@@ -638,43 +636,8 @@ export class RuntimeService {
       this.isLoadScripts = isLoadScripts;
       this.blacklist = obtainBlackList(strBlacklist);
 
-      // 更新 logo
-      this.updateIcon();
-      if (this.hasPageScriptRunner()) {
-        this.clearNoDeveloperModeWarning();
-      }
-
-      // 检查是否开启了开发者模式
-      if (!this.hasPageScriptRunner()) {
-        // 未开启加上警告引导
-        this.showUserscriptActivationGuide();
-        let cid: ReturnType<typeof setInterval> | number;
-        cid = setInterval(async () => {
-          if (!this.isUserScriptsAvailable) {
-            // 注：optional permission 的设计会触发 chrome.permissions.onAdded
-            //     this.isUserScriptsAvailable 自动转为 true, 不需要检测
-            try {
-              const scriptId = `undefined-test-${Date.now()}`;
-              await chrome.userScripts.register([
-                {
-                  id: scriptId,
-                  js: [{ code: "void 0;" }],
-                  matches: ["https://not-found.scriptcat.org/"],
-                  world: "USER_SCRIPT",
-                },
-              ]);
-              await chrome.userScripts.unregister({ ids: [scriptId] });
-            } catch (_e) {
-              // 预期出错，不执行后续
-              return;
-            }
-          }
-          clearInterval(cid);
-          cid = 0;
-          // 主要针对 Allow User Scripts 设计
-          chrome.runtime.reload();
-        }, 500);
-      }
+      // 更新 logo，检查是否开启了开发者模式
+      this.applyPageScriptRunner();
 
       // 初始化：加载黑名单
       this.loadBlacklist();
@@ -697,8 +660,40 @@ export class RuntimeService {
     })();
   }
 
-  hasPageScriptRunner() {
-    return this.isUserScriptsAvailable || this.isScriptingFallbackAvailable;
+  // 只有 userScripts API 能运行页面脚本：scripting 后备只注册引导脚本，不运行任何用户脚本，
+  // 所以后备存在时仍显示灰色图标与启用引导，并探测开关
+  applyPageScriptRunner() {
+    this.updateIcon();
+    if (this.isUserScriptsAvailable) {
+      this.clearNoDeveloperModeWarning();
+      return;
+    }
+    // 未开启加上警告引导
+    this.showUserscriptActivationGuide();
+    const cid = setInterval(async () => {
+      if (!this.isUserScriptsAvailable) {
+        // 注：optional permission 的设计会触发 chrome.permissions.onAdded
+        //     this.isUserScriptsAvailable 自动转为 true, 不需要检测
+        try {
+          const scriptId = `undefined-test-${Date.now()}`;
+          await chrome.userScripts.register([
+            {
+              id: scriptId,
+              js: [{ code: "void 0;" }],
+              matches: ["https://not-found.scriptcat.org/"],
+              world: "USER_SCRIPT",
+            },
+          ]);
+          await chrome.userScripts.unregister({ ids: [scriptId] });
+        } catch (_e) {
+          // 预期出错，不执行后续
+          return;
+        }
+      }
+      clearInterval(cid);
+      // 主要针对 Allow User Scripts 设计：Chrome 打开开关时不触发 permissions.onAdded，重载后注册脚本
+      chrome.runtime.reload();
+    }, 500);
   }
 
   async getPageScriptStatus(): Promise<PageScriptStatus> {
@@ -732,7 +727,7 @@ export class RuntimeService {
   }
 
   updateIcon() {
-    const enableUserscript: boolean = this.hasPageScriptRunner() && this.isLoadScripts;
+    const enableUserscript: boolean = this.isUserScriptsAvailable && this.isLoadScripts;
     const iconUrl = enableUserscript
       ? chrome.runtime.getURL("assets/logo-32.png") // 设置正常logo
       : chrome.runtime.getURL("assets/logo-gray-32.png"); // 如果未启用脚本，设置灰色的logo
