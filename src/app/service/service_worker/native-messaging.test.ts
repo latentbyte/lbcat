@@ -1432,6 +1432,26 @@ describe("原生消息并发控制", () => {
         await request("monitor-resume", "sessions.resume", {});
       });
 
+      it("人工把授权过的个人标签改回默认后导航不再注入", async () => {
+        // 授权存在 chrome.storage.session，这里换成能保存的版本
+        const sessionValues: Record<string, unknown> = {};
+        chrome.storage.session.get = vi.fn(async () => structuredClone(sessionValues)) as never;
+        chrome.storage.session.set = vi.fn(async (value: Record<string, unknown>) => {
+          Object.assign(sessionValues, structuredClone(value));
+        }) as never;
+        await agentWindowService.setTabGrant(104, { mode: "all" });
+        await request("monitor-personal", "page.monitor.start", { tabId: 104, dialogs: "accept" });
+        expect(responseOf("monitor-personal").data).toEqual({ tabId: 104, monitoring: true });
+        executeScript.mockClear();
+        await agentWindowService.setTabGrant(104, undefined);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(monitorCalls("remove")).toEqual([[expect.objectContaining({ target: { tabId: 104 } })]]);
+        executeScript.mockClear();
+        for (const listener of [...commits]) listener({ tabId: 104, frameId: 0, url: "https://a.test/after" } as never);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(monitorCalls("install")).toEqual([]);
+      });
+
       it("租约到期后导航不再注入", async () => {
         await startThen(async () => {
           vi.setSystemTime(Date.now() + 2 * 900000);

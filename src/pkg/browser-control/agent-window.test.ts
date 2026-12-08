@@ -626,6 +626,21 @@ describe("代理专用窗口与标签租约", () => {
     await expect(service.assertTabAccess(tab.id!, sessionId)).resolves.toEqual(tab);
   });
 
+  it("个人标签授权改回默认后任务不再占用它，专用窗口工作标签仍归任务", async () => {
+    await service.designate(7);
+    const sessionId = (await service.openSession()).sessionId;
+    const work = await service.createTab(sessionId, "https://example.com");
+    tabs.set(1, mockTab({ id: 1, windowId: 8, url: "https://personal.example" }));
+    await service.setTabGrant(1, { mode: "all" });
+    await service.assertTabAccess(1, sessionId);
+    expect((await service.currentIndicators()).get(1)).toMatchObject({ kind: "owned", sessionId });
+    await service.setTabGrant(1, undefined);
+    await service.setTabGrant(work.id!, undefined);
+    expect((await service.currentIndicators()).has(1)).toBe(false);
+    expect((await service.listSessions())[0].tabIds).toEqual([work.id]);
+    await expect(service.assertTabAccess(1, sessionId)).rejects.toMatchObject({ code: "PERSONAL_TAB_DENIED" });
+  });
+
   it("允许所有代理时窗口外个人标签可被任一任务使用并仍保持独占", async () => {
     await service.designate(7);
     const first = (await service.openSession()).sessionId;

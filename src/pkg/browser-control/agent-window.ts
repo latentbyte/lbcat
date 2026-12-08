@@ -580,6 +580,8 @@ export class AgentWindowService implements AgentWindowScope {
       state.tabGrants ??= {};
       if (!grant) {
         delete state.tabGrants[tabId];
+        // 改回默认后只有专用窗口里的工作标签仍可用；个人标签不再归任何任务
+        if (!(await this.inAgentWindow(state, tabId))) this.release(state, tabId);
         return;
       }
       state.tabGrants[tabId] = grant;
