@@ -12,7 +12,7 @@ function refs(entries: Record<string, Element>) {
 
 // 卡片 iframe 与标注框都在宿主元素的封闭 shadow root 里，页面查不到；测试从 attachShadow 截获它
 let shadow: () => ShadowRoot | undefined;
-const overlay = () => document.querySelector("lbcat-agent-guide");
+const overlay = () => document.querySelector("#lbcat-agent-guide");
 const frame = () => shadow()!.querySelector("iframe") as HTMLIFrameElement;
 const cardWindow = () => frame().contentWindow!;
 const marks = () => shadow()!.querySelectorAll<HTMLElement>("[data-mark]");
@@ -77,6 +77,23 @@ describe("引导覆盖层", () => {
     expect(window.length).toBe(0);
     expect(frame().contentDocument!.querySelector("textarea")).not.toBeNull();
     expect(marks()).toHaveLength(2);
+  });
+
+  // 自定义元素宿主会先跑页面注册的构造函数，attachInternals() 拿到的 internals.shadowRoot 能读出封闭的 shadow root
+  it("页面抢先注册同名自定义元素也拿不到卡片：宿主是内置元素", () => {
+    let internals: ElementInternals | undefined;
+    customElements.define(
+      "lbcat-agent-guide",
+      class extends HTMLElement {
+        constructor() {
+          super();
+          internals = this.attachInternals();
+        }
+      }
+    );
+    render(view);
+    expect(internals?.shadowRoot ?? null).toBeNull();
+    expect(overlay()!.localName).toBe("div");
   });
 
   it("合成的点击、输入与拖动都被忽略：脚本写入的回复不会冒充人工发给代理", () => {
@@ -240,7 +257,7 @@ describe("引导覆盖层", () => {
     expect(root.querySelector("[data-text]")!.textContent).toContain("chat");
     expect(root.querySelector("[data-busy]")).toBeNull();
     trustedClick(button(root, "Close"));
-    expect(document.querySelector("lbcat-agent-guide")).toBeNull();
+    expect(document.querySelector("#lbcat-agent-guide")).toBeNull();
   });
 
   it("选择交给代理时带上回复通知代理，标注移除并提示代理正在操作", () => {
@@ -263,7 +280,7 @@ describe("引导覆盖层", () => {
     expect(root.querySelector("[data-text] [data-busy]")).not.toBeNull();
     expect(root.querySelector("textarea")).toBeNull();
     trustedClick(button(root, "Close"));
-    expect(document.querySelector("lbcat-agent-guide")).toBeNull();
+    expect(document.querySelector("#lbcat-agent-guide")).toBeNull();
   });
 
   it("下一步转到其他标签时提示去向，点击后请求切换到该标签", () => {
@@ -273,7 +290,7 @@ describe("引导覆盖层", () => {
     expect(root.querySelector("textarea")).toBeNull();
     trustedClick(button(root, "Go to that tab"));
     expect(send).toHaveBeenCalledWith({ type: MESSAGE, stepId: 4, event: { kind: "goto", tabId: 9 } });
-    expect(document.querySelector("lbcat-agent-guide")).toBeNull();
+    expect(document.querySelector("#lbcat-agent-guide")).toBeNull();
   });
 
   it("折叠按钮隐藏与恢复正文，新步骤重新展开", () => {
@@ -330,11 +347,11 @@ describe("引导覆盖层", () => {
   it("重绘替换旧的覆盖层，传入 null 时移除，页面合成的交互不上报", () => {
     render(view);
     render(view);
-    expect(document.querySelectorAll("lbcat-agent-guide")).toHaveLength(1);
+    expect(document.querySelectorAll("#lbcat-agent-guide")).toHaveLength(1);
     document.getElementById("key")!.click();
     expect(send).not.toHaveBeenCalled();
     render(null);
-    expect(document.querySelector("lbcat-agent-guide")).toBeNull();
+    expect(document.querySelector("#lbcat-agent-guide")).toBeNull();
   });
 
   it("勾选框的输入与 change 不单独上报，由点击表示", () => {

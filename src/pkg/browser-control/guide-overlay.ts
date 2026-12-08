@@ -45,7 +45,9 @@ export function renderGuideOverlay(view: GuideOverlayView | null, options: Guide
   };
 
   const font = "font: 13px/1.45 system-ui, -apple-system, sans-serif;";
-  const host = document.createElement("lbcat-agent-guide");
+  // 宿主用内置元素：自定义元素名会先跑页面抢先注册的构造函数，attachInternals() 能读出封闭的 shadow root
+  const host = document.createElement("div");
+  host.id = "lbcat-agent-guide";
   host.style.cssText = "all: initial; position: fixed; inset: 0; pointer-events: none; z-index: 2147483646;";
   const root = host.attachShadow({ mode: "closed" });
   // 卡片放在同源 iframe 自己的文档里：页面拿不到卡片里的按键，即使页面在捕获阶段监听 keydown 并 preventDefault

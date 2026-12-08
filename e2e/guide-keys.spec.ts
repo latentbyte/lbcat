@@ -176,7 +176,7 @@ test("页面脚本查不到卡片，伪造不了人工的代办与回复", async
   const target = await serve(context, "window-capture");
   await injectGuide(target);
   const reach = await target.evaluate(() => {
-    const host = document.querySelector("lbcat-agent-guide");
+    const host = document.querySelector("#lbcat-agent-guide");
     return {
       host: Boolean(host),
       shadowRoot: host?.shadowRoot ?? null,
@@ -195,5 +195,32 @@ test("页面脚本查不到卡片，伪造不了人工的代办与回复", async
       .click();
   });
   expect(await target.evaluate(() => (window as unknown as { __sent: unknown[] }).__sent)).toEqual([]);
+  await target.close();
+});
+
+// 宿主曾是自定义元素：页面抢先注册同名元素，构造函数里 attachInternals()，就能从 internals.shadowRoot 读到封闭的卡片
+test("页面抢先注册同名自定义元素也拿不到卡片", async ({ context }) => {
+  const target = await serve(context, "window-capture");
+  await target.evaluate(() => {
+    for (const name of ["lbcat-agent-guide", "lbcat-agent-indicator"])
+      customElements.define(
+        name,
+        class extends HTMLElement {
+          constructor() {
+            super();
+            (window as unknown as { __internals: ElementInternals[] }).__internals ??= [];
+            (window as unknown as { __internals: ElementInternals[] }).__internals.push(this.attachInternals());
+          }
+        }
+      );
+  });
+  await injectGuide(target);
+  const leaked = await target.evaluate(() =>
+    ((window as unknown as { __internals?: ElementInternals[] }).__internals ?? []).map((item) =>
+      Boolean(item.shadowRoot)
+    )
+  );
+  expect(leaked).toEqual([]);
+  expect(await target.evaluate(() => document.getElementById("lbcat-agent-guide")?.localName)).toBe("div");
   await target.close();
 });

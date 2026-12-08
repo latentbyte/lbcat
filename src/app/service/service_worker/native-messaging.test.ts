@@ -996,7 +996,7 @@ describe("原生消息并发控制", () => {
           { ref: expect.stringMatching(/^e\d+$/), label: "here" },
           { ref: marks[0].ref, label: "2" },
         ]);
-        expect(document.querySelector("lbcat-agent-guide")).not.toBeNull();
+        expect(document.querySelector("#lbcat-agent-guide")).not.toBeNull();
         const waiting = request("guide-wait", "guide.wait", { tabId: 101 });
         guideService.record(101, step, { kind: "next", reply: "done" });
         await waiting;
@@ -1055,7 +1055,7 @@ describe("原生消息并发控制", () => {
       it("标注找不到时不开始步骤", async () => {
         await request("guide-missing", "guide.step", { tabId: 101, text: "Click", marks: [{ selector: "#none" }] });
         expect(responseOf("guide-missing").error.code).toBe("SELECTOR_NOT_FOUND");
-        expect(document.querySelector("lbcat-agent-guide")).toBeNull();
+        expect(document.querySelector("#lbcat-agent-guide")).toBeNull();
         await request("guide-wait-none", "guide.wait", { tabId: 101 });
         expect(responseOf("guide-wait-none").error.code).toBe("GUIDE_NOT_STARTED");
       });
@@ -1066,10 +1066,10 @@ describe("原生消息并发控制", () => {
         await vi.advanceTimersByTimeAsync(1_000);
         await waiting;
         expect(responseOf("guide-timeout").data).toMatchObject({ action: "timeout" });
-        expect(document.querySelector("lbcat-agent-guide")).not.toBeNull();
+        expect(document.querySelector("#lbcat-agent-guide")).not.toBeNull();
         await request("guide-clear", "guide.clear", { tabId: 101 });
         expect(responseOf("guide-clear").data).toEqual({ tabId: 101, cleared: true });
-        expect(document.querySelector("lbcat-agent-guide")).toBeNull();
+        expect(document.querySelector("#lbcat-agent-guide")).toBeNull();
       });
 
       it("结束会话时移除该会话的引导，等待中的代理收到 closed", async () => {
@@ -1079,7 +1079,7 @@ describe("原生消息并发控制", () => {
         await request("guide-session-end", "sessions.close", {});
         await waiting;
         expect(responseOf("guide-owned-wait").data).toMatchObject({ action: "closed" });
-        expect(document.querySelector("lbcat-agent-guide")).toBeNull();
+        expect(document.querySelector("#lbcat-agent-guide")).toBeNull();
       });
 
       it("页面跳转后等新页面加载完成再返回标题", async () => {

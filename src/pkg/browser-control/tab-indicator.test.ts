@@ -335,6 +335,22 @@ describe("代理覆盖层拖动", () => {
     expect(anchors(pill)).toEqual({ top: "10px", right: "10px", bottom: "auto", left: "auto" });
   });
 
+  it("页面抢先注册同名自定义元素也拿不到标识的封闭 shadow root", () => {
+    let internals: ElementInternals | undefined;
+    customElements.define(
+      "lbcat-agent-indicator",
+      class extends HTMLElement {
+        constructor() {
+          super();
+          internals = this.attachInternals();
+        }
+      }
+    );
+    render();
+    expect(internals?.shadowRoot ?? null).toBeNull();
+    expect(document.getElementById("lbcat-agent-indicator")!.localName).toBe("div");
+  });
+
   it("从按钮开始的指针操作不会拖动标签", () => {
     const { pill } = render();
     layout(pill);

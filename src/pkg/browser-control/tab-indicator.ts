@@ -196,7 +196,8 @@ export function renderAgentOverlay(view: OverlayView | null, options: OverlayOpt
   const id = "lbcat-agent-indicator";
   document.getElementById(id)?.remove();
   if (!view) return;
-  const host = document.createElement("lbcat-agent-indicator");
+  // 内置元素作宿主，页面注册同名自定义元素也拿不到封闭的 shadow root
+  const host = document.createElement("div");
   host.id = id;
   host.style.cssText = "all: initial; position: fixed; inset: 0; pointer-events: none; z-index: 2147483647;";
   const root = host.attachShadow({ mode: "closed" });
