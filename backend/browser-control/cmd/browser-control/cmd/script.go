@@ -187,8 +187,9 @@ func formatScriptStatus(s scriptStatus) string {
 	runner := "userScripts API"
 	if !s.UserScriptsAPI {
 		runner = "none (userScripts API unavailable)"
+		// the scripting fallback registers only the bootstrap, never a userscript
 		if s.ScriptingFallback {
-			runner = "scripting fallback (userScripts API unavailable)"
+			runner = "none (userScripts API unavailable; turn on Allow User Scripts for LBcat)"
 		}
 	}
 	bootstrap := "none"

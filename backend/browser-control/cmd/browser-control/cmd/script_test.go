@@ -349,12 +349,13 @@ listeners:    message no, connect no
 	}
 }
 
+// the scripting fallback registers only the bootstrap: no userscript runs until Allow User Scripts is on
 func TestFormatScriptStatusFallback(t *testing.T) {
 	var s scriptStatus
 	s.ScriptingFallback = true
 	s.Registration.State = "unset"
 	got := formatScriptStatus(s)
-	if !strings.Contains(got, "runner:       scripting fallback (userScripts API unavailable)") ||
+	if !strings.Contains(got, "runner:       none (userScripts API unavailable; turn on Allow User Scripts for LBcat)") ||
 		!strings.Contains(got, "bootstrap:    none") || !strings.Contains(got, "enabled:      no") {
 		t.Fatalf("output = %q", got)
 	}
