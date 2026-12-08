@@ -31,6 +31,10 @@ content, and execute JavaScript in browser tabs.`,
 
 // Execute runs the root command.
 func Execute() error {
+	// cobra prints a failed command as "Error: <message>", and the message can be page text (a thrown error)
+	if rootCmd.ErrOrStderr() == os.Stderr {
+		rootCmd.SetErr(termSafeWriter{stderr{}})
+	}
 	err := rootCmd.Execute()
 	if hint := errorHint(err); hint != "" {
 		fmt.Fprintln(os.Stderr, "hint: "+hint)

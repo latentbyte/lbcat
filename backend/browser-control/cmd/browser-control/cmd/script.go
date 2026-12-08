@@ -133,7 +133,7 @@ var scriptListCmd = &cobra.Command{
 		}
 
 		if flagJSON {
-			fmt.Println(string(resp))
+			fmt.Println(jsonText(resp))
 			return nil
 		}
 
@@ -146,7 +146,7 @@ var scriptListCmd = &cobra.Command{
 			} `json:"data"`
 		}
 		if err := json.Unmarshal(resp, &result); err != nil {
-			fmt.Println(string(resp))
+			fmt.Println(jsonText(resp))
 			return nil
 		}
 
@@ -234,7 +234,7 @@ when both listeners are attached.`,
 
 		out := cmd.OutOrStdout()
 		if flagJSON {
-			_, err := fmt.Fprintln(out, string(resp))
+			_, err := fmt.Fprintln(out, jsonText(resp))
 			return err
 		}
 
@@ -277,14 +277,14 @@ var scriptGetCmd = &cobra.Command{
 
 		showSource, _ := cmd.Flags().GetBool("source")
 		if flagJSON || showSource {
-			fmt.Println(string(resp))
+			fmt.Println(jsonText(resp))
 			return nil
 		}
 
 		// pretty-print
 		var pretty json.RawMessage = resp
 		out, _ := json.MarshalIndent(pretty, "", "  ")
-		fmt.Println(string(out))
+		fmt.Println(jsonText(out))
 		return nil
 	},
 }
@@ -321,7 +321,7 @@ var scriptCreateCmd = &cobra.Command{
 			return err
 		}
 
-		fmt.Println(string(resp))
+		fmt.Println(jsonText(resp))
 
 		// save to archive directory
 		noSave, _ := cmd.Flags().GetBool("no-save")
@@ -366,7 +366,7 @@ var scriptUpdateCmd = &cobra.Command{
 			return err
 		}
 
-		fmt.Println(string(resp))
+		fmt.Println(jsonText(resp))
 
 		// save to archive directory
 		noSave, _ := cmd.Flags().GetBool("no-save")
@@ -408,7 +408,7 @@ var scriptDeleteCmd = &cobra.Command{
 			return err
 		}
 
-		fmt.Println(string(resp))
+		fmt.Println(jsonText(resp))
 		return nil
 	},
 }
@@ -439,7 +439,7 @@ var scriptToggleCmd = &cobra.Command{
 			return err
 		}
 
-		fmt.Println(string(resp))
+		fmt.Println(jsonText(resp))
 		return nil
 	},
 }
@@ -490,11 +490,11 @@ var scriptPushCmd = &cobra.Command{
 		}
 
 		if flagJSON {
-			fmt.Println(string(resp))
+			fmt.Println(jsonText(resp))
 		} else {
 			apiResp, err := parsePushResponse(resp)
 			if err != nil {
-				fmt.Println(string(resp))
+				fmt.Println(jsonText(resp))
 			} else {
 				result := pushResult{
 					Script:  args[0],
@@ -839,7 +839,7 @@ Examples:
 		// output
 		if flagJSON {
 			out, _ := json.MarshalIndent(results, "", "  ")
-			fmt.Println(string(out))
+			fmt.Println(jsonText(out))
 		} else if !quiet {
 			total := len(scripts) * len(browsers)
 			fmt.Fprintf(os.Stderr, "\n----------------------------------\n")

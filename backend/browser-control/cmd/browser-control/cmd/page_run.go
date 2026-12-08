@@ -302,7 +302,7 @@ func summarizeStep(action string, data json.RawMessage) (string, error) {
 			return "", err
 		}
 		pretty, err := json.MarshalIndent(value, "", "  ")
-		return "\n" + string(pretty), err
+		return "\n" + jsonText(pretty), err
 	case "fetch":
 		var response struct {
 			Status int    `json:"status"`

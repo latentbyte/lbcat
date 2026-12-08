@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os/signal"
 	"strings"
 	"syscall"
@@ -49,10 +50,12 @@ var eventsCmd = &cobra.Command{
 				if err != nil {
 					return err
 				}
-				fmt.Fprintln(cmd.OutOrStdout(), string(data))
+				fmt.Fprintln(cmd.OutOrStdout(), jsonText(data))
 				continue
 			}
-			fmt.Fprintln(termSafeWriter{cmd.OutOrStdout()}, formatEvent(evt))
+			if err := printEvent(cmd.OutOrStdout(), evt); err != nil {
+				return err
+			}
 		}
 		return nil
 	},
@@ -82,6 +85,12 @@ func parseEventTypes(raw string) ([]model.EventType, error) {
 		}
 	}
 	return out, nil
+}
+
+// printEvent prints one event line; titles and URLs come from pages
+func printEvent(w io.Writer, evt model.Event) error {
+	_, err := fmt.Fprintln(termSafeWriter{w}, formatEvent(evt))
+	return err
 }
 
 func formatEvent(evt model.Event) string {

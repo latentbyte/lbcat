@@ -77,7 +77,7 @@ func printGuideResponse(cmd *cobra.Command, resp json.RawMessage) error {
 		}
 		resp = result.Data
 	}
-	_, err := fmt.Fprintln(cmd.OutOrStdout(), string(resp))
+	_, err := fmt.Fprintln(cmd.OutOrStdout(), jsonText(resp))
 	return err
 }
 

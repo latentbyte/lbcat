@@ -112,7 +112,7 @@ func sendPageCommand(cmd *cobra.Command, name string, args map[string]any, timeo
 // decodePageResult prints the raw response for --json (returning nil) or decodes it
 func decodePageResult(cmd *cobra.Command, name string, resp []byte) (*pageResult, error) {
 	if flagJSON {
-		_, err := fmt.Fprintln(cmd.OutOrStdout(), string(resp))
+		_, err := fmt.Fprintln(cmd.OutOrStdout(), jsonText(resp))
 		return nil, err
 	}
 	var result struct {
@@ -454,7 +454,7 @@ Fails with FETCH_FAILED (network/CORS) or FETCH_TIMEOUT.`,
 		}
 		out := cmd.OutOrStdout()
 		if flagJSON {
-			_, err := fmt.Fprintln(out, string(resp))
+			_, err := fmt.Fprintln(out, jsonText(resp))
 			return err
 		}
 		var result struct {
@@ -569,7 +569,7 @@ Refs stay stable for the same element across snapshots and expire when the page 
 		}
 		out := cmd.OutOrStdout()
 		if flagJSON {
-			_, err := fmt.Fprintln(out, string(resp))
+			_, err := fmt.Fprintln(out, jsonText(resp))
 			return err
 		}
 		var result struct {
@@ -631,7 +631,7 @@ reached size is reported.`,
 		}
 		out := cmd.OutOrStdout()
 		if flagJSON {
-			_, err := fmt.Fprintln(out, string(resp))
+			_, err := fmt.Fprintln(out, jsonText(resp))
 			return err
 		}
 		var result struct {

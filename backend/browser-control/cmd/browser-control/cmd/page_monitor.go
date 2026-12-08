@@ -48,7 +48,7 @@ func runMonitorCommand(cmd *cobra.Command, name string, args map[string]any) (*m
 		return nil, err
 	}
 	if flagJSON {
-		_, err := fmt.Fprintln(cmd.OutOrStdout(), string(resp))
+		_, err := fmt.Fprintln(cmd.OutOrStdout(), jsonText(resp))
 		return nil, err
 	}
 	var result struct {

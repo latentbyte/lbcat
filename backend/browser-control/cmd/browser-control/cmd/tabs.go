@@ -124,7 +124,7 @@ var tabsGetCmd = &cobra.Command{
 		}
 
 		if flagJSON {
-			fmt.Println(string(resp))
+			fmt.Println(jsonText(resp))
 			return nil
 		}
 
@@ -137,7 +137,7 @@ var tabsGetCmd = &cobra.Command{
 			} `json:"data"`
 		}
 		if err := json.Unmarshal(resp, &result); err != nil {
-			fmt.Println(string(resp))
+			fmt.Println(jsonText(resp))
 			return nil
 		}
 
@@ -188,7 +188,7 @@ var tabsFocusCmd = &cobra.Command{
 		}
 
 		if flagJSON {
-			fmt.Println(string(resp))
+			fmt.Println(jsonText(resp))
 			return nil
 		}
 
@@ -200,7 +200,7 @@ var tabsFocusCmd = &cobra.Command{
 		}
 		out := cmd.OutOrStdout()
 		if err := json.Unmarshal(resp, &result); err != nil {
-			fmt.Fprintln(out, string(resp))
+			fmt.Fprintln(out, jsonText(resp))
 			return nil
 		}
 
@@ -258,7 +258,7 @@ var tabsCloseCmd = &cobra.Command{
 				return fmt.Errorf("closing tab %d: %w", tabID, err)
 			}
 			if flagJSON {
-				_, err = fmt.Fprintln(cmd.OutOrStdout(), string(resp))
+				_, err = fmt.Fprintln(cmd.OutOrStdout(), jsonText(resp))
 			} else {
 				_, err = fmt.Fprintf(cmd.OutOrStdout(), "closed tab %d\n", tabID)
 			}
@@ -301,7 +301,7 @@ var tabsCreateCmd = &cobra.Command{
 		}
 
 		if flagJSON {
-			fmt.Println(string(resp))
+			fmt.Println(jsonText(resp))
 			return nil
 		}
 
@@ -314,7 +314,7 @@ var tabsCreateCmd = &cobra.Command{
 			} `json:"data"`
 		}
 		if err := json.Unmarshal(resp, &result); err != nil {
-			fmt.Println(string(resp))
+			fmt.Println(jsonText(resp))
 			return nil
 		}
 
@@ -359,9 +359,9 @@ var tabsWatchCmd = &cobra.Command{
 				return err
 			}
 			if flagJSON {
-				fmt.Println(string(env.Payload))
+				fmt.Println(jsonText(env.Payload))
 			} else {
-				fmt.Println(string(env.Payload))
+				fmt.Println(jsonText(env.Payload))
 			}
 		}
 	},

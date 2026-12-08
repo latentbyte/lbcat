@@ -29,7 +29,7 @@ var pingCmd = &cobra.Command{
 		rtt := time.Since(start)
 
 		if flagJSON {
-			fmt.Println(string(resp))
+			fmt.Println(jsonText(resp))
 			return nil
 		}
 
@@ -40,7 +40,7 @@ var pingCmd = &cobra.Command{
 			} `json:"data"`
 		}
 		if err := json.Unmarshal(resp, &result); err != nil {
-			fmt.Println(string(resp))
+			fmt.Println(jsonText(resp))
 			return nil
 		}
 

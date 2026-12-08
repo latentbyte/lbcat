@@ -66,7 +66,7 @@ var pageContentCmd = &cobra.Command{
 
 		out := cmd.OutOrStdout()
 		if flagJSON {
-			_, err := fmt.Fprintln(out, string(resp))
+			_, err := fmt.Fprintln(out, jsonText(resp))
 			return err
 		}
 
@@ -74,7 +74,7 @@ var pageContentCmd = &cobra.Command{
 			Data string `json:"data"`
 		}
 		if err := json.Unmarshal(resp, &result); err != nil {
-			_, err := fmt.Fprintln(out, string(resp))
+			_, err := fmt.Fprintln(out, jsonText(resp))
 			return err
 		}
 		_, err = fmt.Fprint(termSafeWriter{out}, result.Data)
@@ -148,7 +148,7 @@ truncated/totalLength.`,
 
 		out := cmd.OutOrStdout()
 		if flagJSON {
-			_, err := fmt.Fprintln(out, string(resp))
+			_, err := fmt.Fprintln(out, jsonText(resp))
 			return err
 		}
 
@@ -156,13 +156,13 @@ truncated/totalLength.`,
 			Data any `json:"data"`
 		}
 		if err := json.Unmarshal(resp, &result); err != nil {
-			_, err := fmt.Fprintln(out, string(resp))
+			_, err := fmt.Fprintln(out, jsonText(resp))
 			return err
 		}
 
 		// pretty-print the result
 		pretty, _ := json.MarshalIndent(result.Data, "", "  ")
-		_, err = fmt.Fprintln(out, string(pretty))
+		_, err = fmt.Fprintln(out, jsonText(pretty))
 		return err
 	},
 }
@@ -202,7 +202,7 @@ var pageReloadCmd = &cobra.Command{
 		}
 
 		if flagJSON {
-			_, err := fmt.Fprintln(cmd.OutOrStdout(), string(resp))
+			_, err := fmt.Fprintln(cmd.OutOrStdout(), jsonText(resp))
 			return err
 		}
 
@@ -293,7 +293,7 @@ var pageScreenshotCmd = &cobra.Command{
 		out := cmd.OutOrStdout()
 		// --json without --output is an explicit request for the raw image data
 		if flagJSON && output == "" {
-			_, err := fmt.Fprintln(out, string(resp))
+			_, err := fmt.Fprintln(out, jsonText(resp))
 			return err
 		}
 
