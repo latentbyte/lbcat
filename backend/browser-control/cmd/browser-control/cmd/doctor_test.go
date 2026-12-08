@@ -168,6 +168,29 @@ func TestDoctorManifestRejectsWrongHostAndEmptyOrigins(t *testing.T) {
 	}
 }
 
+func TestDoctorManifestRejectsMalformedOrigins(t *testing.T) {
+	home := t.TempDir()
+	shim := filepath.Join(home, "lbcat-shim")
+	writeDoctorFile(t, shim, []byte("#!/bin/sh\n"), 0o755)
+	data, _ := json.Marshal(chromeManifest{
+		Name:           protocol.HostName,
+		Path:           shim,
+		Type:           "stdio",
+		AllowedOrigins: []string{"chrome-extension://kahoajflpencacfboacdkmhldlehmbpa/", "chrome-extension://explicitid"},
+	})
+	writeDoctorFile(t, filepath.Join(home, ".config/chromium/NativeMessagingHosts", protocol.HostName+".json"), data, 0o644)
+
+	checks := runDoctor(doctorEnv{
+		findShim:     func() (string, error) { return shim, nil },
+		manifestDirs: layoutDirs(home, "linux"),
+		socketPath:   filepath.Join(home, "none.sock"),
+		connect:      connectPeers,
+	})
+	if c := checkByName(t, checks, "manifest chromium"); c.Status != doctorFail || !strings.Contains(c.Detail, "chrome-extension://explicitid") {
+		t.Fatalf("chromium = %+v, want fail naming the malformed origin", c)
+	}
+}
+
 func TestWriteDoctorReport(t *testing.T) {
 	checks := []doctorCheck{
 		{Name: "shim", Status: doctorOK, Detail: "/x/lbcat-shim"},

@@ -287,6 +287,13 @@ func inspectManifest(path, style string) (hostManifest, string, bool) {
 	if len(allowed) == 0 {
 		return m, "no allowed extension IDs", true
 	}
+	if style != "firefox" {
+		for _, origin := range allowed {
+			if !validChromeOrigin(origin) {
+				return m, fmt.Sprintf("malformed allowed_origins entry %q, want chrome-extension://<id>/", origin), true
+			}
+		}
+	}
 	info, err := os.Stat(m.Path)
 	if err != nil {
 		return m, "shim " + m.Path + " is missing", true

@@ -9,8 +9,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/latentbyte/lbcat/backend/browser-control/internal/protocol"
@@ -178,6 +180,12 @@ Chromium browsers trust LBcat's Chrome Web Store ID. For an unpacked build,
 pass its ID with --extension-id, or --dev to read the IDs of profiles that
 load dist/ from this checkout.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		rawExtID, _ := cmd.Flags().GetString("extension-id")
+		extID, err := normalizeExtensionID(rawExtID)
+		if err != nil {
+			return err
+		}
+
 		shimPath, err := findShimBinary()
 		if err != nil {
 			return err
@@ -188,7 +196,6 @@ load dist/ from this checkout.`,
 			return fmt.Errorf("cannot determine home directory: %w", err)
 		}
 
-		extID, _ := cmd.Flags().GetString("extension-id")
 		devMode, _ := cmd.Flags().GetBool("dev")
 
 		// in dev mode, try to read local extension IDs for unpacked builds
@@ -228,7 +235,7 @@ load dist/ from this checkout.`,
 					}
 
 					manifestFile := filepath.Join(targetDir, reg.hostName+".json")
-					if err := os.WriteFile(manifestFile, data, 0o644); err != nil {
+					if err := writeManifest(manifestFile, data); err != nil {
 						fmt.Fprintf(os.Stderr, "warning: cannot write %s: %v\n", manifestFile, err)
 						continue
 					}
@@ -273,6 +280,60 @@ load dist/ from this checkout.`,
 	},
 }
 
+var chromeExtensionIDPattern = regexp.MustCompile(`^[a-p]{32}$`)
+
+// normalizeExtensionID accepts a Chromium extension ID or its chrome-extension:// origin, with or without the
+// trailing slash, and returns the bare ID; anything else would give Chrome an allowed_origins entry it rejects
+func normalizeExtensionID(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", nil
+	}
+	id := strings.TrimSuffix(strings.TrimPrefix(value, "chrome-extension://"), "/")
+	if !chromeExtensionIDPattern.MatchString(id) {
+		return "", fmt.Errorf("--extension-id %q is not a Chromium extension ID (32 letters a-p, as chrome://extensions shows it) "+
+			"or a chrome-extension://<id>/ origin", value)
+	}
+	return id, nil
+}
+
+// validChromeOrigin reports whether origin is exactly chrome-extension://<id>/, the only form Chrome accepts
+func validChromeOrigin(origin string) bool {
+	id, ok := strings.CutPrefix(origin, "chrome-extension://")
+	if !ok {
+		return false
+	}
+	id, ok = strings.CutSuffix(id, "/")
+	return ok && chromeExtensionIDPattern.MatchString(id)
+}
+
+// writeManifest replaces path with data without following a symlink at path: it refuses a non-regular target,
+// then writes a temp file in the same directory and renames it over the target
+func writeManifest(path string, data []byte) error {
+	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
+		return fmt.Errorf("refusing to replace %s: not a regular file", path)
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(0o644); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
 // buildChromeOrigins returns the allowed_origins list for a Chrome manifest: the
 // published ID when one exists, the explicit --extension-id, and in dev mode the
 // unpacked IDs found in browser profiles. Chrome has no wildcard origins.
@@ -284,13 +345,9 @@ func buildChromeOrigins(extID string, devMode bool, browser string, devChromeIDs
 		origins = append(origins, "chrome-extension://"+storeID+"/")
 	}
 
-	// explicit override
+	// explicit override, already normalized to a bare ID
 	if extID != "" && extID != storeID {
-		origin := extID
-		if !strings.HasPrefix(origin, "chrome-extension://") {
-			origin = "chrome-extension://" + origin + "/"
-		}
-		origins = append(origins, origin)
+		origins = append(origins, "chrome-extension://"+extID+"/")
 	}
 
 	if devMode {
@@ -519,7 +576,7 @@ func defaultManifestDirs(home, goos string, info browserInfo) []string {
 }
 
 func detectChromeProfileManifestDirs(browser string) ([]string, error) {
-	cmd := exec.Command("ps", "-axo", "command")
+	cmd := exec.Command("ps", "-axo", "uid=,command=")
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, err
@@ -533,10 +590,13 @@ func detectChromeProfileManifestDirs(browser string) ([]string, error) {
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}
-	return chromeProfileManifestDirsFromLines(browser, lines), nil
+	return chromeProfileManifestDirsFromLines(browser, os.Getuid(), lines), nil
 }
 
-func chromeProfileManifestDirsFromLines(browser string, lines []string) []string {
+// chromeProfileManifestDirsFromLines reads `ps -axo uid=,command=` lines. Only the current user's processes and
+// absolute --user-data-dir values count: another local user can start a process named like a browser with any
+// profile dir, and a relative dir would resolve against the installer's cwd.
+func chromeProfileManifestDirsFromLines(browser string, uid int, lines []string) []string {
 	markers := browserProcessMarkers(browser)
 	if len(markers) == 0 {
 		return nil
@@ -544,12 +604,16 @@ func chromeProfileManifestDirsFromLines(browser string, lines []string) []string
 
 	var dirs []string
 	for _, line := range lines {
-		lowerLine := strings.ToLower(line)
+		owner, command, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if !ok || owner != strconv.Itoa(uid) {
+			continue
+		}
+		lowerLine := strings.ToLower(command)
 		if !containsAny(lowerLine, markers) {
 			continue
 		}
-		userDataDir := extractUserDataDir(line)
-		if userDataDir == "" {
+		userDataDir := extractUserDataDir(command)
+		if userDataDir == "" || !filepath.IsAbs(userDataDir) {
 			continue
 		}
 		dirs = append(dirs, filepath.Join(userDataDir, "NativeMessagingHosts"))
@@ -751,7 +815,7 @@ func findShimBinary() (string, error) {
 }
 
 func init() {
-	installCmd.Flags().String("extension-id", "", "override extension ID (default: known LBCat IDs)")
+	installCmd.Flags().String("extension-id", "", "also trust this Chromium extension ID or chrome-extension://<id>/ origin (default: known LBcat IDs)")
 	installCmd.Flags().Bool("dev", false, "dev mode: accept unpacked extension IDs, read from dist/manifest.json")
 	rootCmd.AddCommand(installCmd, uninstallCmd)
 }

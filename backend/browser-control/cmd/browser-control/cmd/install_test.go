@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -76,9 +77,132 @@ func TestChromeProfileManifestDirsFromLines(t *testing.T) {
 		filepath.Clean(`/srv/ungoogled profile/NativeMessagingHosts`),
 	}
 
-	got := chromeProfileManifestDirsFromLines("chromium", lines)
+	got := chromeProfileManifestDirsFromLines("chromium", 501, withUID(501, lines))
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("chromeProfileManifestDirsFromLines() = %#v, want %#v", got, want)
+	}
+}
+
+// withUID prefixes command lines the way `ps -axo uid=,command=` prints them
+func withUID(uid int, lines []string) []string {
+	out := make([]string, len(lines))
+	for i, line := range lines {
+		out[i] = fmt.Sprintf("%5d %s", uid, line)
+	}
+	return out
+}
+
+// another local user can start a process named like a browser with any --user-data-dir; install must not write there
+func TestChromeProfileManifestDirsFromLinesSkipsOtherUsersAndRelativeDirs(t *testing.T) {
+	t.Parallel()
+
+	lines := []string{
+		`  502 /usr/bin/google-chrome --user-data-dir=/tmp/x`,
+		`  501 /usr/bin/google-chrome --user-data-dir=relative/profile`,
+		`  501 /usr/bin/google-chrome --user-data-dir=~/chrome`,
+		`  501 /usr/bin/google-chrome --user-data-dir=/home/me/chrome`,
+		`    0 /usr/bin/google-chrome --user-data-dir=/root/chrome`,
+		`garbage without a uid --user-data-dir=/tmp/y google-chrome`,
+	}
+	want := []string{filepath.Clean(`/home/me/chrome/NativeMessagingHosts`)}
+	if got := chromeProfileManifestDirsFromLines("chrome", 501, lines); !reflect.DeepEqual(got, want) {
+		t.Fatalf("chromeProfileManifestDirsFromLines() = %#v, want %#v", got, want)
+	}
+}
+
+func TestWriteManifestRefusesSymlinkTarget(t *testing.T) {
+	t.Parallel()
+
+	dir := filepath.Join(t.TempDir(), "NativeMessagingHosts")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	victim := filepath.Join(t.TempDir(), ".bashrc")
+	if err := os.WriteFile(victim, []byte("keep me\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(dir, "com.latentbyte.browser_control.json")
+	if err := os.Symlink(victim, target); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := writeManifest(target, []byte(`{"name":"x"}`)); err == nil {
+		t.Fatal("writeManifest wrote through a symlink")
+	}
+	if data, _ := os.ReadFile(victim); string(data) != "keep me\n" {
+		t.Fatalf("symlink target changed: %q", data)
+	}
+	if info, err := os.Lstat(target); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("symlink replaced: %v %v", info, err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Fatalf("temp files left behind: %v", entries)
+	}
+}
+
+func TestWriteManifestReplacesRegularFile(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	target := filepath.Join(dir, "com.latentbyte.browser_control.json")
+	if err := os.WriteFile(target, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeManifest(target, []byte("new")); err != nil {
+		t.Fatalf("writeManifest: %v", err)
+	}
+	info, err := os.Lstat(target)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o644 {
+		t.Fatalf("target = %v %v, want a 0644 regular file", info, err)
+	}
+	if data, _ := os.ReadFile(target); string(data) != "new" {
+		t.Fatalf("target = %q, want new", data)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Fatalf("temp files left behind: %v", entries)
+	}
+}
+
+func TestNormalizeExtensionID(t *testing.T) {
+	t.Parallel()
+
+	const id = "kahoajflpencacfboacdkmhldlehmbpa"
+	for _, in := range []string{"", id, "chrome-extension://" + id, "chrome-extension://" + id + "/", " " + id + " "} {
+		want := id
+		if in == "" {
+			want = ""
+		}
+		got, err := normalizeExtensionID(in)
+		if err != nil || got != want {
+			t.Errorf("normalizeExtensionID(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{
+		"explicitid",
+		"KAHOAJFLPENCACFBOACDKMHLDLEHMBPA",
+		"kahoajflpencacfboacdkmhldlehmbpq",
+		id + "a",
+		"chrome-extension://" + id + "/x",
+		"chrome-extension://short/",
+		"lbcat@latentbyte.com",
+	} {
+		if got, err := normalizeExtensionID(in); err == nil {
+			t.Errorf("normalizeExtensionID(%q) = %q, want an error", in, got)
+		}
+	}
+}
+
+func TestInstallRejectsBadExtensionID(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if err := installCmd.Flags().Set("extension-id", "not-an-id"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = installCmd.Flags().Set("extension-id", "") })
+	err := installCmd.RunE(installCmd, nil)
+	if err == nil || !strings.Contains(err.Error(), "--extension-id") {
+		t.Fatalf("install error = %v, want a --extension-id error", err)
 	}
 }
 
@@ -94,7 +218,7 @@ func TestChromeProfileManifestDirsFromLinesIgnoresOtherBrowsers(t *testing.T) {
 		filepath.Clean(`/Users/test/chrome/NativeMessagingHosts`),
 	}
 
-	got := chromeProfileManifestDirsFromLines("chrome", lines)
+	got := chromeProfileManifestDirsFromLines("chrome", 501, withUID(501, lines))
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("chromeProfileManifestDirsFromLines() = %#v, want %#v", got, want)
 	}
@@ -113,7 +237,7 @@ func TestChromeProfileManifestDirsFromLinesComet(t *testing.T) {
 		filepath.Clean(`/Users/test/comet/NativeMessagingHosts`),
 	}
 
-	got := chromeProfileManifestDirsFromLines("comet", lines)
+	got := chromeProfileManifestDirsFromLines("comet", 501, withUID(501, lines))
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("chromeProfileManifestDirsFromLines() = %#v, want %#v", got, want)
 	}
@@ -179,8 +303,9 @@ func TestBuildChromeOriginsOnlyTrustsLBcatIDs(t *testing.T) {
 		}
 	}
 
-	got := buildChromeOrigins("explicitid", true, "chrome", []string{"devid", "explicitid"}, reg)
-	want := []string{"chrome-extension://kahoajflpencacfboacdkmhldlehmbpa/", "chrome-extension://explicitid/", "chrome-extension://devid/"}
+	const explicit, dev = "abcdefghijklmnopabcdefghijklmnop", "ponmlkjihgfedcbaponmlkjihgfedcba"
+	got := buildChromeOrigins(explicit, true, "chrome", []string{dev, explicit}, reg)
+	want := []string{"chrome-extension://kahoajflpencacfboacdkmhldlehmbpa/", "chrome-extension://" + explicit + "/", "chrome-extension://" + dev + "/"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("buildChromeOrigins() = %#v, want %#v", got, want)
 	}
