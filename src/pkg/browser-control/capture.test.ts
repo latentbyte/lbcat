@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureNativeTab } from "./capture";
+import { startNativeTabOperations, stopNativeTabOperations } from "./tab-operation";
 
 describe("原生标签截图区域", () => {
   const captureTab = vi.fn();
@@ -260,5 +261,44 @@ describe("前台截图回退契约", () => {
     expect(listeners.size).toBe(0);
     expect({ scrollX, scrollY }).toEqual({ scrollX: 75, scrollY: 230 });
     expect(activeTab).toBe(102);
+  });
+});
+
+describe("截图绑定文档", () => {
+  afterEach(() => {
+    stopNativeTabOperations();
+    vi.unstubAllGlobals();
+  });
+
+  it("访问检查后主文档提交时拒绝截图，避免截到新文档", async () => {
+    let committed!: (info: { tabId: number; frameId: number }) => void;
+    let releaseCapture!: (dataUrl: string) => void;
+    const captureTab = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          releaseCapture = resolve;
+        })
+    );
+    vi.stubGlobal("chrome", {
+      tabs: { captureTab, onRemoved: { addListener: vi.fn(), removeListener: vi.fn() } },
+      scripting: { executeScript: vi.fn(async () => [{ result: { x: 0, y: 0, width: 10, height: 10 } }]) },
+      webNavigation: {
+        onCommitted: {
+          addListener: (fn: typeof committed) => {
+            committed = fn;
+          },
+          removeListener: vi.fn(),
+        },
+      },
+    });
+    startNativeTabOperations();
+    const validateAccess = vi.fn(async () => undefined);
+    const capture = captureNativeTab(401, {}, validateAccess);
+    const rejected = expect(capture).rejects.toMatchObject({ code: "TAB_DOCUMENT_CHANGED" });
+    await vi.waitFor(() => expect(captureTab).toHaveBeenCalled(), { interval: 1 });
+    expect(validateAccess).toHaveBeenCalledTimes(1);
+    committed({ tabId: 401, frameId: 0 });
+    releaseCapture("data:image/png;base64,blocked");
+    await rejected;
   });
 });

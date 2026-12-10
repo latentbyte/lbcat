@@ -13,6 +13,8 @@ import {
 } from "./native-messaging";
 import type { NativeScriptStatus } from "./native-messaging";
 import type { ScriptService } from "./script";
+import { ScriptCodeDAO, ScriptDAO, SCRIPT_STATUS_DISABLE, SCRIPT_STATUS_ENABLE } from "@App/app/repo/scripts";
+import { prepareScriptByCode } from "@App/pkg/utils/script";
 import { withNativeWindowOperation } from "@App/pkg/browser-control/capture";
 import { clearTabActivations, consumeTabActivation } from "@App/pkg/browser-control/activation-source";
 import { agentNotesService } from "@App/pkg/browser-control/agent-notes";
@@ -1152,6 +1154,83 @@ describe("原生消息并发控制", () => {
       await request("push-plain", "script.push", { code });
       expect(tabsReload).toHaveBeenCalledTimes(1);
       expect(responseOf("push-plain").data).not.toHaveProperty("reloadedTabs");
+    });
+
+    describe("脚本安装遵守域名规则", () => {
+      const scriptCode = (name: string, ...meta: string[]) => `// ==UserScript==
+// @name ${name}
+// @namespace bctl
+${meta.map((line) => `// ${line}`).join("\n")}
+// ==/UserScript==
+`;
+      let installScript: ReturnType<typeof vi.fn>;
+      let enableScript: ReturnType<typeof vi.fn>;
+
+      beforeEach(async () => {
+        installScript = vi.fn(async () => ({ update: false, updatetime: 0 }));
+        enableScript = vi.fn(async () => undefined);
+        initNativeMessaging({ installScript, enableScript } as unknown as ScriptService);
+        await chrome.storage.local.set({ [DOMAIN_RULES_KEY]: { mode: "blocklist", rules: ["mail.example.com"] } });
+      });
+
+      it("创建 @match 命中拦截主机的脚本被拒绝且不安装", async () => {
+        const code = scriptCode("blocked-match", "@match https://mail.example.com/*", "@grant GM_setValue");
+        await request("create-blocked", "script.create", { code });
+        const { error } = responseOf("create-blocked");
+        expect(error.code).toBe("DOMAIN_BLOCKED");
+        expect(error.message).toContain("@match https://mail.example.com/*");
+        expect(error.message).toContain('"mail.example.com"');
+        expect(installScript).not.toHaveBeenCalled();
+
+        await request("create-ok", "script.create", { code: scriptCode("ok", "@match https://news.test/*") });
+        expect(responseOf("create-ok").error).toBeUndefined();
+        expect(installScript).toHaveBeenCalledTimes(1);
+      });
+
+      it("推送 @connect 命中拦截主机的脚本被拒绝", async () => {
+        const code = scriptCode("blocked-connect", "@match https://news.test/*", "@connect mail.example.com");
+        await request("push-connect", "script.push", { code });
+        expect(responseOf("push-connect").error).toMatchObject({ code: "DOMAIN_BLOCKED" });
+        expect(responseOf("push-connect").error.message).toContain("@connect mail.example.com");
+        expect(installScript).not.toHaveBeenCalled();
+      });
+
+      it("允许名单之外的脚本被拒绝，更新同样检查", async () => {
+        await chrome.storage.local.set({ [DOMAIN_RULES_KEY]: { mode: "allowlist", rules: ["*.example.com"] } });
+        const original = scriptCode("allow", "@match https://example.com/*");
+        const { script } = await prepareScriptByCode(original, "test");
+        await new ScriptDAO().save(script);
+        await new ScriptCodeDAO().save({ uuid: script.uuid, code: original });
+        await request("update-miss", "script.update", {
+          uuid: script.uuid,
+          code: scriptCode("allow", "@match https://news.test/*"),
+        });
+        expect(responseOf("update-miss").error).toMatchObject({ code: "DOMAIN_BLOCKED" });
+        expect(responseOf("update-miss").error.message).toContain("outside the LBcat domain allowlist");
+        expect(installScript).not.toHaveBeenCalled();
+
+        await request("update-hit", "script.update", {
+          uuid: script.uuid,
+          code: scriptCode("allow", "@match https://api.example.com/*"),
+        });
+        expect(responseOf("update-hit").error).toBeUndefined();
+        expect(installScript).toHaveBeenCalledTimes(1);
+      });
+
+      it("启用命中拦截主机的脚本被拒绝，停用不受限制", async () => {
+        const { script } = await prepareScriptByCode(scriptCode("toggle", "@match https://mail.example.com/*"), "test");
+        await new ScriptDAO().save({ ...script, status: SCRIPT_STATUS_DISABLE });
+        await request("enable", "script.toggle", { uuid: script.uuid, enabled: true });
+        expect(responseOf("enable").error).toMatchObject({ code: "DOMAIN_BLOCKED" });
+        await request("enable-flip", "script.toggle", { uuid: script.uuid });
+        expect(responseOf("enable-flip").error).toMatchObject({ code: "DOMAIN_BLOCKED" });
+        expect(enableScript).not.toHaveBeenCalled();
+
+        await new ScriptDAO().save({ ...script, status: SCRIPT_STATUS_ENABLE });
+        await request("disable", "script.toggle", { uuid: script.uuid, enabled: false });
+        expect(responseOf("disable").data).toEqual({ uuid: script.uuid, enabled: false });
+        expect(enableScript).toHaveBeenCalledWith({ uuid: script.uuid, enable: false });
+      });
     });
 
     it("无 debugger 时调整代理窗口使页面视口达到目标尺寸，重置后恢复原窗口", async () => {

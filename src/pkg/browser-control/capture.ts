@@ -122,8 +122,10 @@ export function captureNativeTab(
 ): Promise<NativeScreenshot> {
   return withNativeTabOperation(
     tabId,
-    async () => {
+    async (operation) => {
       await validateAccess?.();
+      // 访问检查后主文档提交（例如跳到被拦截的站点）时放弃截图，与页面命令一致
+      operation.bindToDocument();
       const tabs = chrome.tabs as CaptureTabs;
       const clipped = Boolean(options.selector || options.fullPage || options.region);
       const format = options.format ?? "png";

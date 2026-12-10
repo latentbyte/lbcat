@@ -18,7 +18,13 @@ import {
 } from "@App/pkg/browser-control/capture";
 import { agentWindowService, BrowserControlScopeError, type AgentTabView } from "@App/pkg/browser-control/agent-window";
 import { BrowserControlError } from "@App/pkg/browser-control/errors";
-import { checkUrl, consumeAllowance, loadDomainRules, recordBlock } from "@App/pkg/browser-control/domain-policy";
+import {
+  checkScriptHosts,
+  checkUrl,
+  consumeAllowance,
+  loadDomainRules,
+  recordBlock,
+} from "@App/pkg/browser-control/domain-policy";
 import { dropZenPinnedMirrors } from "@App/pkg/browser-control/zen-pinned";
 import {
   consumeTabActivation,
@@ -769,6 +775,22 @@ async function nativeNavigate(
   );
 }
 
+// 脚本以用户身份在匹配页面运行，安装、更新与启用前按域名规则检查它能触达的主机；
+// 已安装的脚本不随规则变更停用
+async function assertScriptHostsAllowed(script: Script): Promise<void> {
+  const patterns = scriptURLPatternResults({
+    metadata: getCombinedMeta(script.metadata, script.selfMetadata || {}),
+    originalMetadata: script.metadata,
+  })?.scriptUrlPatterns;
+  const check = checkScriptHosts(patterns ?? [], script.metadata.connect ?? [], await loadDomainRules());
+  if (check.allowed) return;
+  const reason = check.rule
+    ? `hits LBcat domain rule "${check.rule}"`
+    : `reaches ${check.host}, outside the LBcat domain allowlist`;
+  const scope = check.host === "every site" ? "; narrow it to specific hosts" : "";
+  throw new BrowserControlError("DOMAIN_BLOCKED", `script ${check.source} ${reason}${scope}`);
+}
+
 // 重新加载会话可访问且匹配脚本规则的标签，让推送的新版本立即生效
 async function reloadScriptTabs(args: Record<string, unknown>, script: Script): Promise<number[]> {
   const patterns = scriptURLPatternResults({
@@ -1457,6 +1479,7 @@ const handlers: Record<string, Handler> = {
     const code = args["code"] as string | undefined;
     if (!code) throw new Error("code is required");
     const { script, oldScript } = await prepareScriptByCode(code, "browser-control");
+    await assertScriptHostsAllowed(script);
     await scriptService.installScript({ script, code, upsertBy: "user" });
     return { data: { uuid: script.uuid, isNew: !oldScript } };
   },
@@ -1471,6 +1494,7 @@ const handlers: Record<string, Handler> = {
     const existing = await scriptDAO.get(uuid);
     if (!existing) throw new Error(`script not found: ${uuid}`);
     const { script } = await prepareScriptByCode(code, "browser-control", uuid);
+    await assertScriptHostsAllowed(script);
     await scriptService.installScript({ script, code, upsertBy: "user" });
     return { data: { uuid: script.uuid, isNew: false } };
   },
@@ -1494,6 +1518,7 @@ const handlers: Record<string, Handler> = {
     const script = await scriptDAO.get(uuid);
     if (!script) throw new Error(`script not found: ${uuid}`);
     const enable = args["enabled"] != null ? Boolean(args["enabled"]) : script.status !== SCRIPT_STATUS_ENABLE;
+    if (enable) await assertScriptHostsAllowed(script);
     await scriptService.enableScript({ uuid, enable });
     return { data: { uuid, enabled: enable } };
   },
@@ -1505,6 +1530,7 @@ const handlers: Record<string, Handler> = {
     if (!code) throw new Error("code is required");
     // prepareScriptByCode resolves uuid via findByNameAndNamespace when uuid is omitted
     const { script, oldScript } = await prepareScriptByCode(code, "browser-control");
+    await assertScriptHostsAllowed(script);
     await scriptService.installScript({ script, code, upsertBy: "user" });
     const reloadedTabs = args.reloadTabs ? await reloadScriptTabs(args, script) : undefined;
     return { data: { uuid: script.uuid, isNew: !oldScript, ...(reloadedTabs ? { reloadedTabs } : {}) } };

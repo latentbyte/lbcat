@@ -1,3 +1,5 @@
+import { RuleType, type URLRuleEntry } from "@App/pkg/utils/url_matcher";
+
 // 代理域名规则：在用户真实配置文件里限制代理能访问的站点（邮箱、银行、生产控制台等）
 export const DOMAIN_RULES_KEY = "browserControl.domainRules";
 
@@ -90,6 +92,97 @@ export function checkUrl(url: string, settings: DomainRules): DomainCheck {
   const hit = parseDomainRules(settings.rules).patterns.find((pattern) => matches(pattern, host, port));
   if (settings.mode === "allowlist") return hit ? { allowed: true, host, rule: hit.source } : { allowed: false, host };
   return hit ? { allowed: false, host, rule: hit.source } : { allowed: true, host };
+}
+
+// 脚本可触达的主机：all 为所有站点；wildcard 为该主机及其子域
+type ScriptHost = { source: string; all: true } | { source: string; all: false; host: string; wildcard: boolean };
+export type ScriptHostCheck = { allowed: true } | { allowed: false; source: string; host: string; rule?: string };
+
+const WEB_SCHEMES = new Set(["http", "https", "*"]);
+
+// match 的主机：空串为所有主机，前导点为通配域名；无法识别的主机按所有站点处理
+function matchHost(source: string, scheme: string, host: string): ScriptHost | null {
+  if (!WEB_SCHEMES.has(scheme)) return null;
+  if (!host) return { source, all: true };
+  const wildcard = host.startsWith(".");
+  const normalized = normalizeHost(wildcard ? host.slice(1) : host);
+  return normalized ? { source, all: false, host: normalized, wildcard } : { source, all: true };
+}
+
+// glob 的 * 与 ? 可跨越 /，只有「scheme://主机/」整段是字面量时才能确定主机；字面量的非网页协议匹配不到网页
+function globHost(source: string, glob: string): ScriptHost | null {
+  const literal = /^([a-z][a-z0-9+.-]*):\/\/([^/*?]*)\//i.exec(glob);
+  if (!literal) return { source, all: true };
+  const scheme = literal[1].toLowerCase();
+  if (scheme !== "http" && scheme !== "https") return null;
+  const host = normalizeHost(literal[2].replace(/:\d*$/, ""));
+  return host ? { source, all: false, host, wildcard: false } : { source, all: true };
+}
+
+function scriptHosts(patterns: URLRuleEntry[], connects: string[]): ScriptHost[] {
+  const hosts: Array<ScriptHost | null> = [];
+  // @exclude 不缩小范围：按包含规则判断，宁可多拦
+  for (const entry of patterns) {
+    const source = `@${entry.ruleTag} ${entry.patternString}`;
+    if (entry.ruleType === RuleType.MATCH_INCLUDE) {
+      const [scheme, host] = entry.ruleContent as string[];
+      hosts.push(matchHost(source, scheme, host));
+    } else if (entry.ruleType === RuleType.GLOB_INCLUDE) {
+      hosts.push(globHost(source, entry.patternString));
+    } else if (entry.ruleType === RuleType.REGEX_INCLUDE) {
+      hosts.push({ source, all: true });
+    }
+  }
+  // 与 getConnectMatched 一致：* 放行所有，self 只放行脚本所在页面，其余值放行该主机及其子域；
+  // 不是主机名的值永远匹配不到请求，忽略
+  for (const value of connects) {
+    const source = `@connect ${value}`;
+    const connect = value.trim().toLowerCase();
+    if (connect === "*") hosts.push({ source, all: true });
+    else if (connect !== "self") {
+      const host = normalizeHost(connect);
+      if (host) hosts.push({ source, all: false, host, wildcard: true });
+    }
+  }
+  return hosts.filter((host): host is ScriptHost => host !== null);
+}
+
+const within = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
+
+// match 与 @connect 不限端口，因此拦截规则的端口不缩小重叠范围
+function overlaps(target: ScriptHost, rule: DomainPattern): boolean {
+  if (target.all) return true;
+  if (rule.wildcard && within(target.host, rule.host)) return true;
+  if (target.wildcard) return within(rule.host, target.host);
+  return target.host === rule.host;
+}
+
+// 允许名单规则须覆盖脚本可触达的全部主机；带端口的规则覆盖不了不限端口的匹配
+function covers(rule: DomainPattern, target: ScriptHost): boolean {
+  if (target.all || rule.port) return false;
+  if (target.wildcard) return rule.wildcard && within(target.host, rule.host);
+  return rule.wildcard ? within(target.host, rule.host) : target.host === rule.host;
+}
+
+function describeHost(target: ScriptHost): string {
+  if (target.all) return "every site";
+  return target.wildcard ? `*.${target.host}` : target.host;
+}
+
+// 安装或启用脚本前检查 @match/@include/@connect 能触达的主机：脚本以用户身份在页面运行，
+// 不能借此绕过域名规则读取被拦截的站点
+export function checkScriptHosts(patterns: URLRuleEntry[], connects: string[], settings: DomainRules): ScriptHostCheck {
+  const rules = parseDomainRules(settings.rules).patterns;
+  for (const target of scriptHosts(patterns, connects)) {
+    if (settings.mode === "allowlist") {
+      if (!rules.some((rule) => covers(rule, target)))
+        return { allowed: false, source: target.source, host: describeHost(target) };
+      continue;
+    }
+    const hit = rules.find((rule) => overlaps(target, rule));
+    if (hit) return { allowed: false, source: target.source, host: describeHost(target), rule: hit.source };
+  }
+  return { allowed: true };
 }
 
 export function sanitizeDomainRules(value: unknown): DomainRules {
