@@ -778,17 +778,20 @@ async function nativeNavigate(
 // 脚本以用户身份在匹配页面运行，安装、更新与启用前按域名规则检查它能触达的主机；
 // 已安装的脚本不随规则变更停用
 async function assertScriptHostsAllowed(script: Script): Promise<void> {
-  const patterns = scriptURLPatternResults({
-    metadata: getCombinedMeta(script.metadata, script.selfMetadata || {}),
-    originalMetadata: script.metadata,
-  })?.scriptUrlPatterns;
-  const check = checkScriptHosts(patterns ?? [], script.metadata.connect ?? [], await loadDomainRules());
+  // 用户在设置里改写的 @match/@include 生效；@connect 运行时只读脚本自身元数据
+  const meta = getCombinedMeta(script.metadata, script.selfMetadata || {});
+  const check = checkScriptHosts(
+    { match: meta.match, include: meta.include, connect: script.metadata.connect },
+    await loadDomainRules()
+  );
   if (check.allowed) return;
-  const reason = check.rule
-    ? `hits LBcat domain rule "${check.rule}"`
-    : `reaches ${check.host}, outside the LBcat domain allowlist`;
-  const scope = check.host === "every site" ? "; narrow it to specific hosts" : "";
-  throw new BrowserControlError("DOMAIN_BLOCKED", `script ${check.source} ${reason}${scope}`);
+  let reason: string;
+  if (!check.rule) reason = `reaches ${check.host}, outside the LBcat domain allowlist`;
+  else if (check.host === "every site")
+    reason = `reaches every site, including "${check.rule}" blocked by LBcat domain rules`;
+  else reason = `reaches ${check.host}, blocked by LBcat domain rule "${check.rule}"`;
+  const narrow = check.host === "every site" ? "; narrow it to specific hosts" : "";
+  throw new BrowserControlError("DOMAIN_BLOCKED", `script ${check.source} ${reason}${narrow}`);
 }
 
 // 重新加载会话可访问且匹配脚本规则的标签，让推送的新版本立即生效

@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { extractUrlPatterns } from "@App/pkg/utils/url_matcher";
 import {
   allowOnce,
   checkScriptHosts,
@@ -177,106 +176,142 @@ describe("checkUrl", () => {
 });
 
 describe("checkScriptHosts", () => {
-  const meta = (...lines: string[]) => extractUrlPatterns(lines);
+  const meta = (...lines: string[]) => lines;
+  // 按元数据行拆出 @match/@include；@exclude 行不传入，检查只看包含规则
+  const checkHosts = (lines: string[], connect: string[], rules: DomainRules) => {
+    const tagged = (tag: string) =>
+      lines.filter((line) => line.startsWith(`@${tag} `)).map((line) => line.slice(tag.length + 2));
+    return checkScriptHosts({ match: tagged("match"), include: tagged("include"), connect }, rules);
+  };
 
   it("拦截名单命中 @match 主机时拒绝并指出规则", () => {
-    expect(checkScriptHosts(meta("@match https://mail.example.com/*"), [], block("mail.example.com"))).toEqual({
+    expect(checkHosts(meta("@match https://mail.example.com/*"), [], block("mail.example.com"))).toEqual({
       allowed: false,
       source: "@match https://mail.example.com/*",
       host: "mail.example.com",
       rule: "mail.example.com",
     });
-    expect(checkScriptHosts(meta("@match https://news.test/*"), [], block("mail.example.com")).allowed).toBe(true);
+    expect(checkHosts(meta("@match https://news.test/*"), [], block("mail.example.com")).allowed).toBe(true);
   });
 
   it("通配 @match 与子域规则、通配规则与子域 @match 互相重叠", () => {
-    expect(checkScriptHosts(meta("@match https://*.example.com/*"), [], block("mail.example.com"))).toMatchObject({
+    expect(checkHosts(meta("@match https://*.example.com/*"), [], block("mail.example.com"))).toMatchObject({
       allowed: false,
       host: "*.example.com",
       rule: "mail.example.com",
     });
-    expect(checkScriptHosts(meta("@match https://mail.example.com/*"), [], block("*.example.com"))).toMatchObject({
+    expect(checkHosts(meta("@match https://mail.example.com/*"), [], block("*.example.com"))).toMatchObject({
       allowed: false,
       rule: "*.example.com",
     });
-    expect(checkScriptHosts(meta("@match https://*.example.com/*"), [], block("*.mail.example.com")).allowed).toBe(
-      false
-    );
-    expect(checkScriptHosts(meta("@match https://*.other.com/*"), [], block("*.example.com")).allowed).toBe(true);
+    expect(checkHosts(meta("@match https://*.example.com/*"), [], block("*.mail.example.com")).allowed).toBe(false);
+    expect(checkHosts(meta("@match https://*.other.com/*"), [], block("*.example.com")).allowed).toBe(true);
   });
 
   it("带端口的拦截规则也拦截同主机的 @match（match 不限端口）", () => {
-    expect(checkScriptHosts(meta("@match http://localhost/*"), [], block("localhost:3000")).allowed).toBe(false);
+    expect(checkHosts(meta("@match http://localhost/*"), [], block("localhost:3000")).allowed).toBe(false);
   });
 
   it("匹配所有站点的脚本在拦截名单非空时被拒绝，@exclude 不能豁免", () => {
     for (const line of ["@match *://*/*", "@match *", "@include *", "@include /mail\\.example\\.com/"]) {
       expect(
-        checkScriptHosts(meta(line, "@exclude https://mail.example.com/*"), [], block("mail.example.com"))
+        checkHosts(meta(line, "@exclude https://mail.example.com/*"), [], block("mail.example.com"))
       ).toMatchObject({
         allowed: false,
         host: "every site",
         rule: "mail.example.com",
       });
     }
-    expect(checkScriptHosts(meta("@match *://*/*"), [], block()).allowed).toBe(true);
-    expect(checkScriptHosts(meta("@match *://*/*"), [], block("# comment", "")).allowed).toBe(true);
+    expect(checkHosts(meta("@match *://*/*"), [], block()).allowed).toBe(true);
+    expect(checkHosts(meta("@match *://*/*"), [], block("# comment", "")).allowed).toBe(true);
   });
 
   it("@include glob 的主机部分含通配时按所有站点处理", () => {
     // glob 的 * 可跨越 /，https://*.example.com/* 也能匹配 https://evil.test/x.example.com/
-    expect(checkScriptHosts(meta("@include https://*.example.com/*"), [], block("evil.test"))).toMatchObject({
+    expect(checkHosts(meta("@include https://*.example.com/*"), [], block("evil.test"))).toMatchObject({
       allowed: false,
       host: "every site",
     });
-    expect(checkScriptHosts(meta("@include *mail.example.com*"), [], block("mail.example.com")).allowed).toBe(false);
-    expect(checkScriptHosts(meta("@include https://mail.example.com/*"), [], block("mail.example.com"))).toMatchObject({
+    expect(checkHosts(meta("@include *mail.example.com*"), [], block("mail.example.com")).allowed).toBe(false);
+    expect(checkHosts(meta("@include https://mail.example.com/*"), [], block("mail.example.com"))).toMatchObject({
       allowed: false,
       source: "@include https://mail.example.com/*",
     });
-    expect(checkScriptHosts(meta("@include https://news.test/a*"), [], block("mail.example.com")).allowed).toBe(true);
+    expect(checkHosts(meta("@include https://news.test/a*"), [], block("mail.example.com")).allowed).toBe(true);
   });
 
   it("拦截名单命中 @connect 时拒绝，@connect * 视为所有站点，self 忽略", () => {
-    expect(
-      checkScriptHosts(meta("@match https://news.test/*"), ["Mail.Example.com"], block("mail.example.com"))
-    ).toEqual({
+    expect(checkHosts(meta("@match https://news.test/*"), ["Mail.Example.com"], block("mail.example.com"))).toEqual({
       allowed: false,
       source: "@connect Mail.Example.com",
       host: "*.mail.example.com",
       rule: "mail.example.com",
     });
     // @connect example.com 也放行其子域，因此与 mail.example.com 规则重叠
-    expect(checkScriptHosts([], ["example.com"], block("mail.example.com")).allowed).toBe(false);
-    expect(checkScriptHosts([], ["*"], block("mail.example.com"))).toMatchObject({
+    expect(checkHosts([], ["example.com"], block("mail.example.com")).allowed).toBe(false);
+    expect(checkHosts([], ["*"], block("mail.example.com"))).toMatchObject({
       allowed: false,
       host: "every site",
     });
-    expect(checkScriptHosts([], ["self", "news.test"], block("mail.example.com")).allowed).toBe(true);
+    expect(checkHosts([], ["self", "news.test"], block("mail.example.com")).allowed).toBe(true);
   });
 
   it("允许名单要求每个主机都被覆盖", () => {
-    expect(checkScriptHosts(meta("@match https://news.test/*"), [], allow("example.com"))).toEqual({
+    expect(checkHosts(meta("@match https://news.test/*"), [], allow("example.com"))).toEqual({
       allowed: false,
       source: "@match https://news.test/*",
       host: "news.test",
     });
+    expect(checkHosts(meta("@match https://example.com/*"), ["api.example.com"], allow("example.com")).allowed).toBe(
+      false
+    );
     expect(
-      checkScriptHosts(meta("@match https://example.com/*"), ["api.example.com"], allow("example.com")).allowed
-    ).toBe(false);
-    expect(
-      checkScriptHosts(meta("@match https://*.example.com/*"), ["api.example.com"], allow("*.example.com")).allowed
+      checkHosts(meta("@match https://*.example.com/*"), ["api.example.com"], allow("*.example.com")).allowed
     ).toBe(true);
-    expect(checkScriptHosts(meta("@match https://*.example.com/*"), [], allow("example.com")).allowed).toBe(false);
-    expect(checkScriptHosts(meta("@match https://example.com/*"), [], allow("example.com:8080")).allowed).toBe(false);
-    expect(checkScriptHosts(meta("@match *://*/*"), [], allow("*.example.com")).allowed).toBe(false);
-    expect(checkScriptHosts(meta("@match https://example.com/*"), [], allow()).allowed).toBe(false);
+    expect(checkHosts(meta("@match https://*.example.com/*"), [], allow("example.com")).allowed).toBe(false);
+    expect(checkHosts(meta("@match https://example.com/*"), [], allow("example.com:8080")).allowed).toBe(false);
+    expect(checkHosts(meta("@match *://*/*"), [], allow("*.example.com")).allowed).toBe(false);
+    expect(checkHosts(meta("@match https://example.com/*"), [], allow()).allowed).toBe(false);
+  });
+
+  it("@connect self 覆盖脚本页面主机及其子域", () => {
+    // self 放行页面主机的子域请求：example.com 页面可请求 mail.example.com
+    expect(checkHosts(meta("@match https://example.com/*"), ["self"], block("mail.example.com"))).toEqual({
+      allowed: false,
+      source: "@connect self",
+      host: "*.example.com",
+      rule: "mail.example.com",
+    });
+    expect(checkHosts(meta("@match https://example.com/*"), ["self"], allow("example.com")).allowed).toBe(false);
+    expect(checkHosts(meta("@match https://example.com/*"), ["self"], allow("*.example.com")).allowed).toBe(true);
+    expect(checkHosts(meta("@include /example/"), ["self"], allow("*.example.com"))).toMatchObject({
+      allowed: false,
+      source: "@include /example/",
+    });
+    expect(checkHosts([], ["self"], block("mail.example.com")).allowed).toBe(true);
+  });
+
+  it("空的或无法解析的 @connect 按所有站点处理", () => {
+    // 空值经后缀匹配可命中任意以点结尾的主机
+    for (const value of ["", " ", "a*b.test"]) {
+      expect(checkHosts([], [value], block("mail.example.com"))).toMatchObject({ allowed: false, host: "every site" });
+    }
+  });
+
+  it("拒绝原因引用脚本原文而非改写后的模式", () => {
+    expect(checkHosts(meta("@match http*://mail.example.com/*"), [], block("mail.example.com"))).toMatchObject({
+      source: "@match http*://mail.example.com/*",
+    });
+    expect(checkHosts(meta("@include https://mail.example.tld/*"), [], block("mail.example.com"))).toMatchObject({
+      source: "@include https://mail.example.tld/*",
+      host: "every site",
+    });
   });
 
   it("非 http(s) 的匹配与无匹配的脚本不受限制", () => {
-    expect(checkScriptHosts(meta("@match file:///home/*"), [], allow()).allowed).toBe(true);
-    expect(checkScriptHosts(meta("@include file:///*"), [], allow()).allowed).toBe(true);
-    expect(checkScriptHosts([], [], allow()).allowed).toBe(true);
+    expect(checkHosts(meta("@match file:///home/*"), [], allow()).allowed).toBe(true);
+    expect(checkHosts(meta("@include file:///*"), [], allow()).allowed).toBe(true);
+    expect(checkHosts([], [], allow()).allowed).toBe(true);
   });
 });
 

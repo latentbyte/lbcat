@@ -502,14 +502,14 @@ blanket permission from an exception or widen the ID after access fails.
 
 ## Userscripts and operations
 
-Userscripts are managed with `bctl script` (see `bctl script --help`). Script management is a separate,
-profile-wide operation; window/session confinement does not isolate its effects. Domain rules do apply:
-`script create`, `update`, `push` (so `push-all` and `watch`) and `toggle` on refuse with `DOMAIN_BLOCKED`, naming
-the line and rule, when an `@match`, `@include` or `@connect` host hits a blocked site or falls outside the
-allowlist. `@exclude` does not exempt a host, and an all-sites pattern (`*://*/*`, a regex `@include`, a glob with
-a wildcard host, `@connect *`) is refused under any rule; narrow it to the hosts the script needs. Do not ask the
-user to weaken the rules. The check runs at install and enable time only; changing the rules later does not
-disable scripts already installed.
+Userscripts are managed with `bctl script` (see `bctl script --help`). Script management is a separate, profile-wide
+operation; window/session confinement does not isolate its effects. Domain rules do apply: `script create`,
+`update`, `push` (so `push-all` and `watch`) and `toggle` on refuse with `DOMAIN_BLOCKED`, naming the line and rule,
+when an `@match`, `@include` or `@connect` host hits a blocked site or falls outside the allowlist (`@connect self`
+counts as each matched host and its subdomains). `@exclude` does not exempt a host, and an all-sites pattern
+(`*://*/*`, a regex `@include`, a glob with a wildcard host, `@connect *`) is refused under any rule; narrow it to
+the hosts the script needs. Do not ask the user to weaken the rules. The check runs at install and enable time only;
+changing the rules later does not disable scripts already installed.
 
 If installed, enabled scripts do not run on matching pages, run `bctl script status` (read-only) before debugging
 script code. It shows the injection backend, the global enable switch, registration state and counts, and whether the

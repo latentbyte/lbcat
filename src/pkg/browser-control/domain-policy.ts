@@ -1,4 +1,4 @@
-import { RuleType, type URLRuleEntry } from "@App/pkg/utils/url_matcher";
+import { extractUrlPatterns, RuleType } from "@App/pkg/utils/url_matcher";
 
 // 代理域名规则：在用户真实配置文件里限制代理能访问的站点（邮箱、银行、生产控制台等）
 export const DOMAIN_RULES_KEY = "browserControl.domainRules";
@@ -119,32 +119,40 @@ function globHost(source: string, glob: string): ScriptHost | null {
   return host ? { source, all: false, host, wildcard: false } : { source, all: true };
 }
 
-function scriptHosts(patterns: URLRuleEntry[], connects: string[]): ScriptHost[] {
-  const hosts: Array<ScriptHost | null> = [];
-  // @exclude 不缩小范围：按包含规则判断，宁可多拦
-  for (const entry of patterns) {
-    const source = `@${entry.ruleTag} ${entry.patternString}`;
-    if (entry.ruleType === RuleType.MATCH_INCLUDE) {
-      const [scheme, host] = entry.ruleContent as string[];
-      hosts.push(matchHost(source, scheme, host));
-    } else if (entry.ruleType === RuleType.GLOB_INCLUDE) {
-      hosts.push(globHost(source, entry.patternString));
-    } else if (entry.ruleType === RuleType.REGEX_INCLUDE) {
-      hosts.push({ source, all: true });
-    }
+export type ScriptHostMeta = { match?: string[]; include?: string[]; connect?: string[] };
+
+function pageHost(tag: "match" | "include", value: string): ScriptHost | null {
+  const source = `@${tag} ${value}`;
+  const [entry] = extractUrlPatterns([source]);
+  if (!entry) return null;
+  if (entry.ruleType === RuleType.MATCH_INCLUDE) {
+    const [scheme, host] = entry.ruleContent as string[];
+    return matchHost(source, scheme, host);
   }
-  // 与 getConnectMatched 一致：* 放行所有，self 只放行脚本所在页面，其余值放行该主机及其子域；
-  // 不是主机名的值永远匹配不到请求，忽略
-  for (const value of connects) {
-    const source = `@connect ${value}`;
-    const connect = value.trim().toLowerCase();
-    if (connect === "*") hosts.push({ source, all: true });
-    else if (connect !== "self") {
-      const host = normalizeHost(connect);
-      if (host) hosts.push({ source, all: false, host, wildcard: true });
-    }
-  }
-  return hosts.filter((host): host is ScriptHost => host !== null);
+  if (entry.ruleType === RuleType.GLOB_INCLUDE) return globHost(source, entry.patternString);
+  return { source, all: true };
+}
+
+// 与 getConnectMatched 一致：* 放行所有；self 放行脚本所在页面及其子域；其余值按后缀匹配，放行该主机及其子域。
+// 空值能匹配末尾带点的任意主机，无法解析的值也按所有站点处理，宁可多拦
+function connectHosts(value: string, pages: ScriptHost[]): ScriptHost[] {
+  const source = `@connect ${value}`;
+  const connect = value.trim().toLowerCase();
+  if (connect === "self")
+    return pages.map((page) =>
+      page.all ? { source, all: true } : { source, all: false, host: page.host, wildcard: true }
+    );
+  const host = connect === "*" ? null : normalizeHost(connect);
+  return [host ? { source, all: false, host, wildcard: true } : { source, all: true }];
+}
+
+// @exclude 不缩小范围：只按包含规则判断，宁可多拦
+function scriptHosts(meta: ScriptHostMeta): ScriptHost[] {
+  const pages = [
+    ...(meta.match ?? []).map((value) => pageHost("match", value)),
+    ...(meta.include ?? []).map((value) => pageHost("include", value)),
+  ].filter((host): host is ScriptHost => host !== null);
+  return [...pages, ...(meta.connect ?? []).flatMap((value) => connectHosts(value, pages))];
 }
 
 const within = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
@@ -171,9 +179,9 @@ function describeHost(target: ScriptHost): string {
 
 // 安装或启用脚本前检查 @match/@include/@connect 能触达的主机：脚本以用户身份在页面运行，
 // 不能借此绕过域名规则读取被拦截的站点
-export function checkScriptHosts(patterns: URLRuleEntry[], connects: string[], settings: DomainRules): ScriptHostCheck {
+export function checkScriptHosts(meta: ScriptHostMeta, settings: DomainRules): ScriptHostCheck {
   const rules = parseDomainRules(settings.rules).patterns;
-  for (const target of scriptHosts(patterns, connects)) {
+  for (const target of scriptHosts(meta)) {
     if (settings.mode === "allowlist") {
       if (!rules.some((rule) => covers(rule, target)))
         return { allowed: false, source: target.source, host: describeHost(target) };
