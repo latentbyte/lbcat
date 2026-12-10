@@ -134,13 +134,14 @@ function pageHost(tag: "match" | "include", value: string): ScriptHost | null {
 }
 
 // 与 getConnectMatched 一致：* 放行所有；self 放行脚本所在页面及其子域；其余值按后缀匹配，放行该主机及其子域。
-// 空值能匹配末尾带点的任意主机，无法解析的值也按所有站点处理，宁可多拦
-function connectHosts(value: string, pages: ScriptHost[]): ScriptHost[] {
+// 空值能匹配末尾带点的任意主机，无法解析的值也按所有站点处理，宁可多拦。
+// 非网页（如 file:）的页面主机为空，self 在那里同样匹配末尾带点的任意主机
+function connectHosts(value: string, pages: Array<ScriptHost | null>): ScriptHost[] {
   const source = `@connect ${value}`;
   const connect = value.trim().toLowerCase();
   if (connect === "self")
     return pages.map((page) =>
-      page.all ? { source, all: true } : { source, all: false, host: page.host, wildcard: true }
+      !page || page.all ? { source, all: true } : { source, all: false, host: page.host, wildcard: true }
     );
   const host = connect === "*" ? null : normalizeHost(connect);
   return [host ? { source, all: false, host, wildcard: true } : { source, all: true }];
@@ -151,8 +152,11 @@ function scriptHosts(meta: ScriptHostMeta): ScriptHost[] {
   const pages = [
     ...(meta.match ?? []).map((value) => pageHost("match", value)),
     ...(meta.include ?? []).map((value) => pageHost("include", value)),
-  ].filter((host): host is ScriptHost => host !== null);
-  return [...pages, ...(meta.connect ?? []).flatMap((value) => connectHosts(value, pages))];
+  ];
+  return [
+    ...pages.filter((host): host is ScriptHost => host !== null),
+    ...(meta.connect ?? []).flatMap((value) => connectHosts(value, pages)),
+  ];
 }
 
 const within = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);

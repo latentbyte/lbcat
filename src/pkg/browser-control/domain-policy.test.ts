@@ -289,6 +289,13 @@ describe("checkScriptHosts", () => {
       source: "@include /example/",
     });
     expect(checkHosts([], ["self"], block("mail.example.com")).allowed).toBe(true);
+    // file: 页面的主机为空，self 可匹配末尾带点的任意主机
+    expect(checkHosts(meta("@match file:///*"), ["self"], block("mail.example.com"))).toMatchObject({
+      allowed: false,
+      source: "@connect self",
+      host: "every site",
+    });
+    expect(checkHosts(meta("@match file:///*"), [], block("mail.example.com")).allowed).toBe(true);
   });
 
   it("空的或无法解析的 @connect 按所有站点处理", () => {
