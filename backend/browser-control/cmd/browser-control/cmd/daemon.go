@@ -90,15 +90,13 @@ var daemonStatusCmd = &cobra.Command{
 		// try to query the daemon over the socket (the real check)
 		c, err := cli.Connect()
 		if err != nil {
-			fmt.Println("daemon: not running")
-			return nil
+			return reportDaemonDown(cmd, "not running", err)
 		}
 		defer c.Close()
 
 		resp, err := c.Request("daemon", cli.ExtCommand{Cmd: "status"})
 		if err != nil {
-			fmt.Println("daemon: running but not responding")
-			return nil
+			return reportDaemonDown(cmd, "running but not responding", err)
 		}
 
 		if flagJSON {
@@ -188,6 +186,28 @@ var daemonStatusCmd = &cobra.Command{
 
 		return nil
 	},
+}
+
+// a status check that cannot reach the daemon still answers --json with a machine-readable shape, and prints
+// the connect error as the next step, the way `browsers` hints when nothing is connected
+func reportDaemonDown(cmd *cobra.Command, state string, cause error) error {
+	out := cmd.OutOrStdout()
+	if flagJSON {
+		data, err := json.Marshal(map[string]any{
+			"cmd":  "daemon",
+			"data": map[string]any{"running": false, "state": state},
+		})
+		if err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintln(out, string(data)); err != nil {
+			return err
+		}
+	} else if _, err := fmt.Fprintln(out, "daemon: "+state); err != nil {
+		return err
+	}
+	fmt.Fprintln(cmd.ErrOrStderr(), cause.Error())
+	return nil
 }
 
 func init() {
