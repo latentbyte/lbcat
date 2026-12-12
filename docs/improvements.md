@@ -3,6 +3,30 @@
 Ranked findings from bounded review-and-improve rounds, newest first. Done items carry their commit; items below
 the cutline carry a recommended action. Read this before a new round so it does not repeat work.
 
+## 2026-12-12: bug-only pass over the CLI status output and the popup site search
+
+Lens: bugs and broken functionality, with product-page conversion allowed. Bugs were reproduced first: the
+`daemon status` case was confirmed by the command's own output shape, the popup case by failing assertions in the
+new `script-search.test.ts`.
+
+| # | Finding | Evidence | Impact | Effort | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `daemon status --json` printed the plain `daemon: not running` line, so a caller parsing JSON got a parse error, and the text form left the user with no next step | `cmd/browser-control/cmd/daemon.go` `daemonStatusCmd` called `fmt.Println` and returned nil for both failure paths | medium: the documented `--json` status check breaks exactly when it is needed | s | done 8212a04e |
+| 2 | The popup's "find scripts for this site" link kept only the last two labels, so `example.co.uk` became `co.uk` (a different site) and `192.168.1.5` became `1.5` | new `script-search.test.ts` cases failed before the fix (`by-site/co.uk`, `by-site/1.5`) | low-medium: the search page targets the wrong site on second-level suffixes and on IPs | s | done f3b8c768 |
+
+Below the cutline:
+
+3. `navigateTab` waits for a fresh `loading` event, so an action that starts while the tab is already loading can
+   report `LOAD_TIMEOUT` after the page finished. Recommended: reproduce with a slow page first, then seed the
+   loading flag from the tab's `status` (carried over from the 2026-12-07 round).
+4. `daemon stop` with a stale PID file reports "sending SIGTERM to <pid>: no such process", which reads like the
+   daemon was signalled. Recommended: check `FindProcess` result on Linux/macOS with `Signal(0)` and say the PID
+   file is stale. Low impact, no report of it.
+5. `startKeepAlive` in the install page calls `TempStorageDAO().update` every 30s; once the temp record is gone
+   that rejection is unhandled. Recommended: leave it unless console noise shows up in a real install session.
+6. The popup search also maps `foo.github.io` to `github.io`, since there is no public-suffix list in the tree.
+   Recommended: only worth adding a suffix list if users report it.
+
 ## 2026-12-07: bug-only pass over domain rules, native host errors and the tip row
 
 Lens: reliability and security, bug-only bar. Scope was the 4.35.78 to 4.35.97 changes (domain rules, Firefox
