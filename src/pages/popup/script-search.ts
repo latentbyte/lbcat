@@ -7,6 +7,18 @@ export type ScriptProvider = (typeof scriptProviders)[number];
 export const toScriptProvider = (value: unknown): ScriptProvider =>
   scriptProviders.find((provider) => provider === value) ?? "greasyfork";
 
+// 公共后缀还可能带第二级（co.uk）：只取最后两段会把整站指到后缀本身
+const SECOND_LEVEL_SUFFIXES = new Set(["ac", "co", "com", "edu", "go", "gov", "mil", "ne", "net", "or", "org", "sch"]);
+
+// IP 与单段主机原样保留，其余取可注册的站点：www.google.com -> google.com，example.co.uk 保持两段以上
+const siteHost = (host: string): string => {
+  const labels = host.split(".");
+  if (labels.length < 3 || labels.every((label) => /^\d+$/.test(label))) return host;
+  const [second, last] = [labels[labels.length - 2], labels[labels.length - 1]];
+  const keep = last.length === 2 && SECOND_LEVEL_SUFFIXES.has(second) ? -3 : -2;
+  return labels.slice(keep).join(".");
+};
+
 export const scriptSearchUrl = (currentUrl: string, provider: ScriptProvider): string => {
   let urlHost = "";
   if (currentUrl) {
@@ -22,7 +34,6 @@ export const scriptSearchUrl = (currentUrl: string, provider: ScriptProvider): s
   if (provider === "openuserjs") {
     return urlHost ? `${OpenUserJS}?q=${encodeURIComponent(urlHost)}` : OpenUserJS;
   }
-  // www.google.com -> google.com
-  urlHost = /[^.]+\.[^.]+$/.exec(urlHost)?.[0] || urlHost;
+  urlHost = siteHost(urlHost);
   return urlHost ? `${GreasyForkScripts}/by-site/${encodeURI(urlHost)}` : `${GreasyForkScripts}/`;
 };
