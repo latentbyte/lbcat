@@ -18,6 +18,7 @@ a live `--background` start showing no log file and the shell's process group.
 | 5 | `daemon start --background` forked into the caller's process group with stdout/stderr discarded: closing the terminal took the daemon along, and a crash on start left no log even though `doctor` sends users to the state dir for logs | live run before the fix: daemon pgid equalled the shell's and no log file existed; now `Setsid` plus stdout/stderr redirected to `browser-control.log` (verified live: pgid equals pid, startup lines in the log) | medium: background mode unreliable on exactly the headless/SSH hosts it is for | s | done 4b83c5ae |
 | 6 | `daemon status --json` down-shape carries `data.running:false`/`data.state` but the running shape had neither, so a script branching on `data.running` read a live daemon as down | manual `--json` runs against a live daemon; the running shape now gets `running:true`/`state:"running"` added, other fields untouched | low-medium: breaks the health-check contract round 1 established | s | done b2ebc646 |
 | 7 | Popup site search mapped `foo.github.io` to `github.io` (same class as round 1 item 2, via the public-suffix private section) | new `script-search.test.ts` case failed before the fix; `github.io`/`gitlab.io` now keep three labels | low: wrong-site script search on those hosts | s | done ff9b08b2 |
+| 8 | `daemon stop` signalled whatever pid the PID file named, so a reused pid would take the SIGTERM meant for the daemon | new `daemon_stop_test.go` case: the old code SIGTERMed an innocent `sleep`; on Linux the stop path now checks `/proc/<pid>/cmdline` (argv0 `browser-control`/`browser-control-daemon`/`bctl`, or the name anywhere) and refuses otherwise, unreadable `/proc` keeps the old behavior; non-Linux unchanged | low: rare, but the failure is killing an unrelated process | s | done c0ec2f9b |
 
 Docs for the CLI changes: README note 8c790842, browser-control skill note a07f2854, version bump 4.35.116 (17b42f76).
 
@@ -28,7 +29,6 @@ contract); `waitForTabUrl` regexes are built from a string with no flags, so `la
 
 Below the cutline:
 
-8. `daemon stop` cannot tell whether the pid in the file is still the daemon's, so a reused pid would get the SIGTERM meant for the daemon. Recommended: verify `/proc/<pid>/cmdline` names `browser-control` on Linux before signalling; macOS has no equivalent cheap check. Low likelihood, needs a design call.
 9. The popup suffix handling is still two hand-rolled lists (second-level and the new private suffixes); unlisted suffixes (e.g. other private PSL entries) still collapse to the suffix. Recommended: only worth a vendored public-suffix snapshot if users report wrong-site searches beyond `github.io`/`gitlab.io`.
 10. `navigateTab`'s seed is read before the trigger, so a `complete` arriving inside that one `tabs.get` round-trip can still be missed. Recommended: leave it; the window is one round-trip and the previous behavior was strictly worse.
 
