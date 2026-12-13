@@ -67,6 +67,26 @@ describe("标签导航等待", () => {
     await expect(result).resolves.toMatchObject({ navigated: true, tab: { url: "https://a.test/#/next" } });
   });
 
+  it("标签在动作前已在加载、仅地址变化后完成时不误报 LOAD_TIMEOUT", async () => {
+    // 标签本来就在加载中：新导航可能只发 url 事件（status 一直是 loading）
+    tab.status = "loading";
+    const result = navigateTab(5, async () => {}, { wait: "load", timeoutMs: 1000, settleMs: 300 });
+    await vi.advanceTimersByTimeAsync(0);
+    update({ url: "https://b.test/" });
+    // 让代码读到仍在 loading 的标签后再发出 complete 事件
+    await vi.advanceTimersByTimeAsync(0);
+    update({ status: "complete", title: "B" });
+    await expect(result).resolves.toMatchObject({ navigated: true, tab: { status: "complete" } });
+  });
+
+  it("标签在动作前已在加载、无新事件直接完成时视为已导航", async () => {
+    tab.status = "loading";
+    const result = navigateTab(5, async () => {}, { wait: "load", timeoutMs: 1000, settleMs: 300 });
+    await vi.advanceTimersByTimeAsync(0);
+    update({ status: "complete", title: "B" });
+    await expect(result).resolves.toMatchObject({ navigated: true, tab: { status: "complete", title: "B" } });
+  });
+
   it("加载超时返回 LOAD_TIMEOUT", async () => {
     const result = navigateTab(5, async () => {}, { wait: "load", timeoutMs: 1000 });
     update({ status: "loading" });

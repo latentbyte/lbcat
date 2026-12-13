@@ -16,10 +16,12 @@ type Watch = {
   started: Promise<void>;
   completed: Promise<void>;
   urlChanged: () => boolean;
+  seedLoading: () => void;
   stop: () => void;
 };
 
 // 在触发导航前注册，避免错过事件或把旧页面的 complete 当作新页面
+// 标签在动作前已在加载时由调用方 seedLoading 种下标记：此后只来 url 事件、或直接 complete，也能认出这次加载
 function watchTab(tabId: number): Watch {
   let urlChanged = false;
   let loading = false;
@@ -37,13 +39,19 @@ function watchTab(tabId: number): Watch {
       loading = true;
       markStarted();
     }
-    if (change.status === "complete" && loading) markCompleted();
+    if (change.status === "complete" && loading) {
+      markStarted();
+      markCompleted();
+    }
   };
   chrome.tabs.onUpdated.addListener(listener);
   return {
     started,
     completed,
     urlChanged: () => urlChanged,
+    seedLoading: () => {
+      loading = true;
+    },
     stop: () => chrome.tabs.onUpdated.removeListener(listener),
   };
 }
@@ -74,6 +82,8 @@ export async function navigateTab(
   const loadTimeout = () =>
     new BrowserControlError("LOAD_TIMEOUT", `tab ${tabId} did not finish loading within ${options.timeoutMs}ms`);
   try {
+    const initial = await chrome.tabs.get(tabId).catch(() => undefined);
+    if (initial?.status === "loading") watch.seedLoading();
     await trigger();
     if (options.wait === "none") return { navigated: false, tab: await chrome.tabs.get(tabId) };
     const grace = options.settleMs ?? SAME_DOCUMENT_GRACE_MS;
