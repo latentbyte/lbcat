@@ -29,14 +29,34 @@ func startTabListBrowsers(t *testing.T, count int, response json.RawMessage) <-c
 	})
 }
 
+// tempStateDir 同 MkdirTemp，但避开过长的 TMPDIR：状态目录下要建 unix socket，路径上限约 107 字节，
+// 深 TMPDIR（如 macOS 默认的 /var/folders/…）会让 bind 报 invalid argument。太长时依次退到用户主目录、/tmp。
+func tempStateDir(t *testing.T, pattern string) string {
+	t.Helper()
+	bases := []string{""}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		bases = append(bases, home)
+	}
+	bases = append(bases, "/tmp")
+	for _, base := range bases {
+		dir, err := os.MkdirTemp(base, pattern)
+		if err != nil {
+			continue
+		}
+		if len(dir)+56 <= 100 {
+			t.Cleanup(func() { _ = os.RemoveAll(dir) })
+			return dir
+		}
+		_ = os.RemoveAll(dir)
+	}
+	t.Fatal("no temp dir short enough for socket paths under TMPDIR/home//tmp")
+	return ""
+}
+
 // startBrowsers connects fake zen browsers that answer each command with reply(cmd)
 func startBrowsers(t *testing.T, count int, reply func(command string) json.RawMessage) <-chan pageCommandRequest {
 	t.Helper()
-	stateDir, err := os.MkdirTemp("", "bc-human-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(stateDir) })
+	stateDir := tempStateDir(t, "bc-human-")
 	t.Setenv("XDG_STATE_HOME", stateDir)
 	server := daemon.NewServer()
 	server.IdleTimeout = 0

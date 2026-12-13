@@ -23,7 +23,8 @@ func approvalSocket(id string) (string, error) {
 	if decoded, err := hex.DecodeString(id); err != nil || len(decoded) != 8 || hex.EncodeToString(decoded) != id {
 		return "", fmt.Errorf("invalid approval request ID %q", id)
 	}
-	return filepath.Join(filepath.Dir(protocol.SocketPath()), "agent-window-ask-"+id+".sock"), nil
+	// socket 文件名保持短：unix socket 路径上限约 107 字节，状态目录本身已经不短
+	return filepath.Join(filepath.Dir(protocol.SocketPath()), "ask-"+id+".sock"), nil
 }
 
 // AwaitWindowApproval sends a click-to-allow notification and blocks until the human clicks

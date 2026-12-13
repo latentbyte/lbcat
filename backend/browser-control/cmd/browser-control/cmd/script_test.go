@@ -77,11 +77,7 @@ func TestScriptWatchProcess(t *testing.T) {
 }
 
 func TestScriptWatchPushesFinalEdit(t *testing.T) {
-	state, err := os.MkdirTemp("", "watch-qa-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(state) })
+	state := tempStateDir(t, "watch-qa-")
 	t.Setenv("XDG_STATE_HOME", state)
 	if err := os.MkdirAll(protocol.StateDir(), 0o700); err != nil {
 		t.Fatal(err)

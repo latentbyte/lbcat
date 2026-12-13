@@ -25,11 +25,7 @@ printf '%s\n' "$*" >> "$BC_TEST_NOTIFY_FILE"
 // Linux notifier
 func stubNotifySend(t *testing.T, script string) (string, string) {
 	t.Helper()
-	state, err := os.MkdirTemp("", "bc-notify-send-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(state) })
+	state := tempStateDir(t, "bc-notify-send-")
 	t.Setenv("XDG_STATE_HOME", state)
 	t.Setenv("HOME", state)
 	if err := os.MkdirAll(filepath.Join(state, "browser-control"), 0o700); err != nil {

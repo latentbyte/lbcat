@@ -9,14 +9,36 @@ import (
 	"time"
 )
 
+// tempStateDir 同 MkdirTemp，但避开过长的 TMPDIR：状态目录下要建 unix socket，
+// 路径上限约 107 字节，深 TMPDIR（如 macOS 默认的 /var/folders/…）会让 bind 报 invalid argument。
+// 太长时依次退到用户主目录、/tmp，取第一个能用且路径够短的。
+func tempStateDir(t *testing.T, pattern string) string {
+	t.Helper()
+	bases := []string{""}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		bases = append(bases, home)
+	}
+	bases = append(bases, "/tmp")
+	for _, base := range bases {
+		dir, err := os.MkdirTemp(base, pattern)
+		if err != nil {
+			continue
+		}
+		// 状态目录下最长的 socket 路径要再加 /browser-control/ask-<16>.sock，留足余量按 56 算
+		if len(dir)+56 <= 100 {
+			t.Cleanup(func() { _ = os.RemoveAll(dir) })
+			return dir
+		}
+		_ = os.RemoveAll(dir)
+	}
+	t.Fatal("no temp dir short enough for socket paths under TMPDIR/home//tmp")
+	return ""
+}
+
 // stubNotify installs a notify.sh that records each invocation's arguments, one line per call
 func stubNotify(t *testing.T, script string) (string, string) {
 	t.Helper()
-	state, err := os.MkdirTemp("", "bc-approval-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(state) })
+	state := tempStateDir(t, "bc-approval-")
 	t.Setenv("XDG_STATE_HOME", state)
 	if err := os.MkdirAll(filepath.Join(state, "browser-control"), 0o700); err != nil {
 		t.Fatal(err)
@@ -68,7 +90,7 @@ func TestAwaitWindowApproval(t *testing.T) {
 			!strings.Contains(string(data), "'agent-window' 'approve'") || !strings.Contains(string(data), "its zen agent window") {
 			t.Fatalf("notification = %q", data)
 		}
-		if matches, _ := filepath.Glob(filepath.Join(state, "browser-control", "agent-window-ask-*")); len(matches) != 0 {
+		if matches, _ := filepath.Glob(filepath.Join(state, "browser-control", "ask-*")); len(matches) != 0 {
 			t.Fatalf("leftover sockets = %v", matches)
 		}
 	})
@@ -80,7 +102,7 @@ func TestAwaitWindowApproval(t *testing.T) {
 		if !errors.As(err, &commandError) || commandError.Code != "AGENT_WINDOW_APPROVAL_TIMEOUT" {
 			t.Fatalf("error = %v", err)
 		}
-		if matches, _ := filepath.Glob(filepath.Join(state, "browser-control", "agent-window-ask-*")); len(matches) != 0 {
+		if matches, _ := filepath.Glob(filepath.Join(state, "browser-control", "ask-*")); len(matches) != 0 {
 			t.Fatalf("leftover sockets = %v", matches)
 		}
 	})
