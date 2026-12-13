@@ -32,7 +32,7 @@ just browser-control-build
 just browser-control-install
 just browser-control-install-cli # CLI-only updates while Native Messaging is active
 browser-control doctor           # shim, host manifests, daemon socket, connected browser, CLI vs extension version; prints a fix per problem
-browser-control daemon status --json
+browser-control daemon status --json # data.running/data.state always present; daemon start --background logs to the state dir's browser-control.log
 browser-control --browser zen-01 agent-window create
 browser-control --browser zen-01 agent-window status
 browser-control --browser zen-01 session list
