@@ -34,7 +34,8 @@ import type {
   TSortedScript,
   TInstallScriptParams,
 } from "../queue";
-import { buildScriptRunResourceBasic, selfMetadataUpdate } from "./utils";
+import { buildScriptRunResourceBasic, getCombinedMeta, selfMetadataUpdate } from "./utils";
+import { checkScriptHosts, loadDomainRules } from "@App/pkg/browser-control/domain-policy";
 import {
   BatchUpdateListActionCode,
   type TBatchUpdateListAction,
@@ -931,6 +932,16 @@ export class ScriptService {
     return script;
   }
 
+  // 脚本以用户身份在匹配页面运行，静默更新前按域名规则检查新版本能触达的主机
+  private async updatedHostsAllowed(oldScript: Script, script: Script): Promise<boolean> {
+    const meta = getCombinedMeta(script.metadata, script.selfMetadata ?? oldScript.selfMetadata ?? {});
+    const check = checkScriptHosts(
+      { match: meta.match, include: meta.include, connect: script.metadata.connect },
+      await loadDomainRules()
+    );
+    return check.allowed;
+  }
+
   async openUpdateOrInstallPage(
     uuid: string,
     url: string,
@@ -943,14 +954,17 @@ export class ScriptService {
     if (update) {
       try {
         const { oldScript, script } = await prepareScriptByCode(code, url, uuid);
+        // 更新后的 @match/@include/@connect 不得越过 LBcat 域名规则，否则交给用户确认
+        const hostsAllowed = await this.updatedHostsAllowed(oldScript!, script);
+        if (!hostsAllowed) logger?.info("updated script hits domain rules, open install page");
         // 订阅脚本始终静默更新，信任关系由订阅建立
-        if (oldScript?.subscribeUrl) {
+        if (hostsAllowed && oldScript?.subscribeUrl) {
           logger?.info("silence update subscribe script");
           await this.installScript({ script, code, upsertBy });
           return 2;
         }
         // 普通脚本：检查静默更新开关和 connect 变化
-        if (await this.systemConfig.getSilenceUpdateScript()) {
+        if (hostsAllowed && (await this.systemConfig.getSilenceUpdateScript())) {
           if (checkSilenceUpdate(oldScript!.metadata, script.metadata)) {
             logger?.info("silence update script");
             await this.installScript({ script, code, upsertBy });

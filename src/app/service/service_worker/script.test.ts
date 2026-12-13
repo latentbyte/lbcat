@@ -15,12 +15,19 @@ import { MessageQueue } from "@Packages/message/message_queue";
 import { MockMessage } from "@Packages/message/mock_message";
 import { Server } from "@Packages/message/server";
 import chromeMock from "@Packages/chrome-extension-mock";
+import { saveDomainRules } from "@App/pkg/browser-control/domain-policy";
 import { ScriptService } from "./script";
 import { RuntimeService } from "./runtime";
 import { ResourceService } from "./resource";
 import { ValueService } from "./value";
 import PermissionVerify from "./permission_verify";
 import GMApi from "./gm_api/gm_api";
+
+vi.mock("@App/pkg/utils/scriptInstall", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  // 确认页的临时代码靠 OPFS 保存，测试环境没有
+  createTempCodeEntry: vi.fn(async () => [true, { uuid: "temp" }] as never),
+}));
 
 let messageListenerCount = 0;
 
@@ -83,7 +90,7 @@ function createServices(startup = Promise.resolve()) {
     checktime: Date.now(),
     metadata: { match: ["https://example.com/*"], grant: ["none"] },
   };
-  return { service, runtime, publish, script, dao };
+  return { service, runtime, publish, script, dao, config };
 }
 
 describe("脚本安装就绪", () => {
@@ -266,5 +273,60 @@ describe("脚本安装就绪", () => {
     }
     expect(publish).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("静默更新的域名规则检查", () => {
+  const userscript = (match: string, name = "silent-update") =>
+    `// ==UserScript==\n// @name ${name}\n// @namespace tests\n// @version 2.0.0\n// @match ${match}\n// @grant none\n// ==/UserScript==\nconsole.log(1);`;
+
+  async function setup(subscribeUrl?: string) {
+    const { service, script, dao, config } = createServices();
+    await dao.save({ ...script, name: "silent-update", subscribeUrl });
+    await service.scriptCodeDAO.save({ uuid: script.uuid, code: userscript("https://example.com/*") });
+    config.setSilenceUpdateScript(true);
+    const install = vi.spyOn(service, "installScript").mockResolvedValue({ update: true } as never);
+    const update = (code: string) => {
+      vi.spyOn(globalThis, "fetch").mockImplementation(
+        async () => new Response(code, { headers: { "content-type": "text/javascript" } })
+      );
+      return service.openUpdateOrInstallPage(script.uuid, "https://scripts.test/a.user.js", { source: "system" }, true);
+    };
+    return { install, update };
+  }
+
+  beforeEach(async () => {
+    messageListenerCount = chromeMock.runtime.messageListener.length;
+    await chrome.storage.local.clear();
+    await saveDomainRules({ mode: "blocklist", rules: ["blocked.test"] });
+  });
+
+  afterEach(() => {
+    chromeMock.runtime.messageListener.splice(messageListenerCount);
+    vi.restoreAllMocks();
+  });
+
+  it("新 @match 落在被拦截主机时应打开确认页而不是静默安装", async () => {
+    const { install, update } = await setup();
+    expect(await update(userscript("https://blocked.test/*"))).toBe(1);
+    expect(install).not.toHaveBeenCalled();
+  });
+
+  it("新 @match 仍在允许的主机上时应静默安装", async () => {
+    const { install, update } = await setup();
+    expect(await update(userscript("https://other.test/*"))).toBe(2);
+    expect(install).toHaveBeenCalledTimes(1);
+  });
+
+  it("订阅脚本的新 @match 落在被拦截主机时也应打开确认页", async () => {
+    const { install, update } = await setup("https://sub.test/s.user.js");
+    expect(await update(userscript("https://blocked.test/*"))).toBe(1);
+    expect(install).not.toHaveBeenCalled();
+  });
+
+  it("订阅脚本留在允许的主机上时仍静默更新", async () => {
+    const { install, update } = await setup("https://sub.test/s.user.js");
+    expect(await update(userscript("https://other.test/*"))).toBe(2);
+    expect(install).toHaveBeenCalledTimes(1);
   });
 });
