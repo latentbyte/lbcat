@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -61,11 +62,38 @@ func TestDaemonStopRejectsNonPositivePID(t *testing.T) {
 	}
 }
 
+// PID 被别的进程复用时不能照着文件发 SIGTERM，先确认 /proc 里的命令行还是守护进程
+func TestDaemonStopRefusesReusedPID(t *testing.T) {
+	if _, err := os.Stat("/proc/self/cmdline"); err != nil {
+		t.Skip("no /proc on this platform")
+	}
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+
+	sleep := exec.Command("sleep", "30")
+	if err := sleep.Start(); err != nil {
+		t.Skipf("sleep unavailable: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = sleep.Process.Kill()
+		_ = sleep.Wait()
+	})
+	writePIDFile(t, strconv.Itoa(sleep.Process.Pid))
+
+	err := daemonStopCmd.RunE(daemonStopCmd, nil)
+	if err == nil || !strings.Contains(err.Error(), "not a browser-control daemon") {
+		t.Fatalf("RunE() error = %v, want refusal for reused pid", err)
+	}
+	if probeErr := sleep.Process.Signal(syscall.Signal(0)); probeErr != nil {
+		t.Fatalf("reused pid should still be alive: %v", probeErr)
+	}
+}
+
 // 活进程仍按原行为收 SIGTERM
 func TestDaemonStopSignalsLivePID(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 
 	sleep := exec.Command("sleep", "30")
+	sleep.Args[0] = "browser-control"
 	if err := sleep.Start(); err != nil {
 		t.Skipf("sleep unavailable: %v", err)
 	}

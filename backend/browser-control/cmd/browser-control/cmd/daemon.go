@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -99,6 +102,9 @@ var daemonStopCmd = &cobra.Command{
 		if err := proc.Signal(syscall.Signal(0)); processGone(err) {
 			return stalePIDFileError(pidPath, pid)
 		}
+		if err := checkDaemonPID(pid); err != nil {
+			return err
+		}
 		if err := proc.Signal(syscall.SIGTERM); err != nil {
 			if processGone(err) {
 				return stalePIDFileError(pidPath, pid)
@@ -108,6 +114,26 @@ var daemonStopCmd = &cobra.Command{
 		fmt.Fprintf(os.Stderr, "sent SIGTERM to daemon (pid %d)\n", pid)
 		return nil
 	},
+}
+
+// PID 文件里的 pid 可能已被别的进程复用：Linux 上能读到 /proc 时先核对命令行还是守护进程，读不到就放行（旧行为）
+func checkDaemonPID(pid int) error {
+	if runtime.GOOS != "linux" {
+		return nil
+	}
+	cmdline, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
+	if err != nil || len(cmdline) == 0 {
+		return nil
+	}
+	argv0, _, _ := strings.Cut(string(cmdline), "\x00")
+	switch filepath.Base(argv0) {
+	case "browser-control", "browser-control-daemon", "bctl":
+		return nil
+	}
+	if bytes.Contains(cmdline, []byte("browser-control")) {
+		return nil
+	}
+	return fmt.Errorf("pid %d in PID file is not a browser-control daemon (pid was reused?); not signalling it", pid)
 }
 
 func processGone(err error) bool {
