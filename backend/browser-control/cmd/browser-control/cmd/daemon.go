@@ -88,6 +88,9 @@ var daemonStopCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("invalid PID file: %w", err)
 		}
+		if pid <= 0 {
+			return fmt.Errorf("invalid PID file: pid %d is not a process id", pid)
+		}
 		proc, err := os.FindProcess(pid)
 		if err != nil {
 			return fmt.Errorf("process %d not found: %w", pid, err)

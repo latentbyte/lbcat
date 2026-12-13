@@ -49,6 +49,18 @@ func TestDaemonStopWithStalePIDFile(t *testing.T) {
 	}
 }
 
+// pid <= 0 不是进程号：0 和负数在 kill 语义里有特殊含义，必须在发信号前拦下
+func TestDaemonStopRejectsNonPositivePID(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	for _, content := range []string{"0", "-1", "-99\n"} {
+		writePIDFile(t, content)
+		err := daemonStopCmd.RunE(daemonStopCmd, nil)
+		if err == nil || !strings.Contains(err.Error(), "invalid PID file") {
+			t.Fatalf("content %q: RunE() error = %v, want invalid PID file", content, err)
+		}
+	}
+}
+
 // 活进程仍按原行为收 SIGTERM
 func TestDaemonStopSignalsLivePID(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
