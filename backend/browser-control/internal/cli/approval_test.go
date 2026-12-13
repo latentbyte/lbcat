@@ -12,7 +12,7 @@ import (
 // stubNotify installs a notify.sh that records each invocation's arguments, one line per call
 func stubNotify(t *testing.T, script string) (string, string) {
 	t.Helper()
-	state, err := os.MkdirTemp("/tmp", "bc-approval-")
+	state, err := os.MkdirTemp("", "bc-approval-")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -198,7 +198,7 @@ func TestSubscriptionCancelPreservesClient(t *testing.T) {
 
 func TestSubscriptionDiscoveryCancelPreservesClient(t *testing.T) {
 	t.Run("取消订阅的浏览器发现不会关闭主连接", func(t *testing.T) {
-		stateDir, err := os.MkdirTemp("/tmp", "bc-discovery-")
+		stateDir, err := os.MkdirTemp("", "bc-discovery-")
 		if err != nil {
 			t.Fatal(err)
 		}

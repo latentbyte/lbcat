@@ -14,7 +14,7 @@ import (
 // fakeDaemon answers each CLI handshake with peersFor(attempt)
 func fakeDaemon(t *testing.T, peersFor func(attempt int) []string) *atomic.Int32 {
 	t.Helper()
-	stateHome, err := os.MkdirTemp("/tmp", "bc-")
+	stateHome, err := os.MkdirTemp("", "bc-")
 	if err != nil {
 		t.Fatal(err)
 	}

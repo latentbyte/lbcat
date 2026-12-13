@@ -202,7 +202,7 @@ type pageCommandResult struct {
 
 func startPageCommandDaemon(t *testing.T, responses map[string]json.RawMessage) <-chan pageCommandResult {
 	t.Helper()
-	stateHome, err := os.MkdirTemp("/tmp", "bc-")
+	stateHome, err := os.MkdirTemp("", "bc-")
 	if err != nil {
 		t.Fatal(err)
 	}

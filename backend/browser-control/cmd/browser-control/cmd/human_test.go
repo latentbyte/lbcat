@@ -32,7 +32,7 @@ func startTabListBrowsers(t *testing.T, count int, response json.RawMessage) <-c
 // startBrowsers connects fake zen browsers that answer each command with reply(cmd)
 func startBrowsers(t *testing.T, count int, reply func(command string) json.RawMessage) <-chan pageCommandRequest {
 	t.Helper()
-	stateDir, err := os.MkdirTemp("/tmp", "bc-human-")
+	stateDir, err := os.MkdirTemp("", "bc-human-")
 	if err != nil {
 		t.Fatal(err)
 	}

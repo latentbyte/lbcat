@@ -77,7 +77,7 @@ func TestScriptWatchProcess(t *testing.T) {
 }
 
 func TestScriptWatchPushesFinalEdit(t *testing.T) {
-	state, err := os.MkdirTemp("/tmp", "watch-qa-")
+	state, err := os.MkdirTemp("", "watch-qa-")
 	if err != nil {
 		t.Fatal(err)
 	}

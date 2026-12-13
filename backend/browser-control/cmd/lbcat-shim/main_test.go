@@ -47,7 +47,7 @@ func TestNativeHostArgumentMetadata(t *testing.T) {
 		{"只有Firefox清单路径时保留环境配置", []string{"/synthetic/native-host.json"}, "env-addon@example.invalid"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			state, err := os.MkdirTemp("/tmp", "shim-qa-")
+			state, err := os.MkdirTemp("", "shim-qa-")
 			if err != nil {
 				t.Fatal(err)
 			}

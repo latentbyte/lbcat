@@ -25,7 +25,7 @@ printf '%s\n' "$*" >> "$BC_TEST_NOTIFY_FILE"
 // Linux notifier
 func stubNotifySend(t *testing.T, script string) (string, string) {
 	t.Helper()
-	state, err := os.MkdirTemp("/tmp", "bc-notify-send-")
+	state, err := os.MkdirTemp("", "bc-notify-send-")
 	if err != nil {
 		t.Fatal(err)
 	}

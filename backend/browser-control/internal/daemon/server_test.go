@@ -12,7 +12,7 @@ import (
 )
 
 func TestServerListenKeepsActiveSocket(t *testing.T) {
-	stateHome, err := os.MkdirTemp("/tmp", "bc-")
+	stateHome, err := os.MkdirTemp("", "bc-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestServerListenKeepsActiveSocket(t *testing.T) {
 
 func TestServerListenChecksExistingSocket(t *testing.T) {
 	t.Run("旧守护进程的 socket 不被替换", func(t *testing.T) {
-		stateHome, err := os.MkdirTemp("/tmp", "bc-")
+		stateHome, err := os.MkdirTemp("", "bc-")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -71,7 +71,7 @@ func TestServerListenChecksExistingSocket(t *testing.T) {
 
 func TestServerServeStopsWithOpenConnections(t *testing.T) {
 	t.Run("收到停止信号时关闭活跃连接并清理 socket 与 PID 文件", func(t *testing.T) {
-		stateHome, err := os.MkdirTemp("/tmp", "bc-")
+		stateHome, err := os.MkdirTemp("", "bc-")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -131,7 +131,7 @@ func TestServerServeStopsWithOpenConnections(t *testing.T) {
 
 func TestServerHandshakeAckReportsVersions(t *testing.T) {
 	t.Run("握手应答带上守护进程版本和支持的最低扩展版本", func(t *testing.T) {
-		stateHome, err := os.MkdirTemp("/tmp", "bc-")
+		stateHome, err := os.MkdirTemp("", "bc-")
 		if err != nil {
 			t.Fatal(err)
 		}
