@@ -19,6 +19,15 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// 后台守护进程要独立会话（关终端不跟着死），输出进日志文件（崩溃时能查）
+func backgroundDaemonCommand(exe string, logFile *os.File) *exec.Cmd {
+	proc := exec.Command(exe, "daemon", "start")
+	proc.Stdout = logFile
+	proc.Stderr = logFile
+	proc.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	return proc
+}
+
 var daemonCmd = &cobra.Command{
 	Use:   "daemon",
 	Short: "Manage the Browser Control daemon",
@@ -35,13 +44,19 @@ var daemonStartCmd = &cobra.Command{
 			if err != nil {
 				return err
 			}
-			proc := exec.Command(exe, "daemon", "start")
-			proc.Stdout = nil
-			proc.Stderr = nil
+			if err := os.MkdirAll(protocol.StateDir(), 0o700); err != nil {
+				return fmt.Errorf("creating state dir: %w", err)
+			}
+			logFile, err := os.OpenFile(protocol.LogPath(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+			if err != nil {
+				return fmt.Errorf("opening daemon log: %w", err)
+			}
+			defer logFile.Close()
+			proc := backgroundDaemonCommand(exe, logFile)
 			if err := proc.Start(); err != nil {
 				return fmt.Errorf("forking daemon: %w", err)
 			}
-			fmt.Fprintf(os.Stderr, "daemon started in background (pid %d)\n", proc.Process.Pid)
+			fmt.Fprintf(os.Stderr, "daemon started in background (pid %d, log %s)\n", proc.Process.Pid, protocol.LogPath())
 			return nil
 		}
 
