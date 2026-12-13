@@ -3,6 +3,35 @@
 Ranked findings from bounded review-and-improve rounds, newest first. Done items carry their commit; items below
 the cutline carry a recommended action. Read this before a new round so it does not repeat work.
 
+## 2026-12-13: second improve round over daemon lifecycle, tab navigation and test temp dirs
+
+Lens: bugs and broken functionality. Every fix reproduced first: Go test failures on a full `/tmp`, new
+`tab-navigation.test.ts` cases timing out, stale/non-positive PID file contents run against the built binary, and
+a live `--background` start showing no log file and the shell's process group.
+
+| # | Finding | Evidence | Impact | Effort | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Go tests hardcoded `/tmp` in 12 `os.MkdirTemp` calls, so they failed with disk-quota errors exactly on shared/full-`/tmp` hosts even with `TMPDIR` set | `just bctl-test` failures naming `/tmp/bc-approval-*` while `TMPDIR=/var/tmp/...`; `t.TempDir()` was tried first and broke unix-socket paths over 108 chars, so the fix is `os.MkdirTemp("", ...)` (keeps the short random path, respects `TMPDIR`) | medium: the Go suite cannot run on this class of host | s | done 53b2ece0 |
+| 2 | `navigateTab` on a tab already loading missed the load: no `loading` event was ever seen, so `completed` never resolved and the wait ended in `LOAD_TIMEOUT` (or reported no navigation) after the page finished | new `tab-navigation.test.ts` cases (url-only events, complete-only) timed out before the fix; the watch now seeds its loading flag from the tab's initial status before the trigger | medium: agent goto/click waits fail on slow pages that were already loading | s | done 646962f5 |
+| 3 | `daemon stop` on a stale PID file said `sending SIGTERM to <pid>: no such process` and left the file; whitespace/newlines around the pid parsed as invalid | built-binary runs and new `daemon_stop_test.go` cases before the fix; now probes with signal 0, removes the stale file and says so, trims whitespace | low-medium: the one command users run when things look stuck misleads them | s | done 50197974 |
+| 4 | A PID file containing `0` or a negative number was fed to `FindProcess`/`Signal` and answered with `process not initialized`, where `kill(-1)` semantics make non-positive pids special | built-binary run with pid files `0`/`-1`; Go's runtime blocks the broadcast, but the pid is still rejected now before any signal | low: misleading error, defense-in-depth | s | done 597293be |
+| 5 | `daemon start --background` forked into the caller's process group with stdout/stderr discarded: closing the terminal took the daemon along, and a crash on start left no log even though `doctor` sends users to the state dir for logs | live run before the fix: daemon pgid equalled the shell's and no log file existed; now `Setsid` plus stdout/stderr redirected to `browser-control.log` (verified live: pgid equals pid, startup lines in the log) | medium: background mode unreliable on exactly the headless/SSH hosts it is for | s | done 4b83c5ae |
+| 6 | `daemon status --json` down-shape carries `data.running:false`/`data.state` but the running shape had neither, so a script branching on `data.running` read a live daemon as down | manual `--json` runs against a live daemon; the running shape now gets `running:true`/`state:"running"` added, other fields untouched | low-medium: breaks the health-check contract round 1 established | s | done b2ebc646 |
+| 7 | Popup site search mapped `foo.github.io` to `github.io` (same class as round 1 item 2, via the public-suffix private section) | new `script-search.test.ts` case failed before the fix; `github.io`/`gitlab.io` now keep three labels | low: wrong-site script search on those hosts | s | done ff9b08b2 |
+
+Docs for the CLI changes: README note 8c790842, browser-control skill note a07f2854, version bump 4.35.116 (17b42f76).
+
+Checked and not findings: `startKeepAlive`'s unhandled-rejection worry from 2026-12-12 item 5 does not occur
+(`Repo.update` resolves `false` when the record is gone, storage errors never reject); `ping`/`browsers --json`
+with no daemon keep the normal stderr-error-plus-exit-1 contract (only `daemon status` is the health-check
+contract); `waitForTabUrl` regexes are built from a string with no flags, so `lastIndex` cannot go stale.
+
+Below the cutline:
+
+8. `daemon stop` cannot tell whether the pid in the file is still the daemon's, so a reused pid would get the SIGTERM meant for the daemon. Recommended: verify `/proc/<pid>/cmdline` names `browser-control` on Linux before signalling; macOS has no equivalent cheap check. Low likelihood, needs a design call.
+9. The popup suffix handling is still two hand-rolled lists (second-level and the new private suffixes); unlisted suffixes (e.g. other private PSL entries) still collapse to the suffix. Recommended: only worth a vendored public-suffix snapshot if users report wrong-site searches beyond `github.io`/`gitlab.io`.
+10. `navigateTab`'s seed is read before the trigger, so a `complete` arriving inside that one `tabs.get` round-trip can still be missed. Recommended: leave it; the window is one round-trip and the previous behavior was strictly worse.
+
 ## 2026-12-12: bug-only pass over the CLI status output and the popup site search
 
 Lens: bugs and broken functionality, with product-page conversion allowed. Bugs were reproduced first: the
