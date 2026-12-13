@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -116,24 +115,58 @@ var daemonStopCmd = &cobra.Command{
 	},
 }
 
-// PID 文件里的 pid 可能已被别的进程复用：Linux 上能读到 /proc 时先核对命令行还是守护进程，读不到就放行（旧行为）
+// PID 文件里的 pid 可能已被别的进程复用：Linux 上读得到 /proc/<pid>/exe 时，按可执行文件身份核对
+// （与自身解析后的路径一致，或同目录的 browser-control-daemon），对不上就拒绝发信号；
+// 读不到（非 Linux、无 /proc、权限不足）时放行，保持旧行为。按名字/命令行匹配不行：改名启动的
+// 守护进程会被误拒，命令行里恰好含 browser-control 的无关进程会被误放。
 func checkDaemonPID(pid int) error {
+	selfExe, err := os.Executable()
+	if err != nil {
+		return nil
+	}
+	return checkDaemonPIDForSelf(pid, selfExe)
+}
+
+func checkDaemonPIDForSelf(pid int, selfExe string) error {
+	allowed, known := pidMatchesDaemonExe(pid, selfExe)
+	if known && !allowed {
+		return fmt.Errorf("pid %d in PID file is not a browser-control daemon (pid was reused?); not signalling it", pid)
+	}
+	return nil
+}
+
+func pidMatchesDaemonExe(pid int, selfExe string) (allowed, known bool) {
 	if runtime.GOOS != "linux" {
-		return nil
+		return false, false
 	}
-	cmdline, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
-	if err != nil || len(cmdline) == 0 {
-		return nil
+	pidExe, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", pid))
+	if err != nil {
+		return false, false
 	}
-	argv0, _, _ := strings.Cut(string(cmdline), "\x00")
-	switch filepath.Base(argv0) {
-	case "browser-control", "browser-control-daemon", "bctl":
-		return nil
+	self, err := resolveExePath(selfExe)
+	if err != nil {
+		return false, false
 	}
-	if bytes.Contains(cmdline, []byte("browser-control")) {
-		return nil
+	pidResolved, err := resolveExePath(pidExe)
+	if err != nil {
+		return false, false
 	}
-	return fmt.Errorf("pid %d in PID file is not a browser-control daemon (pid was reused?); not signalling it", pid)
+	if pidResolved == self {
+		return true, true
+	}
+	// 独立守护进程二进制与 CLI 装在同一目录，启动的也是同一个守护服务
+	sibling := filepath.Join(filepath.Dir(self), "browser-control-daemon")
+	if resolved, err := resolveExePath(sibling); err == nil && pidResolved == resolved {
+		return true, true
+	}
+	return false, true
+}
+
+func resolveExePath(path string) (string, error) {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved, nil
+	}
+	return filepath.Abs(path)
 }
 
 func processGone(err error) bool {
