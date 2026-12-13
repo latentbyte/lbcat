@@ -24,8 +24,11 @@ window-scoping, event, or screenshot contracts change.
 - Direct CDP access to the personal browser is not a fallback for bctl's window,
   tab, session, or capture restrictions. Stop on those errors.
 
-When unsure, `bctl daemon status --json` and `bctl browsers` show whether the
-daemon is reachable and which browsers are connected. A detected debug port
+When unsure, `bctl daemon status --json` (its `data.running` and `data.state`
+are always present, running or not) and `bctl browsers` show whether the
+daemon is reachable and which browsers are connected. A background daemon
+started with `bctl daemon start --background` detaches into its own session
+and logs to `browser-control.log` in its state dir. A detected debug port
 does not authorize access to personal tabs.
 
 ```bash
