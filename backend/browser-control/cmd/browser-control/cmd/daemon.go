@@ -134,7 +134,7 @@ var daemonStatusCmd = &cobra.Command{
 		}
 
 		if flagJSON {
-			fmt.Println(jsonText(resp))
+			fmt.Println(daemonStatusJSON(resp))
 			return nil
 		}
 
@@ -220,6 +220,28 @@ var daemonStatusCmd = &cobra.Command{
 
 		return nil
 	},
+}
+
+// daemonStatusJSON 给运行中的答复补上与未运行形状相同的 data.running/state，其余字段原样透传；
+// 解析不了就按原样输出（与文本路径的容错一致）
+func daemonStatusJSON(resp []byte) string {
+	var env struct {
+		Cmd  string         `json:"cmd"`
+		Data map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(resp, &env); err != nil || env.Data == nil {
+		return jsonText(resp)
+	}
+	if env.Cmd == "" {
+		env.Cmd = "status"
+	}
+	env.Data["running"] = true
+	env.Data["state"] = "running"
+	out, err := json.Marshal(map[string]any{"cmd": env.Cmd, "data": env.Data})
+	if err != nil {
+		return jsonText(resp)
+	}
+	return jsonText(out)
 }
 
 // a status check that cannot reach the daemon still answers --json with a machine-readable shape, and prints

@@ -57,3 +57,28 @@ func TestDaemonStatusWithoutDaemon(t *testing.T) {
 		})
 	}
 }
+
+// 运行中的 --json 与未运行的形状对齐：按 data.running 判断的脚本不能把活守护进程读成未运行
+func TestDaemonStatusJSONRunningShape(t *testing.T) {
+	in := []byte(`{"cmd":"status","data":{"pid":42,"socket":"/x.sock","connections":[]}}`)
+	out := daemonStatusJSON(in)
+	var got struct {
+		Cmd  string `json:"cmd"`
+		Data struct {
+			Running bool   `json:"running"`
+			State   string `json:"state"`
+			PID     int    `json:"pid"`
+			Socket  string `json:"socket"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("output is not JSON: %q (%v)", out, err)
+	}
+	if got.Cmd != "status" || !got.Data.Running || got.Data.State != "running" || got.Data.PID != 42 || got.Data.Socket != "/x.sock" {
+		t.Fatalf("unexpected shape: %s", out)
+	}
+
+	if fallback := daemonStatusJSON([]byte("not json")); fallback != "not json" {
+		t.Fatalf("invalid JSON should pass through, got %q", fallback)
+	}
+}
