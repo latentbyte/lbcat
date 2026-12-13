@@ -9,34 +9,11 @@ import (
 	"time"
 
 	"github.com/latentbyte/lbcat/backend/browser-control/internal/protocol"
+	"github.com/latentbyte/lbcat/backend/browser-control/internal/testhelper"
 )
 
-// tempStateDir 同 MkdirTemp，但避开过长的 TMPDIR：状态目录下要建 unix socket，路径上限约 107 字节，
-// 深 TMPDIR（如 macOS 默认的 /var/folders/…）会让 bind 报 invalid argument。太长时依次退到用户主目录、/tmp。
-func tempStateDir(t *testing.T, pattern string) string {
-	t.Helper()
-	bases := []string{""}
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		bases = append(bases, home)
-	}
-	bases = append(bases, "/tmp")
-	for _, base := range bases {
-		dir, err := os.MkdirTemp(base, pattern)
-		if err != nil {
-			continue
-		}
-		if len(dir)+56 <= 100 {
-			t.Cleanup(func() { _ = os.RemoveAll(dir) })
-			return dir
-		}
-		_ = os.RemoveAll(dir)
-	}
-	t.Fatal("no temp dir short enough for socket paths under TMPDIR/home//tmp")
-	return ""
-}
-
 func TestServerListenKeepsActiveSocket(t *testing.T) {
-	stateHome := tempStateDir(t, "bc-")
+	stateHome := testhelper.TempStateDir(t, "bc-")
 	t.Setenv("XDG_STATE_HOME", stateHome)
 
 	first := NewServer()
@@ -60,7 +37,7 @@ func TestServerListenKeepsActiveSocket(t *testing.T) {
 
 func TestServerListenChecksExistingSocket(t *testing.T) {
 	t.Run("旧守护进程的 socket 不被替换", func(t *testing.T) {
-		stateHome := tempStateDir(t, "bc-")
+		stateHome := testhelper.TempStateDir(t, "bc-")
 		t.Setenv("XDG_STATE_HOME", stateHome)
 		if err := os.MkdirAll(protocol.StateDir(), 0o700); err != nil {
 			t.Fatal(err)
@@ -87,7 +64,7 @@ func TestServerListenChecksExistingSocket(t *testing.T) {
 
 func TestServerServeStopsWithOpenConnections(t *testing.T) {
 	t.Run("收到停止信号时关闭活跃连接并清理 socket 与 PID 文件", func(t *testing.T) {
-		stateHome := tempStateDir(t, "bc-")
+		stateHome := testhelper.TempStateDir(t, "bc-")
 		t.Setenv("XDG_STATE_HOME", stateHome)
 
 		server := NewServer()
@@ -143,7 +120,7 @@ func TestServerServeStopsWithOpenConnections(t *testing.T) {
 
 func TestServerHandshakeAckReportsVersions(t *testing.T) {
 	t.Run("握手应答带上守护进程版本和支持的最低扩展版本", func(t *testing.T) {
-		stateHome := tempStateDir(t, "bc-")
+		stateHome := testhelper.TempStateDir(t, "bc-")
 		t.Setenv("XDG_STATE_HOME", stateHome)
 
 		server := NewServer()

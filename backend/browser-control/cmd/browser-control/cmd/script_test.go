@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/latentbyte/lbcat/backend/browser-control/internal/protocol"
+	"github.com/latentbyte/lbcat/backend/browser-control/internal/testhelper"
 )
 
 func TestParseScriptNameUsesMetadataBlock(t *testing.T) {
@@ -77,7 +78,7 @@ func TestScriptWatchProcess(t *testing.T) {
 }
 
 func TestScriptWatchPushesFinalEdit(t *testing.T) {
-	state := tempStateDir(t, "watch-qa-")
+	state := testhelper.TempStateDir(t, "watch-qa-")
 	t.Setenv("XDG_STATE_HOME", state)
 	if err := os.MkdirAll(protocol.StateDir(), 0o700); err != nil {
 		t.Fatal(err)

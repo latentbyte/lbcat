@@ -143,6 +143,8 @@ func pidMatchesDaemonExe(pid int, selfExe string) (allowed, known bool) {
 	if err != nil {
 		return false, false
 	}
+	// 就地升级把旧二进制删掉后，readlink 返回 "<path> (deleted)"，先剥掉后缀再对身份
+	pidExe = strings.TrimSuffix(pidExe, " (deleted)")
 	self, err := resolveExePath(selfExe)
 	if err != nil {
 		return false, false

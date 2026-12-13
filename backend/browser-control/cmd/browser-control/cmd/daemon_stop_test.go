@@ -131,6 +131,26 @@ func TestDaemonStopRefusesReusedPID(t *testing.T) {
 	}
 }
 
+func copyExecutableTo(t *testing.T, src, dst string) string {
+	t.Helper()
+	in, err := os.Open(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		t.Fatal(err)
+	}
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return dst
+}
+
 // 改名复制的二进制自己启动的守护进程，自己 stop 时按 exe 身份能对上，不被误拒
 func TestDaemonStopRenamedBinaryDaemon(t *testing.T) {
 	skipWithoutProc(t)
@@ -138,26 +158,60 @@ func TestDaemonStopRenamedBinaryDaemon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	copyPath := filepath.Join(t.TempDir(), "renamed-bctl")
-	src, err := os.Open(selfExe)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer src.Close()
-	dst, err := os.OpenFile(copyPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := io.Copy(dst, src); err != nil {
-		t.Fatal(err)
-	}
-	if err := dst.Close(); err != nil {
-		t.Fatal(err)
-	}
+	copyPath := copyExecutableTo(t, selfExe, filepath.Join(t.TempDir(), "renamed-bctl"))
 
 	helper := startDaemonHelper(t, copyPath)
 	if err := checkDaemonPIDForSelf(helper.Process.Pid, copyPath); err != nil {
 		t.Fatalf("renamed-binary daemon refused: %v", err)
+	}
+}
+
+// 就地升级后旧二进制被删，/proc/<pid>/exe 变成 "<path> (deleted)"：仍要认出是自己启动的进程
+func TestDaemonStopDeletedExeDaemon(t *testing.T) {
+	skipWithoutProc(t)
+	selfExe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	copyPath := copyExecutableTo(t, selfExe, filepath.Join(t.TempDir(), "upgraded-bctl"))
+	helper := startDaemonHelper(t, copyPath)
+	if err := os.Remove(copyPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkDaemonPIDForSelf(helper.Process.Pid, copyPath); err != nil {
+		t.Fatalf("daemon from a deleted (upgraded) binary refused: %v", err)
+	}
+}
+
+// 无关进程的 exe 被删同样显示 (deleted)，仍必须拒绝
+func TestDaemonStopDeletedExeUnrelatedRefused(t *testing.T) {
+	skipWithoutProc(t)
+	sleepPath, err := exec.LookPath("sleep")
+	if err != nil {
+		t.Skipf("sleep unavailable: %v", err)
+	}
+	selfExe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	copyPath := copyExecutableTo(t, sleepPath, filepath.Join(t.TempDir(), "not-the-daemon"))
+	cmd := exec.Command(copyPath, "30")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	if err := os.Remove(copyPath); err != nil {
+		t.Fatal(err)
+	}
+	err = checkDaemonPIDForSelf(cmd.Process.Pid, selfExe)
+	if err == nil || !strings.Contains(err.Error(), "not a browser-control daemon") {
+		t.Fatalf("checkDaemonPIDForSelf() = %v, want refusal for unrelated deleted binary", err)
+	}
+	if probeErr := cmd.Process.Signal(syscall.Signal(0)); probeErr != nil {
+		t.Fatalf("unrelated pid should still be alive: %v", probeErr)
 	}
 }
 

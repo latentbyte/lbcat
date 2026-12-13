@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/latentbyte/lbcat/backend/browser-control/internal/testhelper"
 )
 
 const notifySendWithActions = `#!/bin/sh
@@ -25,7 +27,7 @@ printf '%s\n' "$*" >> "$BC_TEST_NOTIFY_FILE"
 // Linux notifier
 func stubNotifySend(t *testing.T, script string) (string, string) {
 	t.Helper()
-	state := tempStateDir(t, "bc-notify-send-")
+	state := testhelper.TempStateDir(t, "bc-notify-send-")
 	t.Setenv("XDG_STATE_HOME", state)
 	t.Setenv("HOME", state)
 	if err := os.MkdirAll(filepath.Join(state, "browser-control"), 0o700); err != nil {

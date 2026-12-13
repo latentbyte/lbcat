@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/latentbyte/lbcat/backend/browser-control/internal/protocol"
+	"github.com/latentbyte/lbcat/backend/browser-control/internal/testhelper"
 	"github.com/spf13/cobra"
 )
 
@@ -202,7 +203,7 @@ type pageCommandResult struct {
 
 func startPageCommandDaemon(t *testing.T, responses map[string]json.RawMessage) <-chan pageCommandResult {
 	t.Helper()
-	stateHome := tempStateDir(t, "bc-")
+	stateHome := testhelper.TempStateDir(t, "bc-")
 	t.Setenv("XDG_STATE_HOME", stateHome)
 	if err := os.MkdirAll(protocol.StateDir(), 0o700); err != nil {
 		t.Fatal(err)

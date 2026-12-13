@@ -15,6 +15,7 @@ import (
 
 	"github.com/latentbyte/lbcat/backend/browser-control/internal/daemon"
 	"github.com/latentbyte/lbcat/backend/browser-control/internal/protocol"
+	"github.com/latentbyte/lbcat/backend/browser-control/internal/testhelper"
 	"github.com/latentbyte/lbcat/backend/browser-control/pkg/browsercontrol/model"
 )
 
@@ -23,34 +24,10 @@ func newSubscriptionTestBrowser(t *testing.T, respond ...func(json.RawMessage) j
 	return newNamespaceTestBrowser(t, New, "tabs.event", respond...)
 }
 
-// tempStateDir 同 MkdirTemp，但避开过长的 TMPDIR：状态目录下要建 unix socket，路径上限约 107 字节，
-// 深 TMPDIR（如 macOS 默认的 /var/folders/…）会让 bind 报 invalid argument。太长时依次退到用户主目录、/tmp。
-func tempStateDir(t *testing.T, pattern string) string {
-	t.Helper()
-	bases := []string{""}
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		bases = append(bases, home)
-	}
-	bases = append(bases, "/tmp")
-	for _, base := range bases {
-		dir, err := os.MkdirTemp(base, pattern)
-		if err != nil {
-			continue
-		}
-		if len(dir)+56 <= 100 {
-			t.Cleanup(func() { _ = os.RemoveAll(dir) })
-			return dir
-		}
-		_ = os.RemoveAll(dir)
-	}
-	t.Fatal("no temp dir short enough for socket paths under TMPDIR/home//tmp")
-	return ""
-}
-
 // startTestDaemon serves a daemon on a fresh state dir until the test ends
 func startTestDaemon(t *testing.T) {
 	t.Helper()
-	stateDir := tempStateDir(t, "bc-sub-")
+	stateDir := testhelper.TempStateDir(t, "bc-sub-")
 	t.Setenv("XDG_STATE_HOME", stateDir)
 	server := daemon.NewServer()
 	server.IdleTimeout = 0
@@ -218,7 +195,7 @@ func TestSubscriptionCancelPreservesClient(t *testing.T) {
 
 func TestSubscriptionDiscoveryCancelPreservesClient(t *testing.T) {
 	t.Run("取消订阅的浏览器发现不会关闭主连接", func(t *testing.T) {
-		stateDir := tempStateDir(t, "bc-discovery-")
+		stateDir := testhelper.TempStateDir(t, "bc-discovery-")
 		t.Setenv("XDG_STATE_HOME", stateDir)
 		if err := os.MkdirAll(protocol.StateDir(), 0o700); err != nil {
 			t.Fatal(err)
@@ -674,7 +651,7 @@ func TestSwitcherDaemonCapability(t *testing.T) {
 		{name: "默认代理连接保持旧守护进程兼容", constructor: New, response: `{"cmd":"status","data":{}}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			stateDir := tempStateDir(t, "bc-cap-")
+			stateDir := testhelper.TempStateDir(t, "bc-cap-")
 			t.Setenv("XDG_STATE_HOME", stateDir)
 			if err := os.MkdirAll(protocol.StateDir(), 0o700); err != nil {
 				t.Fatal(err)

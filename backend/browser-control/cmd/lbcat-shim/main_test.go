@@ -11,31 +11,8 @@ import (
 	"time"
 
 	"github.com/latentbyte/lbcat/backend/browser-control/internal/protocol"
+	"github.com/latentbyte/lbcat/backend/browser-control/internal/testhelper"
 )
-
-// tempStateDir 同 MkdirTemp，但避开过长的 TMPDIR：状态目录下要建 unix socket，路径上限约 107 字节，
-// 深 TMPDIR（如 macOS 默认的 /var/folders/…）会让 bind 报 invalid argument。太长时依次退到用户主目录、/tmp。
-func tempStateDir(t *testing.T, pattern string) string {
-	t.Helper()
-	bases := []string{""}
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		bases = append(bases, home)
-	}
-	bases = append(bases, "/tmp")
-	for _, base := range bases {
-		dir, err := os.MkdirTemp(base, pattern)
-		if err != nil {
-			continue
-		}
-		if len(dir)+56 <= 100 {
-			t.Cleanup(func() { _ = os.RemoveAll(dir) })
-			return dir
-		}
-		_ = os.RemoveAll(dir)
-	}
-	t.Fatal("no temp dir short enough for socket paths under TMPDIR/home//tmp")
-	return ""
-}
 
 func TestMatchBrowserNameComet(t *testing.T) {
 	t.Parallel()
@@ -71,7 +48,7 @@ func TestNativeHostArgumentMetadata(t *testing.T) {
 		{"只有Firefox清单路径时保留环境配置", []string{"/synthetic/native-host.json"}, "env-addon@example.invalid"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			state := tempStateDir(t, "shim-qa-")
+			state := testhelper.TempStateDir(t, "shim-qa-")
 			t.Setenv("XDG_STATE_HOME", state)
 			if err := os.MkdirAll(protocol.StateDir(), 0o700); err != nil {
 				t.Fatal(err)

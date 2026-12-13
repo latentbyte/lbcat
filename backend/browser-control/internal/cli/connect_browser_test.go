@@ -9,12 +9,13 @@ import (
 	"time"
 
 	"github.com/latentbyte/lbcat/backend/browser-control/internal/protocol"
+	"github.com/latentbyte/lbcat/backend/browser-control/internal/testhelper"
 )
 
 // fakeDaemon answers each CLI handshake with peersFor(attempt)
 func fakeDaemon(t *testing.T, peersFor func(attempt int) []string) *atomic.Int32 {
 	t.Helper()
-	stateHome := tempStateDir(t, "bc-")
+	stateHome := testhelper.TempStateDir(t, "bc-")
 	t.Setenv("XDG_STATE_HOME", stateHome)
 	if err := os.MkdirAll(protocol.StateDir(), 0o700); err != nil {
 		t.Fatal(err)
