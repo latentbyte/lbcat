@@ -3,11 +3,13 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/latentbyte/lbcat/backend/browser-control/internal/cli"
@@ -67,7 +69,7 @@ var daemonStopCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("daemon not running (no PID file at %s)", pidPath)
 		}
-		pid, err := strconv.Atoi(string(data))
+		pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
 		if err != nil {
 			return fmt.Errorf("invalid PID file: %w", err)
 		}
@@ -75,12 +77,29 @@ var daemonStopCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("process %d not found: %w", pid, err)
 		}
+		// FindProcess 对不存在的 pid 也成功，SIGTERM 才报错；先探一次，残留 PID 文件直接清理并说清
+		if err := proc.Signal(syscall.Signal(0)); processGone(err) {
+			return stalePIDFileError(pidPath, pid)
+		}
 		if err := proc.Signal(syscall.SIGTERM); err != nil {
+			if processGone(err) {
+				return stalePIDFileError(pidPath, pid)
+			}
 			return fmt.Errorf("sending SIGTERM to %d: %w", pid, err)
 		}
 		fmt.Fprintf(os.Stderr, "sent SIGTERM to daemon (pid %d)\n", pid)
 		return nil
 	},
+}
+
+func processGone(err error) bool {
+	return err != nil && (errors.Is(err, syscall.ESRCH) || errors.Is(err, os.ErrProcessDone))
+}
+
+// 守护进程已退出、PID 文件残留：删掉文件并明说，不让用户以为信号发错了
+func stalePIDFileError(pidPath string, pid int) error {
+	_ = os.Remove(pidPath)
+	return fmt.Errorf("daemon not running (stale PID file at %s removed; pid %d is gone)", pidPath, pid)
 }
 
 var daemonStatusCmd = &cobra.Command{
