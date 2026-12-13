@@ -18,6 +18,19 @@ describe("弹窗的脚本站点搜索", () => {
     );
   });
 
+  it("github.io 等私有后缀下保留完整站点", () => {
+    // foo.github.io 的可注册域名是 foo.github.io，不是整站共用的 github.io
+    expect(scriptSearchUrl("https://foo.github.io/page", "greasyfork")).toBe(
+      "https://greasyfork.org/scripts/by-site/foo.github.io"
+    );
+    expect(scriptSearchUrl("https://sub.foo.gitlab.io/page", "greasyfork")).toBe(
+      "https://greasyfork.org/scripts/by-site/foo.gitlab.io"
+    );
+    expect(scriptSearchUrl("https://github.io/page", "greasyfork")).toBe(
+      "https://greasyfork.org/scripts/by-site/github.io"
+    );
+  });
+
   it("IP 与单段主机原样保留", () => {
     expect(scriptSearchUrl("http://192.168.1.5/admin", "greasyfork")).toBe(
       "https://greasyfork.org/scripts/by-site/192.168.1.5"

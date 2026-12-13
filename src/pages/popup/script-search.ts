@@ -10,12 +10,16 @@ export const toScriptProvider = (value: unknown): ScriptProvider =>
 // 公共后缀还可能带第二级（co.uk）：只取最后两段会把整站指到后缀本身
 const SECOND_LEVEL_SUFFIXES = new Set(["ac", "co", "com", "edu", "go", "gov", "mil", "ne", "net", "or", "org", "sch"]);
 
+// 公共后缀表里按私有后缀管理的站点：每个子域是独立站点，要多留一段
+const PRIVATE_SUFFIXES = new Set(["github.io", "gitlab.io"]);
+
 // IP 与单段主机原样保留，其余取可注册的站点：www.google.com -> google.com，example.co.uk 保持两段以上
 const siteHost = (host: string): string => {
   const labels = host.split(".");
   if (labels.length < 3 || labels.every((label) => /^\d+$/.test(label))) return host;
   const [second, last] = [labels[labels.length - 2], labels[labels.length - 1]];
-  const keep = last.length === 2 && SECOND_LEVEL_SUFFIXES.has(second) ? -3 : -2;
+  const keep =
+    PRIVATE_SUFFIXES.has(`${second}.${last}`) || (last.length === 2 && SECOND_LEVEL_SUFFIXES.has(second)) ? -3 : -2;
   return labels.slice(keep).join(".");
 };
 
