@@ -29,7 +29,8 @@ export const scriptSearchUrl = (currentUrl: string, provider: ScriptProvider): s
     try {
       const url = new URL(currentUrl);
       if (url.hostname && url.protocol.startsWith("http")) {
-        urlHost = url.hostname;
+        // 浏览器把 example.com. 当作 example.com 加载；末尾的点会让 siteHost 的最后两段变成 "com."
+        urlHost = url.hostname.replace(/\.+$/, "");
       }
     } catch (e: any) {
       console.warn(e); // 容错：URL 解析失败时忽略错误（不影响后续 UI）

@@ -47,6 +47,16 @@ describe("弹窗的脚本站点搜索", () => {
     );
   });
 
+  it("结尾带点的完整主机名按同一站点处理", () => {
+    // 浏览器把 example.co.uk. 当作 example.co.uk 加载；不先去掉末尾的点，最后两段只剩 "uk."
+    expect(scriptSearchUrl("https://www.example.co.uk./a", "greasyfork")).toBe(
+      "https://greasyfork.org/scripts/by-site/example.co.uk"
+    );
+    expect(scriptSearchUrl("https://www.example.co.uk./a", "openuserjs")).toBe(
+      "https://openuserjs.org/?q=www.example.co.uk"
+    );
+  });
+
   it("旧版本保存的 provider 回退到 Greasy Fork", () => {
     expect(toScriptProvider("scriptcat")).toBe("greasyfork");
     expect(toScriptProvider("openuserjs")).toBe("openuserjs");
