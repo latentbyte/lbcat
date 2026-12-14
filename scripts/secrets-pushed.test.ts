@@ -8,7 +8,9 @@ import { randomBytes } from "node:crypto";
 const script = resolve("scripts/secrets-pushed.sh");
 const config = resolve(".gitleaks.toml");
 const zero = "0".repeat(40);
-const hasGitleaks = spawnSync("sh", ["-c", "command -v gitleaks"]).status === 0;
+// `command -v` passes for a shim that cannot run (a mise shim with no version set, a broken symlink),
+// and the hook fails closed there, so probe by running the binary the same way the hook does
+const hasGitleaks = spawnSync("gitleaks", ["version"], { encoding: "utf8" }).status === 0;
 const scenario = hasGitleaks ? describe : describe.skip;
 
 // hooks export GIT_INDEX_FILE and friends; drop them so scratch repos stay isolated
