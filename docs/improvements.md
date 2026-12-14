@@ -12,19 +12,21 @@ Lens: bugs and broken functionality. Starting state measured first: `just check`
 | --- | --- | --- | --- | --- | --- |
 | 1 | `scripts/secrets-pushed.test.ts` decided whether to run with `command -v gitleaks`, which passes for a shim that cannot run (a mise shim with no version set, a broken symlink), so both scan cases failed even though the hook itself fails closed correctly | baseline `just test`: the clean-push case exited 1 and the leak case printed mise's `No version is set for shim: gitleaks` instead of `leaks found`; the gate now runs `gitleaks version`, verified both ways (broken shim: file skips; the installed 8.30.1 binary on `PATH`: 5/5 pass) | medium: the repo's main test target was red on this class of host | s | done e195db76 |
 | 2 | The popup's "find scripts for this site" link kept the trailing dot of a fully-qualified URL (`https://www.example.co.uk./`), so the `-2` label cut produced `by-site/uk.` (same class as the 2026-12-12 item 2 and 2026-12-13 item 7 misses) | node probe of `new URL("https://example.co.uk./")` and the `siteHost` cut, then a new failing case in `script-search.test.ts`; hosts are now stripped of trailing dots like the browser does before picking the site, which also fixes the OpenUserJS query string | low: wrong-site script search on FQDN-form URLs | s | done 9a8a32d2 |
+| 3 | `bctl page click --at` accepted `NaN`, `Inf` and `-Inf`: `strconv.ParseFloat` returns them without an error, so the command passed its own validation and failed later (at the daemon connect step with no daemon, at `json: unsupported value` once the request is marshalled) | two new cases in the `TestPageActionArgumentErrors` table failed first with the daemon-connect error instead of `--at must be x,y`; `parsePoint` now rejects non-finite values with the same message | low-medium: a documented coordinate flag fails with an unrelated error and no hint | s | done cd9222be |
 
-Version bump 4.35.118 (9ba98586).
+Version bumps 4.35.118 (9ba98586) and 4.35.119 (b047dbc7).
 
 Checked and not findings: `page.wait --url` already wraps `new RegExp` and reports `INVALID_ARGUMENT`; `bctl script toggle` sends no
 `enabled`, so the extension's `Boolean(args["enabled"])` coercion is never fed a string; `bctl` docs (README note, skill, SMOKE-TEST)
 name the same `browser-control.log` path `paths.go` writes; `sort()` calls in `ScriptList/hooks.tsx` only order string keys.
 
-Below the cutline (numbering continues from the table, items 3-6):
+Below the cutline (numbering continues from the table, items 4-7):
 
-3. `page-content.ts` appends its truncation notice after slicing, so `--max-chars 100` returns a little over 100 characters and callers doing exact budgeting see an overshoot. Recommended: reserve the notice length inside the budget if a caller complains.
-4. `tabs get`, `guide`, and other Go commands print through `fmt.Println` instead of `cmd.OutOrStdout()`, so new tests cannot capture them. Recommended: switch opportunistically when touching those files.
-5. The popup suffix handling is still two hand-rolled lists (carried over from item 9 of 2026-12-13). Recommended: leave until users report other suffixes.
-6. Not a bug check but a standing gate: `scripts/secrets-pushed.test.ts` still skips on hosts whose gitleaks shim cannot run, so the real scan runs only on hosts where the tool works. Recommended: make `doctor`-style toolchain checks part of CI if secret scanning must gate pushes there.
+4. **Security-adjacent, not fixed here:** the batch-update flow (`ScriptService.batchUpdate` around `script.ts:1169`) has its own `slienceUpdates` loop that fetches new code and calls `installScript` with `upsertBy: "system"` without the `updatedHostsAllowed` check the 2026-12-13 fix added to `openUpdateOrInstallPage`, so a batch update can still move a script onto a host the domain rules block without a prompt. The extension's `page.fetch` fix (2026-12-07 item 1) and the silent-update fix show the same defect class. Recommended: pass every silent install through one helper that runs `updatedHostsAllowed`; needs the owner's go because it changes the domain-rule enforcement surface.
+5. `page-content.ts` appends its truncation notice after slicing, so `--max-chars 100` returns a little over 100 characters and callers doing exact budgeting see an overshoot. Recommended: reserve the notice length inside the budget if a caller complains.
+6. `tabs get`, `guide`, and other Go commands print through `fmt.Println` instead of `cmd.OutOrStdout()`, so new tests cannot capture them. Recommended: switch opportunistically when touching those files.
+7. The popup suffix handling is still two hand-rolled lists (carried over from item 9 of 2026-12-13). Recommended: leave until users report other suffixes.
+8. Not a bug check but a standing gate: `scripts/secrets-pushed.test.ts` still skips on hosts whose gitleaks shim cannot run, so the real scan runs only on hosts where the tool works. Recommended: make `doctor`-style toolchain checks part of CI if secret scanning must gate pushes there.
 
 ## 2026-12-13: second improve round over daemon lifecycle, tab navigation and test temp dirs
 
