@@ -3,6 +3,7 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -197,10 +198,15 @@ func parsePoint(value string) (float64, float64, error) {
 	xText, yText, ok := strings.Cut(value, ",")
 	x, xErr := strconv.ParseFloat(strings.TrimSpace(xText), 64)
 	y, yErr := strconv.ParseFloat(strings.TrimSpace(yText), 64)
-	if !ok || xErr != nil || yErr != nil {
+	if !ok || xErr != nil || yErr != nil || !finite(x) || !finite(y) {
 		return 0, 0, fmt.Errorf("--at must be x,y in viewport CSS pixels, got %q", value)
 	}
 	return x, y, nil
+}
+
+// ParseFloat 接受 NaN 与 ±Inf（以及溢出成 +Inf 的字面量），它们无法编码进请求的 JSON
+func finite(value float64) bool {
+	return !math.IsNaN(value) && !math.IsInf(value, 0)
 }
 
 func newPageActionCmd(use, short, verb, op string, minArgs, maxArgs int, build func(*cobra.Command, []string) (map[string]any, error)) *cobra.Command {

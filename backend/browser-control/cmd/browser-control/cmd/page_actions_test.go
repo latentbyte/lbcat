@@ -204,6 +204,9 @@ func TestPageActionArgumentErrors(t *testing.T) {
 		{"点击缺少定位", pageClickCmd, []string{"12"}, nil, "selector, --text, or --at"},
 		{"坐标与定位同时给出", pageClickCmd, []string{"12", "#a"}, map[string]string{"at": "1,2"}, "--at cannot be combined"},
 		{"坐标格式错误", pageClickCmd, []string{"12"}, map[string]string{"at": "1"}, "--at must be x,y"},
+		// ParseFloat 接受 NaN/Inf，交给 JSON 编码时只会报 json: unsupported value
+		{"坐标不是有限数", pageClickCmd, []string{"12"}, map[string]string{"at": "NaN,10"}, "--at must be x,y"},
+		{"坐标无限大", pageClickCmd, []string{"12"}, map[string]string{"at": "-Inf,0"}, "--at must be x,y"},
 		{"无效快照模式", pageClickCmd, []string{"12", "#a"}, map[string]string{"snapshot": "yes"}, "--snapshot must be"},
 		{"填写缺少值", pageFillCmd, []string{"12", "#email"}, nil, "--value is required"},
 		{"等待缺少条件", pageWaitCmd, []string{"12"}, map[string]string{"state": "gone"}, "--load, --url"},
