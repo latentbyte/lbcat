@@ -51,7 +51,10 @@ export class WebSearchExecutor implements ToolExecutor {
 
   async execute(args: Record<string, unknown>): Promise<string> {
     const query = requireString(args, "query");
-    const maxResults = Math.min(optionalNumber(args, "max_results") ?? 5, 10);
+    // 取整并限制在 1-10；负数会让 slice 从末尾截取，也会被搜索引擎当成非法参数
+    const requested = optionalNumber(args, "max_results");
+    const maxResults =
+      requested != null && Number.isFinite(requested) ? Math.min(Math.max(Math.floor(requested), 1), 10) : 5;
 
     const config = await this.configRepo.getConfig();
 

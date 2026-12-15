@@ -91,6 +91,38 @@ describe("WebSearchExecutor", () => {
     expect(result.results).toHaveLength(10);
   });
 
+  it("负数 max_results 不应返回除最后一条外的全部结果", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      text: () => Promise.resolve("<html></html>"),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    mockExtractReturnValue = Array.from({ length: 10 }, (_, i) => ({
+      title: `R${i}`,
+      url: `https://example.com/${i}`,
+      snippet: `S${i}`,
+    }));
+
+    const executor = new WebSearchExecutor(mockSender, createMockConfigRepo("duckduckgo"));
+    const result = JSON.parse((await executor.execute({ query: "test", max_results: -1 })) as string);
+
+    expect(result.results).toHaveLength(1);
+  });
+
+  it("小数 max_results 应取整后再请求 Google", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ items: [] }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const executor = new WebSearchExecutor(mockSender, createMockConfigRepo("google_custom"));
+    await executor.execute({ query: "test", max_results: 2.9 });
+
+    expect(mockFetch.mock.calls[0][0]).toMatch(/[?&]num=2$/);
+  });
+
   it("should search Google Custom Search API", async () => {
     const mockFetch = vi.fn().mockResolvedValue({
       ok: true,
