@@ -482,6 +482,30 @@ describe("open_tab with tab_id (navigate)", () => {
     expect(mockOnUpdatedAddListener).not.toHaveBeenCalled();
   });
 
+  it("应在触发导航前挂载 onUpdated 监听，避免错过很快完成的加载", async () => {
+    mockTabsUpdate.mockImplementation(async () => {
+      const listener = mockOnUpdatedAddListener.mock.calls.at(-1)?.[0];
+      listener?.(42, { status: "complete" });
+      return { id: 42 };
+    });
+    mockTabsGet.mockResolvedValue({
+      id: 42,
+      windowId: 1,
+      url: "https://fast.example.com",
+      title: "Fast",
+      status: "complete",
+    });
+
+    const executor = getExecutor("open_tab");
+    const raw = (await executor.execute({ tab_id: 42, url: "https://fast.example.com" })) as string;
+    const result = JSON.parse(raw);
+
+    expect(result.url).toBe("https://fast.example.com");
+    expect(mockOnUpdatedAddListener.mock.invocationCallOrder[0]).toBeLessThan(
+      mockTabsUpdate.mock.invocationCallOrder[0]
+    );
+  });
+
   it("should ignore updates from other tabs", async () => {
     mockTabsUpdate.mockResolvedValue({ id: 42 });
     mockOnUpdatedAddListener.mockImplementation((listener: (tabId: number, info: { status?: string }) => void) => {

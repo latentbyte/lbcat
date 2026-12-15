@@ -269,24 +269,33 @@ export function createTabTools(deps: {
         const waitUntilLoaded = optionalBoolean(args, "wait_until_loaded", true)!;
 
         await windowScope.assertWindowTab(tabId);
-        await chrome.tabs.update(tabId, { url });
-
-        if (waitUntilLoaded) {
-          await new Promise<void>((resolve) => {
-            const timerId = setTimeout(() => {
-              chrome.tabs.onUpdated.removeListener(listener);
-              resolve();
-            }, 30_000);
-            const listener = (updatedTabId: number, changeInfo: { status?: string }) => {
-              if (updatedTabId === tabId && changeInfo.status === "complete") {
+        // 先挂监听再触发导航：页面加载很快时 complete 事件会在 update 返回前发出
+        let finishLoad = () => {};
+        const loaded = waitUntilLoaded
+          ? new Promise<void>((resolve) => {
+              let settled = false;
+              const finish = () => {
+                if (settled) return;
+                settled = true;
                 clearTimeout(timerId);
                 chrome.tabs.onUpdated.removeListener(listener);
                 resolve();
-              }
-            };
-            chrome.tabs.onUpdated.addListener(listener);
-          });
+              };
+              const listener = (updatedTabId: number, changeInfo: { status?: string }) => {
+                if (updatedTabId === tabId && changeInfo.status === "complete") finish();
+              };
+              const timerId = setTimeout(finish, 30_000);
+              chrome.tabs.onUpdated.addListener(listener);
+              finishLoad = finish;
+            })
+          : undefined;
+        try {
+          await chrome.tabs.update(tabId, { url });
+        } catch (error) {
+          finishLoad();
+          throw error;
         }
+        await loaded;
 
         const tab = await chrome.tabs.get(tabId);
         return JSON.stringify({
