@@ -115,10 +115,11 @@ export class WebFetchExecutor implements ToolExecutor {
       detectedType = "text";
     }
 
-    // 截断（仅当显式传入 max_length 时）
-    let truncated = maxLength != null && content.length > maxLength;
+    // 截断（仅当显式传入正的 max_length 时）；负数与小于 1 的值按不限制处理，避免 slice 从末尾截断
+    const maxChars = maxLength != null && Number.isFinite(maxLength) && maxLength > 0 ? Math.floor(maxLength) : 0;
+    let truncated = maxChars > 0 && content.length > maxChars;
     if (truncated) {
-      content = content.slice(0, maxLength);
+      content = content.slice(0, maxChars);
     }
 
     // LLM 摘要

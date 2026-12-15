@@ -162,6 +162,34 @@ describe("get_tab_content", () => {
     expect(result.truncated).toBe(true);
   });
 
+  it("负数 max_length 不应截掉末尾内容", async () => {
+    mockExecuteScript.mockResolvedValue([
+      { result: { html: "<div>content</div>", title: "Test", url: "https://example.com" } },
+    ]);
+    mockExtractReturn = "A".repeat(200);
+
+    const executor = getExecutor("get_tab_content");
+    const raw = (await executor.execute({ tab_id: 1, max_length: -5 })) as string;
+    const result = JSON.parse(raw);
+
+    expect(result.content).toBe("A".repeat(200));
+    expect(result.truncated).toBe(false);
+  });
+
+  it("小于 1 的 max_length 不应截成空内容", async () => {
+    mockExecuteScript.mockResolvedValue([
+      { result: { html: "<div>content</div>", title: "Test", url: "https://example.com" } },
+    ]);
+    mockExtractReturn = "A".repeat(200);
+
+    const executor = getExecutor("get_tab_content");
+    const raw = (await executor.execute({ tab_id: 1, max_length: 0.5 })) as string;
+    const result = JSON.parse(raw);
+
+    expect(result.content).toBe("A".repeat(200));
+    expect(result.truncated).toBe(false);
+  });
+
   it("should call summarize when prompt is provided", async () => {
     mockExecuteScript.mockResolvedValue([
       { result: { html: "<div>Hello</div>", title: "Test", url: "https://example.com" } },

@@ -172,10 +172,11 @@ export function createTabTools(deps: {
         content = stripHtmlTags(pageData.html);
       }
 
-      // 截断
+      // 截断；负数与小于 1 的值按不限制处理，避免 slice 从末尾截断
+      const maxChars = maxLength != null && Number.isFinite(maxLength) && maxLength > 0 ? Math.floor(maxLength) : 0;
       let truncated = false;
-      if (maxLength != null && content.length > maxLength) {
-        content = content.slice(0, maxLength);
+      if (maxChars > 0 && content.length > maxChars) {
+        content = content.slice(0, maxChars);
         truncated = true;
       }
 

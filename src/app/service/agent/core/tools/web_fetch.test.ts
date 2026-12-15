@@ -134,6 +134,40 @@ describe("WebFetchExecutor", () => {
     expect(result.truncated).toBe(true);
   });
 
+  it("负数 max_length 不应截掉末尾内容", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      headers: new Headers({ "content-type": "text/plain" }),
+      text: () => Promise.resolve("a".repeat(200)),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const executor = new WebFetchExecutor(mockSender);
+    const result = JSON.parse(
+      (await executor.execute({ url: "https://example.com", prompt: "extract content", max_length: -5 })) as string
+    );
+
+    expect(result.content).toBe("a".repeat(200));
+    expect(result.truncated).toBe(false);
+  });
+
+  it("小于 1 的 max_length 不应截成空内容", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      headers: new Headers({ "content-type": "text/plain" }),
+      text: () => Promise.resolve("a".repeat(200)),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const executor = new WebFetchExecutor(mockSender);
+    const result = JSON.parse(
+      (await executor.execute({ url: "https://example.com", prompt: "extract content", max_length: 0.5 })) as string
+    );
+
+    expect(result.content).toBe("a".repeat(200));
+    expect(result.truncated).toBe(false);
+  });
+
   it("should throw on HTTP error", async () => {
     const mockFetch = vi.fn().mockResolvedValue({
       ok: false,
