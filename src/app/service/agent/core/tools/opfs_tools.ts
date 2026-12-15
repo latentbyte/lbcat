@@ -172,8 +172,11 @@ export function createOPFSTools(): {
       const lines = text.split("\n");
       const totalLines = lines.length;
 
-      const offset = typeof args.offset === "number" ? args.offset : undefined;
-      const limit = typeof args.limit === "number" ? args.limit : undefined;
+      // 分页参数取整；非有限值按未提供处理。负数 limit 会让 slice 从末尾截取，必须拒绝
+      const offset =
+        typeof args.offset === "number" && Number.isFinite(args.offset) ? Math.floor(args.offset) : undefined;
+      const limit = typeof args.limit === "number" && Number.isFinite(args.limit) ? Math.floor(args.limit) : undefined;
+      if (limit != null && limit <= 0) throw new Error("limit must be a positive integer");
 
       // 超过行数限制且未指定分页参数，报错要求分段读取
       if (offset == null && limit == null && totalLines > MAX_TEXT_LINES) {

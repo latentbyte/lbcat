@@ -388,6 +388,30 @@ describe("opfs_tools", () => {
       expect(result.totalLines).toBe(300);
     });
 
+    it("负数 limit 应报错，而不是返回除末尾外的全部行", async () => {
+      const write = getTool("opfs_write");
+      const read = getTool("opfs_read");
+
+      await write.executor.execute({ path: "small.txt", content: "a\nb\nc" });
+
+      await expect(read.executor.execute({ path: "small.txt", offset: 1, limit: -1 })).rejects.toThrow(/limit/);
+    });
+
+    it("小数 offset 与 limit 应向下取整", async () => {
+      const write = getTool("opfs_write");
+      const read = getTool("opfs_read");
+
+      const lines = Array.from({ length: 10 }, (_, i) => `line${i + 1}`).join("\n");
+      await write.executor.execute({ path: "fraction.txt", content: lines });
+
+      const result = JSON.parse(
+        (await read.executor.execute({ path: "fraction.txt", offset: 2.9, limit: 2.9 })) as string
+      );
+      expect(result.content).toBe("line2\nline3");
+      expect(result.startLine).toBe(2);
+      expect(result.endLine).toBe(3);
+    });
+
     it("should clamp offset to valid range", async () => {
       const write = getTool("opfs_write");
       const read = getTool("opfs_read");
