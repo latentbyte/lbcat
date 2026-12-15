@@ -36,6 +36,19 @@ describe("task_tools", () => {
     expect(result.subject).toBe("Updated");
   });
 
+  it("update_task 应拒绝未知状态并保留原状态", async () => {
+    const { tools } = createTaskTools();
+    const create = tools.find((t) => t.definition.name === "create_task")!;
+    const update = tools.find((t) => t.definition.name === "update_task")!;
+    const list = tools.find((t) => t.definition.name === "list_tasks")!;
+
+    await create.executor.execute({ subject: "Task" });
+
+    await expect(update.executor.execute({ task_id: "1", status: "done" })).rejects.toThrow(/status/);
+    const tasks = JSON.parse((await list.executor.execute({})) as string);
+    expect(tasks[0].status).toBe("pending");
+  });
+
   it("update_task 应对不存在的任务抛错", async () => {
     const { tools } = createTaskTools();
     const update = tools.find((t) => t.definition.name === "update_task")!;

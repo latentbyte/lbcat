@@ -123,7 +123,12 @@ export function createTaskTools(options?: TaskToolsOptions): {
       if (!task) {
         throw new Error(`Task "${taskId}" not found`);
       }
-      if (args.status) task.status = args.status as Task["status"];
+      if (args.status !== undefined) {
+        if (args.status !== "pending" && args.status !== "in_progress" && args.status !== "completed") {
+          throw new Error(`Invalid status: ${String(args.status)}. Must be pending, in_progress, or completed.`);
+        }
+        task.status = args.status;
+      }
       if (args.subject) task.subject = args.subject as string;
       if (args.description !== undefined) task.description = args.description as string;
       await emitUpdate();
