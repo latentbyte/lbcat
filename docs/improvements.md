@@ -3,6 +3,33 @@
 Ranked findings from bounded review-and-improve rounds, newest first. Done items carry their commit; items below
 the cutline carry a recommended action. Read this before a new round so it does not repeat work.
 
+## 2026-12-15: fourth improve round over the in-extension agent tools
+
+Lens: bugs and broken functionality in the agent tools and the agent `open_tab` navigation wait. Starting state
+measured first: `just check` passed with 0 errors (27 warnings), `just test` passed (2669 tests), and
+`just bctl-check` / `just bctl-test` were green.
+
+| # | Finding | Evidence | Impact | Effort | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Agent `open_tab` registered its `tabs.onUpdated` listener after `chrome.tabs.update`, so a fast navigation could finish before the listener existed and the tool waited the full 30s fallback before returning | the new `tab_tools.test.ts` case failed first (`onUpdated` call order 77, `update` 76); the listener is now installed before the navigation starts and cleaned up if `update` rejects | medium: navigating an existing tab stalls for 30s on fast pages | s | done 8b417831 |
+| 2 | `web_fetch` and `get_tab_content` fed `max_length` straight to `String.prototype.slice`: a negative value dropped that many characters from the end, and a value below 1 returned empty content with `truncated: true` | four new cases failed first (`max_length: -5` returned 195/199 characters, `0.5` returned `""`); non-positive, non-finite limits now mean no limit and positive limits are floored | low-medium: silently wrong page/file content for a malformed limit | s | done 1aee71dd |
+| 3 | `web_search` passed `max_results` straight to `slice` and to the engines: `-1` returned every result except the last, and `2.9` sent `num=2.9` to Google | two new cases failed first (negative returned 9 of 10, Google URL ended `num=2.9`); the value is now floored and clamped to 1-10 | low-medium: wrong result count and invalid engine parameters | s | done 319d3160 |
+| 4 | `opfs_read` passed `offset`/`limit` straight to `slice`: `limit: -1` returned all but the last line, and fractional values reported a fractional `startLine`/`endLine` and selected an extra line | two new cases failed first (`limit: -1` returned content instead of an error; `offset: 2.9, limit: 2.9` returned three lines); finite values are floored and `limit <= 0` is rejected | low-medium: reading the wrong part of a workspace file | s | done 462ae3d4 |
+| 5 | `update_task` accepted any truthy `status` and persisted it, so a model using `done` produced a task the UI rendered as pending forever | new `task_tools.test.ts` case failed first with the persisted status `done`; only `pending`, `in_progress`, and `completed` are accepted now | low: a stuck-looking task list after a mistyped status | s | done ab12e9f1 |
+
+Version bump 4.35.120 (10706172).
+
+Checked and not findings: `web_fetch` and `get_tab_content` were the only `max_length` callers; `list_tabs` builds its
+regexes without the `g` flag, so `lastIndex` cannot go stale; `parseRegion` checks its slice length before indexing;
+`page.wait`/`waitForTabUrl` still compile their regexes inside a guarded `new RegExp`; the `open_tab` timeout also
+removes its listener and timer when the update call rejects.
+
+Below the cutline (numbering continues from the table, items 6-8):
+
+6. `opfs_read` accepts any `mode` string: `text` and `auto` are checked, everything else falls through to blob mode, so a typo such as `md` returns a blob URL instead of text or an error. Recommended: validate the enum and return `INVALID_ARGUMENT`.
+7. `page.content` does not validate `--format`: the extension maps anything other than `html`/`markdown` to `text`, so `--format makrdown` silently returns plain text. Recommended: reject unknown formats in the CLI and extension.
+8. `bctl page screenshot --quality` accepts values outside 0-100 and passes them to the browser, while `--max-pixels` treats any non-positive value as "disabled" without saying so. Recommended: validate the documented ranges when the screenshot command is next touched.
+
 ## 2026-12-14: third improve round over the pre-push scan gate and the popup site search
 
 Lens: bugs and broken functionality. Starting state measured first: `just check` passed with 0 errors (27 warnings),
