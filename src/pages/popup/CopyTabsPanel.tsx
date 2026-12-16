@@ -22,9 +22,12 @@ const CopyTabsPanel = ({ onDone }: { onDone: () => void }) => {
   const [sortMode, setSortMode] = useState<TabSortMode>("tab");
 
   useEffect(() => {
-    systemConfig.getCopyTabsSort().then(setSortMode);
-    chrome.tabs.query({ currentWindow: true }).then((all) => {
-      const list = webTabs(all);
+    // 先取得保存的排序再渲染列表，避免读取结果覆盖用户刚选的排序；读取标签失败时显示空状态
+    Promise.all([
+      systemConfig.getCopyTabsSort(),
+      chrome.tabs.query({ currentWindow: true }).then(webTabs, () => [] as chrome.tabs.Tab[]),
+    ]).then(([mode, list]) => {
+      setSortMode(mode);
       setTabs(list);
       setSelected(defaultShareSelection(list));
     });

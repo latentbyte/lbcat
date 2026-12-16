@@ -8,6 +8,22 @@ describe.concurrent("cleanUrl", () => {
     );
   });
 
+  it("保留剩余参数的原始编码，不重新序列化", () => {
+    expect(cleanUrl("https://example.com/s?q=hello%20world&utm_source=x&sig=AbC%2f123&flag&x=~&y=a+b")).toBe(
+      "https://example.com/s?q=hello%20world&sig=AbC%2f123&flag&x=~&y=a+b"
+    );
+  });
+
+  it("没有追踪参数时原样返回", () => {
+    expect(cleanUrl("https://example.com/s?q=a%20b&&z")).toBe("https://example.com/s?q=a%20b&&z");
+  });
+
+  it("保留 Instagram 多图帖的图片序号", () => {
+    expect(cleanUrl("https://www.instagram.com/p/XYZ/?img_index=2&utm_source=ig")).toBe(
+      "https://www.instagram.com/p/XYZ/?img_index=2"
+    );
+  });
+
   it("全部参数都被移除时去掉问号", () => {
     expect(cleanUrl("https://example.com/path?utm_campaign=z&_ga=1&mc_eid=2")).toBe("https://example.com/path");
   });
@@ -61,12 +77,14 @@ describe.concurrent("webTabs / defaultShareSelection", () => {
 describe.concurrent("formatTabList", () => {
   it("生成 Markdown 文本与 HTML 链接列表，并转义特殊字符", () => {
     const { text, html } = formatTabList([
-      { title: "A [draft] <b>", url: "https://a.com/x?utm_source=1&k=v" },
+      { title: "A [draft] <img src=x onerror=alert(1)>", url: "https://a.com/x?utm_source=1&k=v" },
       { title: "", url: "https://b.com/" },
     ]);
-    expect(text).toBe("- [A \\[draft\\] <b>](https://a.com/x?k=v)\n- [https://b.com/](https://b.com/)");
+    expect(text).toBe(
+      "- [A \\[draft\\] \\<img src=x onerror=alert(1)\\>](https://a.com/x?k=v)\n- [https://b.com/](https://b.com/)"
+    );
     expect(html).toBe(
-      '<ul><li><a href="https://a.com/x?k=v">A [draft] &lt;b&gt;</a></li>' +
+      '<ul><li><a href="https://a.com/x?k=v">A [draft] &lt;img src=x onerror=alert(1)&gt;</a></li>' +
         '<li><a href="https://b.com/">https://b.com/</a></li></ul>'
     );
   });

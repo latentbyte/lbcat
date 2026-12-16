@@ -54,7 +54,6 @@ const SITE_PARAMS: { match: (hostname: string) => boolean; params: string[]; pre
   { match: onHost("youtube.com", "youtu.be"), params: ["si", "feature", "pp"] },
   { match: onHost("spotify.com"), params: ["si", "context"] },
   { match: onHost("x.com", "twitter.com"), params: ["s", "t"] },
-  { match: onHost("instagram.com", "threads.net"), params: ["img_index"] },
   { match: onHost("reddit.com"), params: ["share_id", "rdt"] },
   { match: onHost("linkedin.com"), params: ["trk", "trackingid", "lipi", "rcm"] },
   {
@@ -67,6 +66,14 @@ const SITE_PARAMS: { match: (hostname: string) => boolean; params: string[]; pre
 /**
  * 移除链接中的追踪参数；非 http(s) 或无法解析的链接原样返回
  */
+const decodeParamName = (name: string) => {
+  try {
+    return decodeURIComponent(name.replace(/\+/g, " "));
+  } catch {
+    return name;
+  }
+};
+
 export const cleanUrl = (raw: string): string => {
   let url: URL;
   try {
@@ -84,17 +91,18 @@ export const cleanUrl = (raw: string): string => {
     return siteRules.some((r) => r.params.includes(key) || r.prefixes?.some((p) => key.startsWith(p)));
   };
 
-  for (const name of [...new Set(url.searchParams.keys())]) {
-    if (isTracking(name)) url.searchParams.delete(name);
+  // 按原始片段过滤，保留剩余参数的原始编码（避免 URLSearchParams 重新序列化破坏签名等）
+  const segments = url.search.slice(1).split("&");
+  const kept = segments.filter((seg) => !isTracking(decodeParamName(seg.split("=")[0])));
+  if (kept.length !== segments.length) {
+    url.search = kept.some(Boolean) ? `?${kept.join("&")}` : "";
   }
   if (isAmazon(hostname)) {
     // Amazon 把追踪信息放在 /ref=... 路径段中
     url.pathname = url.pathname.replace(/\/ref=[^/]*$/, "");
   }
 
-  const out = url.toString();
-  // searchParams 清空后 URL 会保留 "?"；去掉它
-  return url.search ? out : out.replace(/\?(?=#|$)/, "");
+  return url.toString();
 };
 
 /** 可分享的标签：只保留 http(s) 页面 */
@@ -133,7 +141,7 @@ export const sortTabs = (tabs: chrome.tabs.Tab[], mode: TabSortMode): chrome.tab
   return [...tabs];
 };
 
-const escapeMarkdownText = (s: string) => s.replace(/([\\[\]])/g, "\\$1");
+const escapeMarkdownText = (s: string) => s.replace(/([\\[\]<>])/g, "\\$1");
 const escapeMarkdownUrl = (s: string) => s.replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/ /g, "%20");
 const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
