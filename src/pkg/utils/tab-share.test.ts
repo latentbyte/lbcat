@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cleanUrl, defaultShareSelection, formatTabList, webTabs } from "./tab-share";
+import { cleanUrl, defaultShareSelection, formatTabList, sortTabs, toTabSortMode, webTabs } from "./tab-share";
 
 describe.concurrent("cleanUrl", () => {
   it("移除 utm_ 前缀及常见点击追踪参数，保留其他参数与片段", () => {
@@ -75,5 +75,33 @@ describe.concurrent("formatTabList", () => {
     expect(formatTabList([{ title: "W", url: "https://en.wikipedia.org/wiki/A_(b)" }]).text).toBe(
       "- [W](https://en.wikipedia.org/wiki/A_%28b%29)"
     );
+  });
+});
+
+describe.concurrent("sortTabs", () => {
+  const tab = (id: number, url: string, title: string) => ({ id, url, title }) as chrome.tabs.Tab;
+  const tabs = [
+    tab(1, "https://www.zeta.com/b", "beta"),
+    tab(2, "https://alpha.com/", "Gamma"),
+    tab(3, "https://zeta.com/a", "alpha"),
+  ];
+
+  it("标签顺序模式保持原有顺序且不修改原数组", () => {
+    expect(sortTabs(tabs, "tab").map((t) => t.id)).toEqual([1, 2, 3]);
+  });
+
+  it("按标题排序（忽略大小写）", () => {
+    expect(sortTabs(tabs, "title").map((t) => t.id)).toEqual([3, 1, 2]);
+    expect(tabs.map((t) => t.id)).toEqual([1, 2, 3]);
+  });
+
+  it("按站点排序时忽略 www. 前缀，同站点内按标题排序", () => {
+    expect(sortTabs(tabs, "site").map((t) => t.id)).toEqual([2, 3, 1]);
+  });
+
+  it("未知的排序值回退到标签顺序", () => {
+    expect(toTabSortMode("title")).toBe("title");
+    expect(toTabSortMode("bogus")).toBe("tab");
+    expect(toTabSortMode(undefined)).toBe("tab");
   });
 });

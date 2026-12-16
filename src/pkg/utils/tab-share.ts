@@ -107,6 +107,32 @@ export const defaultShareSelection = (tabs: chrome.tabs.Tab[]): Set<number> => {
   return new Set((highlighted.length > 1 ? highlighted : tabs).map((t) => t.id!));
 };
 
+export type TabSortMode = "tab" | "title" | "site";
+
+const TAB_SORT_MODES: TabSortMode[] = ["tab", "title", "site"];
+
+export const toTabSortMode = (value: unknown): TabSortMode =>
+  TAB_SORT_MODES.includes(value as TabSortMode) ? (value as TabSortMode) : "tab";
+
+const siteOf = (url: string | undefined) => {
+  try {
+    return new URL(url || "").hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+};
+
+const compareText = (a: string | undefined, b: string | undefined) =>
+  (a || "").localeCompare(b || "", undefined, { sensitivity: "base", numeric: true });
+
+/** 按模式排序，返回新数组；"tab" 保持标签栏顺序 */
+export const sortTabs = (tabs: chrome.tabs.Tab[], mode: TabSortMode): chrome.tabs.Tab[] => {
+  if (mode === "title") return [...tabs].sort((a, b) => compareText(a.title, b.title));
+  if (mode === "site")
+    return [...tabs].sort((a, b) => compareText(siteOf(a.url), siteOf(b.url)) || compareText(a.title, b.title));
+  return [...tabs];
+};
+
 const escapeMarkdownText = (s: string) => s.replace(/([\\[\]])/g, "\\$1");
 const escapeMarkdownUrl = (s: string) => s.replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/ /g, "%20");
 const escapeHtml = (s: string) =>

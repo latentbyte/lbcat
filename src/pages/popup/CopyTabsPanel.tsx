@@ -1,16 +1,28 @@
-import { Button, Card, Checkbox, Message } from "@arco-design/web-react";
+import { Button, Card, Checkbox, Message, Radio } from "@arco-design/web-react";
 import { IconLeft } from "@arco-design/web-react/icon";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { cleanUrl, copyTabList, defaultShareSelection, webTabs } from "@App/pkg/utils/tab-share";
+import {
+  type TabSortMode,
+  cleanUrl,
+  copyTabList,
+  defaultShareSelection,
+  sortTabs,
+  webTabs,
+} from "@App/pkg/utils/tab-share";
+import { systemConfig } from "@App/pages/store/global";
+
+const SORT_MODES: TabSortMode[] = ["tab", "title", "site"];
 
 // 选择当前窗口中要分享的标签页，复制为清理过追踪参数的链接列表
 const CopyTabsPanel = ({ onDone }: { onDone: () => void }) => {
   const { t } = useTranslation();
   const [tabs, setTabs] = useState<chrome.tabs.Tab[] | undefined>();
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [sortMode, setSortMode] = useState<TabSortMode>("tab");
 
   useEffect(() => {
+    systemConfig.getCopyTabsSort().then(setSortMode);
     chrome.tabs.query({ currentWindow: true }).then((all) => {
       const list = webTabs(all);
       setTabs(list);
@@ -25,11 +37,18 @@ const CopyTabsPanel = ({ onDone }: { onDone: () => void }) => {
       return next;
     });
 
-  const total = tabs?.length ?? 0;
+  const changeSort = (mode: TabSortMode) => {
+    setSortMode(mode);
+    systemConfig.setCopyTabsSort(mode);
+  };
+
+  // 列表与复制结果使用同一排序
+  const sorted = useMemo(() => sortTabs(tabs ?? [], sortMode), [tabs, sortMode]);
+  const total = sorted.length;
   const allChecked = total > 0 && selected.size === total;
 
   const copy = async () => {
-    const picked = (tabs ?? []).filter((tab) => selected.has(tab.id!));
+    const picked = sorted.filter((tab) => selected.has(tab.id!));
     try {
       await copyTabList(picked.map((tab) => ({ title: tab.title, url: tab.url! })));
       Message.success(t("copy_tabs_success", { count: picked.length }));
@@ -53,7 +72,7 @@ const CopyTabsPanel = ({ onDone }: { onDone: () => void }) => {
       {tabs && total === 0 && <div className="tw-p-3 tw-text-[var(--color-text-3)]">{t("copy_tabs_empty")}</div>}
       {total > 0 && (
         <>
-          <div className="tw-px-3 tw-py-2 tw-border-b tw-border-b-solid tw-border-[var(--color-border-2)]">
+          <div className="tw-flex tw-flex-row tw-items-center tw-justify-between tw-px-3 tw-py-2 tw-border-b tw-border-b-solid tw-border-[var(--color-border-2)]">
             <Checkbox
               checked={allChecked}
               indeterminate={selected.size > 0 && !allChecked}
@@ -61,9 +80,16 @@ const CopyTabsPanel = ({ onDone }: { onDone: () => void }) => {
             >
               {t("select_all")}
             </Checkbox>
+            <Radio.Group type="button" size="mini" value={sortMode} onChange={changeSort}>
+              {SORT_MODES.map((mode) => (
+                <Radio key={mode} value={mode}>
+                  {t(`copy_tabs_sort_${mode}`)}
+                </Radio>
+              ))}
+            </Radio.Group>
           </div>
           <div className="tw-max-h-[360px] tw-overflow-y-auto">
-            {tabs!.map((tab) => (
+            {sorted.map((tab) => (
               <label
                 key={tab.id}
                 className="tw-flex tw-flex-row tw-items-center tw-gap-x-2 tw-px-3 tw-py-1 tw-cursor-pointer hover:tw-bg-[var(--color-fill-2)]"

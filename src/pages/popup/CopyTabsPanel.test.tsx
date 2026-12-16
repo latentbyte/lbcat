@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { initLanguage } from "@App/locales/locales";
 import CopyTabsPanel from "./CopyTabsPanel";
+import { systemConfig } from "@App/pages/store/global";
 
 const tab = (id: number, url: string, title: string, highlighted = false) =>
   ({ id, url, title, highlighted }) as chrome.tabs.Tab;
@@ -72,5 +73,22 @@ describe("复制标签页选择面板", () => {
     expect(screen.getByRole("button", { name: /Copy 0/ })).toBeDisabled();
     fireEvent.click(screen.getByText("Select All"));
     expect(screen.getByRole("button", { name: /Copy 2/ })).toBeEnabled();
+  });
+
+  it("切换排序后列表与复制结果按新顺序排列，并记住选择", async () => {
+    const setSort = vi.spyOn(systemConfig, "setCopyTabsSort");
+    const { write, copied } = setup([tab(1, "https://b.com/", "Beta"), tab(2, "https://a.com/", "Alpha")]);
+    await screen.findByText("Alpha");
+    const titles = () =>
+      Array.from(document.querySelectorAll("label .tw-truncate:first-child"), (el) => el.textContent);
+    expect(titles()).toEqual(["Beta", "Alpha"]);
+
+    fireEvent.click(screen.getByText("Title"));
+    expect(titles()).toEqual(["Alpha", "Beta"]);
+    expect(setSort).toHaveBeenCalledWith("title");
+
+    fireEvent.click(screen.getByRole("button", { name: /Copy 2/ }));
+    await waitFor(() => expect(write).toHaveBeenCalled());
+    expect(await copied()).toBe("- [Alpha](https://a.com/)\n- [Beta](https://b.com/)");
   });
 });

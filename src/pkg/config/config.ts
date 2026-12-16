@@ -8,6 +8,7 @@ import defaultTypeDefinition from "@App/template/scriptcat.d.tpl";
 import { toCamelCase } from "../utils/utils";
 import EventEmitter from "eventemitter3";
 import { STORAGE_LOCAL_KEYS } from "./consts";
+import { type TabSortMode, toTabSortMode } from "@App/pkg/utils/tab-share";
 
 export const SystemConfigChange = "systemConfigChange";
 
@@ -389,6 +390,15 @@ export class SystemConfig {
 
   setMenuExpandNum(val: number) {
     this._set("menu_expand_num", val);
+  }
+
+  // 复制标签页面板的排序方式
+  async getCopyTabsSort(): Promise<TabSortMode> {
+    return toTabSortMode(await this._get<string>("copy_tabs_sort", "tab"));
+  }
+
+  setCopyTabsSort(val: TabSortMode) {
+    this._set("copy_tabs_sort", val);
   }
 
   async getLanguage() {
