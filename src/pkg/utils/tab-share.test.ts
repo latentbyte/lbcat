@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cleanUrl, formatTabList, pickShareTabs } from "./tab-share";
+import { cleanUrl, defaultShareSelection, formatTabList, webTabs } from "./tab-share";
 
 describe.concurrent("cleanUrl", () => {
   it("移除 utm_ 前缀及常见点击追踪参数，保留其他参数与片段", () => {
@@ -38,17 +38,23 @@ describe.concurrent("cleanUrl", () => {
   });
 });
 
-describe.concurrent("pickShareTabs", () => {
-  const tab = (url: string, highlighted = false) => ({ url, title: url, highlighted }) as chrome.tabs.Tab;
+describe.concurrent("webTabs / defaultShareSelection", () => {
+  const tab = (id: number, url: string, highlighted = false) =>
+    ({ id, url, title: url, highlighted }) as chrome.tabs.Tab;
 
-  it("多选标签时只取选中的标签", () => {
-    const tabs = [tab("https://a.com", true), tab("https://b.com"), tab("https://c.com", true)];
-    expect(pickShareTabs(tabs).map((t) => t.url)).toEqual(["https://a.com", "https://c.com"]);
+  it("只保留 http(s) 页面", () => {
+    const tabs = [tab(1, "https://a.com"), tab(2, "chrome://newtab/"), tab(3, "http://b.com"), tab(4, "")];
+    expect(webTabs(tabs).map((t) => t.id)).toEqual([1, 3]);
   });
 
-  it("只有一个选中标签时取整个窗口，并跳过非 http(s) 页面", () => {
-    const tabs = [tab("https://a.com", true), tab("chrome://newtab/"), tab("http://b.com"), tab("")];
-    expect(pickShareTabs(tabs).map((t) => t.url)).toEqual(["https://a.com", "http://b.com"]);
+  it("多选标签时默认只勾选选中的标签", () => {
+    const tabs = [tab(1, "https://a.com", true), tab(2, "https://b.com"), tab(3, "https://c.com", true)];
+    expect([...defaultShareSelection(tabs)]).toEqual([1, 3]);
+  });
+
+  it("只有一个选中标签时默认勾选全部", () => {
+    const tabs = [tab(1, "https://a.com", true), tab(2, "https://b.com")];
+    expect([...defaultShareSelection(tabs)]).toEqual([1, 2]);
   });
 });
 

@@ -47,6 +47,7 @@
   "update": "Обновить",
   "check_update": "Проверить обновления",
   "copy_tabs": "Копировать вкладки",
+  "copy_tabs_selected": "Копировать ({{count}})",
   "copy_tabs_success": "Скопировано вкладок: {{count}}",
   "copy_tabs_empty": "Нет веб-вкладок для копирования",
   "copy_tabs_failed": "Не удалось скопировать вкладки",

@@ -47,6 +47,7 @@
   "update": "更新",
   "check_update": "檢查更新",
   "copy_tabs": "複製分頁",
+  "copy_tabs_selected": "複製 {{count}} 個",
   "copy_tabs_success": "已複製 {{count}} 個分頁",
   "copy_tabs_empty": "沒有可複製的網頁分頁",
   "copy_tabs_failed": "複製分頁失敗",

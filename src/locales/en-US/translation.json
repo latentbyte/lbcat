@@ -47,6 +47,7 @@
   "update": "Update",
   "check_update": "Check Update",
   "copy_tabs": "Copy Tabs",
+  "copy_tabs_selected": "Copy {{count}}",
   "copy_tabs_success": "Copied {{count}} tabs",
   "copy_tabs_empty": "No web tabs to copy",
   "copy_tabs_failed": "Could not copy tabs",

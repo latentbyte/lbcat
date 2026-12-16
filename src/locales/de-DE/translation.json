@@ -47,6 +47,7 @@
   "update": "Aktualisieren",
   "check_update": "Nach Updates suchen",
   "copy_tabs": "Tabs kopieren",
+  "copy_tabs_selected": "{{count}} kopieren",
   "copy_tabs_success": "{{count}} Tabs kopiert",
   "copy_tabs_empty": "Keine Web-Tabs zum Kopieren",
   "copy_tabs_failed": "Tabs konnten nicht kopiert werden",

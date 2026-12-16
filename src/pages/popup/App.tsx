@@ -1,5 +1,5 @@
 import { ExtVersion, ProjectRepo } from "@App/app/const";
-import { Button, Card, Collapse, Dropdown, Menu, Message, Switch } from "@arco-design/web-react";
+import { Button, Card, Collapse, Dropdown, Menu, Switch } from "@arco-design/web-react";
 import {
   IconBook,
   IconBug,
@@ -30,7 +30,7 @@ import { SCRIPT_RUN_STATUS_RUNNING } from "@App/app/repo/scripts";
 import { HookManager } from "@App/pkg/utils/hookManager";
 import { cacheInstance } from "@App/app/cache";
 import { type ScriptProvider, scriptSearchUrl, toScriptProvider } from "./script-search";
-import { formatTabList, pickShareTabs } from "@App/pkg/utils/tab-share";
+import CopyTabsPanel from "./CopyTabsPanel";
 
 const CollapseItem = Collapse.Item;
 
@@ -315,27 +315,6 @@ function App() {
     return domain;
   };
 
-  // 复制当前窗口的标签（多选时仅复制选中的），链接已清理追踪参数
-  const copyTabs = async () => {
-    const tabs = pickShareTabs(await chrome.tabs.query({ currentWindow: true }));
-    if (!tabs.length) {
-      Message.warning(t("copy_tabs_empty"));
-      return;
-    }
-    const { text, html } = formatTabList(tabs.map((tab) => ({ title: tab.title, url: tab.url! })));
-    try {
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          "text/plain": new Blob([text], { type: "text/plain" }),
-          "text/html": new Blob([html], { type: "text/html" }),
-        }),
-      ]);
-      Message.success(t("copy_tabs_success", { count: tabs.length }));
-    } catch (e) {
-      Message.error(`${t("copy_tabs_failed")}: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  };
-
   const handleMenuClick = async (key: string) => {
     if (key.startsWith("get_more_script_")) {
       const provider = toScriptProvider(key.replace("get_more_script_", ""));
@@ -355,7 +334,7 @@ function App() {
         requestOpenBatchUpdatePage(getUrlDomain(currentUrl));
         break;
       case "copyTabs":
-        await copyTabs();
+        setCopyTabsOpen(true);
         break;
       case "report_issue": {
         const browserInfo = `${navigator.userAgent}`;
@@ -372,11 +351,17 @@ function App() {
     }
   };
 
+  const [copyTabsOpen, setCopyTabsOpen] = useState(false);
+
   const [menuExpandNum, setMenuExpandNum] = useState(() => {
     // 读取使用者设定的清单展开上限（menuExpandNum）。
     systemConfig.getMenuExpandNum().then((val) => setMenuExpandNum(val));
     return 5;
   });
+
+  if (copyTabsOpen) {
+    return <CopyTabsPanel onDone={() => setCopyTabsOpen(false)} />;
+  }
 
   return (
     <>

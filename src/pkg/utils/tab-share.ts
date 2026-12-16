@@ -97,13 +97,14 @@ export const cleanUrl = (raw: string): string => {
   return url.search ? out : out.replace(/\?(?=#|$)/, "");
 };
 
-/**
- * 选出要分享的标签：多选时取选中的标签，否则取整个窗口；只保留 http(s) 页面
- */
-export const pickShareTabs = (tabs: chrome.tabs.Tab[]): chrome.tabs.Tab[] => {
-  const web = tabs.filter((t) => /^https?:/i.test(t.url || ""));
-  const highlighted = web.filter((t) => t.highlighted);
-  return highlighted.length > 1 ? highlighted : web;
+/** 可分享的标签：只保留 http(s) 页面 */
+export const webTabs = (tabs: chrome.tabs.Tab[]): chrome.tabs.Tab[] =>
+  tabs.filter((t) => t.id !== undefined && /^https?:/i.test(t.url || ""));
+
+/** 默认勾选：多选时取选中的标签，否则全部 */
+export const defaultShareSelection = (tabs: chrome.tabs.Tab[]): Set<number> => {
+  const highlighted = tabs.filter((t) => t.highlighted);
+  return new Set((highlighted.length > 1 ? highlighted : tabs).map((t) => t.id!));
 };
 
 const escapeMarkdownText = (s: string) => s.replace(/([\\[\]])/g, "\\$1");
@@ -122,4 +123,15 @@ export const formatTabList = (tabs: { title?: string; url: string }[]): { text: 
   const text = items.map((i) => `- [${escapeMarkdownText(i.title)}](${escapeMarkdownUrl(i.url)})`).join("\n");
   const html = `<ul>${items.map((i) => `<li><a href="${escapeHtml(i.url)}">${escapeHtml(i.title)}</a></li>`).join("")}</ul>`;
   return { text, html };
+};
+
+/** 以纯文本（Markdown）与 HTML 两种格式写入剪贴板 */
+export const copyTabList = async (tabs: { title?: string; url: string }[]): Promise<void> => {
+  const { text, html } = formatTabList(tabs);
+  await navigator.clipboard.write([
+    new ClipboardItem({
+      "text/plain": new Blob([text], { type: "text/plain" }),
+      "text/html": new Blob([html], { type: "text/html" }),
+    }),
+  ]);
 };
