@@ -30,6 +30,7 @@ sha256() {
     fi
 }
 
+usage_pkg="github.com/latentbyte/lbcat/backend/browser-control/internal/usage"
 cd "$root"
 render=(-e "s|@VERSION@|$version|")
 for os in darwin linux; do
@@ -37,7 +38,8 @@ for os in darwin linux; do
         name="lbcat-$version-$os-$arch"
         mkdir -p "$stage/$name"
         for bin in browser-control browser-control-daemon lbcat-shim; do
-            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w" -o "$stage/$name/$bin" "./cmd/$bin"
+            # release builds drop debug: true from usage counts; every other build keeps it
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w -X $usage_pkg.release=1" -o "$stage/$name/$bin" "./cmd/$bin"
         done
         cp -R skills LICENSE NOTICE "$stage/$name/"
         # no xattrs or AppleDouble files: GNU tar warns about macOS provenance headers on unpack

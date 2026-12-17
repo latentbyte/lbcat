@@ -45,3 +45,14 @@ func ShimLogPath() string {
 func OffloadDir() string {
 	return filepath.Join(StateDir(), "offload")
 }
+
+// ConfigDir returns the directory for user settings.
+// Uses XDG_CONFIG_HOME if set, otherwise ~/.config/browser-control.
+func ConfigDir() string {
+	base := os.Getenv("XDG_CONFIG_HOME")
+	if base == "" {
+		home, _ := os.UserHomeDir()
+		base = filepath.Join(home, ".config")
+	}
+	return filepath.Join(base, AppName)
+}

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/latentbyte/lbcat/backend/browser-control/internal/cli"
+	"github.com/latentbyte/lbcat/backend/browser-control/internal/usage"
 	"github.com/latentbyte/lbcat/backend/browser-control/pkg/browsercontrol"
 	"github.com/latentbyte/lbcat/backend/browser-control/pkg/browsercontrol/model"
 	"github.com/spf13/cobra"
@@ -25,7 +26,9 @@ var rootCmd = &cobra.Command{
 	Short: "CLI for Browser Control by Latent Byte",
 	Long: `browser-control communicates with LBcat through a local daemon
 (browser-control-daemon) to manage userscripts, inspect tabs, read page
-content, and execute JavaScript in browser tabs.`,
+content, and execute JavaScript in browser tabs.
+
+Anonymous usage counts are off by default; see "browser-control usage --help".`,
 	SilenceUsage: true,
 }
 
@@ -35,7 +38,10 @@ func Execute() error {
 	if rootCmd.ErrOrStderr() == os.Stderr {
 		rootCmd.SetErr(termSafeWriter{stderr{}})
 	}
-	err := rootCmd.Execute()
+	executed, err := rootCmd.ExecuteC()
+	if err == nil {
+		reportUsage(executed, usage.New())
+	}
 	if hint := errorHint(err); hint != "" {
 		fmt.Fprintln(os.Stderr, "hint: "+hint)
 	}

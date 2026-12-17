@@ -533,3 +533,6 @@ in `~/.local/state/browser-control`.
 
 Do not substitute a remote or isolated browser session when the task requires
 the user's existing local login state.
+
+`bctl usage` is the human operator's switch for anonymous usage counts. Never run `bctl usage on`
+or edit the CLI config for them.
