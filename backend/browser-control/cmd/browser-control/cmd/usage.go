@@ -9,10 +9,10 @@ import (
 
 const usageLong = `Anonymous usage counts are off by default. When on, the CLI tells Latent Byte,
 at most once a day, that it was used, and counts each completed command. It
-sends the product, the platform (cli) and the CLI version. It sends no account,
-device id, command arguments, page content or timestamp, and the server does
-not store your IP address. Nothing is queued while off; a failed send is
-dropped and never retried.
+sends the product, the platform (cli), the event name and the CLI version. The
+request carries no ids, and its body holds nothing else: no account, device id,
+command arguments, page content or timestamp. Nothing is queued while off; a
+failed send is dropped and never retried.
 
 DO_NOT_TRACK or CI set to any non-empty value means nothing is ever sent, even
 when the setting is on.

@@ -814,7 +814,7 @@
   "usage_counts": {
     "title": "Usage counts",
     "switch": "Share anonymous usage counts",
-    "description": "Off by default. When on, LBcat tells Latent Byte, at most once a day, that it was used, and counts each new script you install. It sends the product, the platform and the extension version. It sends no account, device id, script or page content, and your IP address is not stored.",
+    "description": "Off by default. When on, LBcat tells Latent Byte, at most once a day, that it was used, and counts each new script you install. The request carries no ids, and its body has only the product, the platform, the event and the extension version: no account, device id, script or page content.",
     "firefox_denied": "Firefox did not grant the data collection permission, so usage counts stay off."
   },
   "browser_control": {

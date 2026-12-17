@@ -814,7 +814,7 @@
   "usage_counts": {
     "title": "使用统计",
     "switch": "共享匿名使用统计",
-    "description": "默认关闭。开启后，LBcat 每天最多告知 Latent Byte 一次扩展被使用过，并统计你安装的每个新脚本。发送的内容只有产品、平台和扩展版本，不包含账号、设备 ID、脚本或页面内容，也不会保存你的 IP 地址。",
+    "description": "默认关闭。开启后，LBcat 每天最多告知 Latent Byte 一次扩展被使用过，并统计你安装的每个新脚本。请求不带任何 ID，请求体只有产品、平台、事件名和扩展版本，不包含账号、设备 ID、脚本或页面内容。",
     "firefox_denied": "Firefox 未授予数据收集权限，使用统计保持关闭。"
   },
   "browser_control": {

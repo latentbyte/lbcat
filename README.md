@@ -145,8 +145,8 @@ bctl script push-all ~/my-scripts --all-browsers
 
 Usage counts are off by default. If you turn them on, LBcat tells us, at most once a day, that it was used, and counts
 each new script you install (extension) or each command you complete (`bctl`). It sends the product name, the
-platform (`extension` or `cli`), and the version. It sends no account, device id, script, page content, or command
-arguments, and we do not store your IP address.
+platform (`extension` or `cli`), the event name, and the version. The request carries no ids, and its body holds
+nothing else: no account, device id, script, page content, or command arguments.
 
 - **Extension:** Settings, Usage counts, "Share anonymous usage counts". On Firefox, turning it on asks for Firefox's
   optional data collection permission (technical and interaction data), which you can also change in `about:addons`.
