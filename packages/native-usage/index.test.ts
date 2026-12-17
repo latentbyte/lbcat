@@ -10,10 +10,36 @@ import {
 
 const product = { slug: "lbcat", surface: "extension", events: ["userscript-installed"] } as const;
 
+// a lock shared by every tracker built from it, like Web Locks across the pages of one extension
+function sharedLock() {
+  let tail: Promise<unknown> = Promise.resolve();
+  return <T>(fn: () => Promise<T>): Promise<T> => {
+    const run = tail.then(fn);
+    tail = run.catch(() => undefined);
+    return run;
+  };
+}
+
+// a store whose reads snapshot at call time and answer slowly, like chrome.storage.local
+function slowStore(data: Record<string, unknown>) {
+  return {
+    async get(keys: string[]) {
+      const snap = Object.fromEntries(keys.filter((k) => k in data).map((k) => [k, data[k]]));
+      await new Promise((r) => setTimeout(r, 5));
+      return snap;
+    },
+    async set(items: Record<string, unknown>) {
+      await new Promise((r) => setTimeout(r, 5));
+      Object.assign(data, items);
+    },
+  };
+}
+
 function setup(over: Partial<UsageDeps> = {}) {
   const data: Record<string, unknown> = {};
   const calls: { url: string; init: RequestInit }[] = [];
   const deps: UsageDeps = {
+    withLock: (fn) => fn(),
     store: {
       async get(keys) {
         return Object.fromEntries(keys.filter((k) => k in data).map((k) => [k, data[k]]));
@@ -35,7 +61,7 @@ function setup(over: Partial<UsageDeps> = {}) {
     firefoxRemove: async () => {},
     ...over,
   };
-  return { tracker: createUsageTracker(product, deps), data, calls };
+  return { tracker: createUsageTracker(product, deps), deps, data, calls };
 }
 
 const bodyOf = (call: { init: RequestInit }) => JSON.parse(String(call.init.body));
@@ -97,6 +123,42 @@ describe("app-active", () => {
     await tracker.setOptIn(true);
     await Promise.all([tracker.trackAppActive(), tracker.trackAppActive(), tracker.trackAppActive()]);
     expect(calls).toHaveLength(1);
+  });
+
+  it("两个上下文共用一个存储和锁时，同一天只发送一次", async () => {
+    // the popup and an options tab are separate trackers over one chrome.storage.local
+    const data: Record<string, unknown> = { [USAGE_OPT_IN_KEY]: true };
+    const calls: unknown[] = [];
+    const withLock = sharedLock();
+    const make = () => {
+      const base = setup().deps;
+      return createUsageTracker(product, {
+        ...base,
+        withLock,
+        store: slowStore(data),
+        fetch: async (url, init) => {
+          calls.push({ url, init });
+        },
+      });
+    };
+    const results = await Promise.all([make().trackAppActive(), make().trackAppActive(), make().trackAppActive()]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("没有共享锁时两个上下文会重复发送，这正是锁要防止的", async () => {
+    const data: Record<string, unknown> = { [USAGE_OPT_IN_KEY]: true };
+    const calls: unknown[] = [];
+    const make = () =>
+      createUsageTracker(product, {
+        ...setup().deps,
+        store: slowStore(data),
+        fetch: async (url, init) => {
+          calls.push({ url, init });
+        },
+      });
+    await Promise.all([make().trackAppActive(), make().trackAppActive()]);
+    expect(calls).toHaveLength(2);
   });
 
   it("发送失败不重试，当天不再发送", async () => {

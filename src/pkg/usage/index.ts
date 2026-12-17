@@ -41,9 +41,19 @@ export function isDebugBuild(): boolean {
   return process.env.NODE_ENV === "development" || ExtVersion.includes("-");
 }
 
+// Web Locks are shared by every page and worker of the extension origin; without them (an old
+// browser) the claim still works within one context
+const USAGE_LOCK = "lbcat-usage-active";
+
+function withExtensionLock<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = (globalThis.navigator as { locks?: LockManager } | undefined)?.locks;
+  return locks ? locks.request(USAGE_LOCK, fn) : fn();
+}
+
 export function defaultUsageDeps(): UsageDeps {
   return {
     store: chrome.storage.local,
+    withLock: withExtensionLock,
     fetch: (url, init) => fetch(url, init),
     now: () => new Date(),
     version: () => ExtVersion,

@@ -21,6 +21,9 @@ export interface UsageStore {
 
 export interface UsageDeps {
   store: UsageStore;
+  // runs fn while holding a lock every context of this extension shares (Web Locks in a browser):
+  // the popup, options tabs and service worker all read and write the same stamp
+  withLock: <T>(fn: () => Promise<T>) => Promise<T>;
   fetch: (url: string, init: RequestInit) => Promise<unknown>;
   now: () => Date;
   version: () => string;
@@ -125,17 +128,21 @@ export function createUsageTracker<E extends string>(product: UsageProduct<E>, d
     }
   };
 
-  // calls run one at a time in this context: two racing opens would otherwise both read
-  // yesterday's day before either records today's and send twice. the day is recorded before
-  // sending; a failed send waits for tomorrow
+  // the daily claim reads and writes the stamp under the shared lock, so popups, options tabs and
+  // the service worker send app-active once between them; the queue keeps one context's calls in
+  // order. the day is recorded before sending, a failed send waits for tomorrow
   let activeQueue: Promise<unknown> = Promise.resolve();
-  const trackAppActiveOnce = async (): Promise<boolean> => {
-    try {
+  const claimToday = (): Promise<boolean> =>
+    deps.withLock(async () => {
       if (!(await isEnabled())) return false;
       const today = utcDay(deps.now());
       if ((await readState()).lastActiveDay === today) return false;
       await deps.store.set({ [USAGE_LAST_ACTIVE_KEY]: today });
-      return await send(APP_ACTIVE_EVENT);
+      return true;
+    });
+  const trackAppActiveOnce = async (): Promise<boolean> => {
+    try {
+      return (await claimToday()) && (await send(APP_ACTIVE_EVENT));
     } catch {
       return false;
     }
