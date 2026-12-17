@@ -127,14 +127,18 @@ func (r *Reporter) Enabled() bool {
 	return r.Blocker() == "" && LoadConfig(r.ConfigPath).Usage
 }
 
-// CommandCompleted counts one completed command: app-active when this UTC day has none yet, then
-// command-completed. Both go out at once, and the call returns when they finish or time out.
-// It returns nothing: a failure never reaches the command
-func (r *Reporter) CommandCompleted() {
+// Report counts one user-visible run of a command. app-active goes out when this UTC day has none
+// yet, whether or not the command succeeded; command-completed goes out only when it did. Both
+// go out at once, and the call returns when they finish or time out. It returns nothing: a
+// failure never reaches the command
+func (r *Reporter) Report(completed bool) {
 	if !r.Enabled() || !versionRE.MatchString(r.Version) {
 		return
 	}
-	events := []string{EventCommandCompleted}
+	var events []string
+	if completed {
+		events = append(events, EventCommandCompleted)
+	}
 	if r.claimToday() {
 		events = append(events, EventAppActive)
 	}

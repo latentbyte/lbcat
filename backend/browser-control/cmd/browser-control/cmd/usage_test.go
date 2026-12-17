@@ -72,7 +72,7 @@ func TestReportUsageCountsOnlyCompletedWorkCommands(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r, hits := countingReporter(t)
-			reportUsage(tc.cmd, r)
+			reportUsage(tc.cmd, r, true)
 			if got := hits.Load(); got != tc.want {
 				t.Fatalf("events = %d, want %d", got, tc.want)
 			}
@@ -98,5 +98,32 @@ func TestUsageCommandWritesTheSetting(t *testing.T) {
 		if out.String() != tc.want {
 			t.Fatalf("usage %s printed %q, want %q", tc.arg, out.String(), tc.want)
 		}
+	}
+}
+
+func TestReportUsageFailedCommandSendsAppActiveOnly(t *testing.T) {
+	root := &cobra.Command{Use: "root"}
+	ping := &cobra.Command{Use: "ping", Run: func(*cobra.Command, []string) {}}
+	root.AddCommand(ping)
+
+	r, hits := countingReporter(t)
+	reportUsage(ping, r, false)
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("events after a failed command = %d, want 1 (app-active)", got)
+	}
+	reportUsage(ping, r, false) // app-active already sent today
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("events after a second failed command = %d, want 1", got)
+	}
+	reportUsage(ping, r, true)
+	if got := hits.Load(); got != 2 {
+		t.Fatalf("events after a completed command = %d, want 2", got)
+	}
+
+	// exclusions still apply to failures: an unknown command ends at the root, which has no action
+	rr, rhits := countingReporter(t)
+	reportUsage(root, rr, false)
+	if got := rhits.Load(); got != 0 {
+		t.Fatalf("events for a failed non-runnable command = %d, want 0", got)
 	}
 }

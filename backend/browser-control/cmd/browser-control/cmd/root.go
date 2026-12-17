@@ -39,9 +39,7 @@ func Execute() error {
 		rootCmd.SetErr(termSafeWriter{stderr{}})
 	}
 	executed, err := rootCmd.ExecuteC()
-	if err == nil {
-		reportUsage(executed, usage.New())
-	}
+	reportUsage(executed, usage.New(), err == nil)
 	if hint := errorHint(err); hint != "" {
 		fmt.Fprintln(os.Stderr, "hint: "+hint)
 	}

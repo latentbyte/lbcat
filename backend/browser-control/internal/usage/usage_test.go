@@ -73,7 +73,7 @@ func newReporter(t *testing.T, s *sink, env map[string]string, enabled bool) *Re
 func TestOffByDefaultSendsNothing(t *testing.T) {
 	s := newSink(t)
 	r := newReporter(t, s, nil, false)
-	r.CommandCompleted()
+	r.Report(true)
 	if got := s.events(); len(got) != 0 {
 		t.Fatalf("events while off = %v", got)
 	}
@@ -88,7 +88,7 @@ func TestOffByDefaultSendsNothing(t *testing.T) {
 func TestOptInSendsPayloadWithOnlyTheContractFields(t *testing.T) {
 	s := newSink(t)
 	r := newReporter(t, s, nil, true)
-	r.CommandCompleted()
+	r.Report(true)
 	if got := s.events(); len(got) != 2 || got[0] != EventAppActive || got[1] != EventCommandCompleted {
 		t.Fatalf("events = %v", got)
 	}
@@ -105,7 +105,7 @@ func TestReleaseBuildOmitsDebug(t *testing.T) {
 	s := newSink(t)
 	r := newReporter(t, s, nil, true)
 	r.Debug = false
-	r.CommandCompleted()
+	r.Report(true)
 	for _, body := range s.bodies {
 		if _, ok := body["debug"]; ok {
 			t.Fatalf("release payload has debug: %v", body)
@@ -116,13 +116,13 @@ func TestReleaseBuildOmitsDebug(t *testing.T) {
 func TestAppActiveOncePerUTCDay(t *testing.T) {
 	s := newSink(t)
 	r := newReporter(t, s, nil, true)
-	r.CommandCompleted()
-	r.CommandCompleted()
+	r.Report(true)
+	r.Report(true)
 	if got := s.events(); len(got) != 3 { // app-active once, command-completed twice
 		t.Fatalf("events = %v", got)
 	}
 	r.Now = func() time.Time { return time.Date(2026, 12, 18, 0, 1, 0, 0, time.UTC) }
-	r.CommandCompleted()
+	r.Report(true)
 	if got := s.events(); len(got) != 5 {
 		t.Fatalf("events after next UTC day = %v", got)
 	}
@@ -140,7 +140,7 @@ func TestParallelCommandsSendAppActiveOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			r.CommandCompleted()
+			r.Report(true)
 		}()
 	}
 	wg.Wait()
@@ -160,7 +160,7 @@ func TestDoNotTrackAndCIBlockSending(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := newSink(t)
 			r := newReporter(t, s, map[string]string{name: "1"}, true)
-			r.CommandCompleted()
+			r.Report(true)
 			if got := s.events(); len(got) != 0 {
 				t.Fatalf("events with %s set = %v", name, got)
 			}
@@ -175,8 +175,8 @@ func TestFailedSendIsNotRetried(t *testing.T) {
 	s := newSink(t)
 	r := newReporter(t, s, nil, true)
 	s.server.Close()
-	r.CommandCompleted() // must return, quietly
-	r.CommandCompleted()
+	r.Report(true) // must return, quietly
+	r.Report(true)
 	if got := len(s.bodies); got != 0 {
 		t.Fatalf("bodies after server closed = %d", got)
 	}
@@ -207,7 +207,33 @@ func TestBadVersionSendsNothing(t *testing.T) {
 	s := newSink(t)
 	r := newReporter(t, s, nil, true)
 	r.Version = "not a version!"
-	r.CommandCompleted()
+	r.Report(true)
+	if got := s.events(); len(got) != 0 {
+		t.Fatalf("events = %v", got)
+	}
+}
+
+func TestFailedCommandCountsAppActiveOnly(t *testing.T) {
+	s := newSink(t)
+	r := newReporter(t, s, nil, true)
+	r.Report(false)
+	if got := s.events(); len(got) != 1 || got[0] != EventAppActive {
+		t.Fatalf("events after a failed command = %v", got)
+	}
+	r.Report(false) // same day: nothing more
+	if got := s.events(); len(got) != 1 {
+		t.Fatalf("events after a second failed command = %v", got)
+	}
+	r.Report(true)
+	if got := s.events(); len(got) != 2 || got[1] != EventCommandCompleted {
+		t.Fatalf("events after a completed command = %v", got)
+	}
+}
+
+func TestFailedCommandSendsNothingWhileOffOrBlocked(t *testing.T) {
+	s := newSink(t)
+	newReporter(t, s, nil, false).Report(false)
+	newReporter(t, s, map[string]string{"CI": "true"}, true).Report(false)
 	if got := s.events(); len(got) != 0 {
 		t.Fatalf("events = %v", got)
 	}
