@@ -50,7 +50,10 @@ func TestReportUsageCountsOnlyCompletedWorkCommands(t *testing.T) {
 	helped := &cobra.Command{Use: "helped", Run: run}
 	helped.Flags().BoolP("help", "h", false, "")
 	_ = helped.Flags().Set("help", "true")
-	root.AddCommand(tabs, ping, daemon, usageSetting, helped)
+	// cobra registers its completion commands hidden; Tab completion runs them on every press
+	complete := &cobra.Command{Use: cobra.ShellCompRequestCmd, Hidden: true, Run: run}
+	completeNoDesc := &cobra.Command{Use: cobra.ShellCompNoDescRequestCmd, Hidden: true, Run: run}
+	root.AddCommand(tabs, ping, daemon, usageSetting, helped, complete, completeNoDesc)
 
 	cases := []struct {
 		name string
@@ -63,6 +66,8 @@ func TestReportUsageCountsOnlyCompletedWorkCommands(t *testing.T) {
 		{"daemon lifecycle", status, 0},
 		{"usage setting", usageSetting, 0},
 		{"help flag", helped, 0},
+		{"shell completion", complete, 0},
+		{"shell completion without descriptions", completeNoDesc, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

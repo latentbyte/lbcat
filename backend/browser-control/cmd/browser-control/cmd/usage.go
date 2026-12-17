@@ -50,9 +50,10 @@ var uncountedCommands = map[string]bool{
 }
 
 // reportUsage counts a command that ran to completion. A help screen (the --help flag, or a
-// group command with no action of its own) is not a command
+// group command with no action of its own) is not a command, and neither are cobra's hidden
+// shell-completion commands, which every Tab press runs
 func reportUsage(executed *cobra.Command, reporter *usage.Reporter) {
-	if executed == nil || !executed.Runnable() || executed.Flags().Changed("help") {
+	if executed == nil || executed.Hidden || !executed.Runnable() || executed.Flags().Changed("help") {
 		return
 	}
 	path := executed
