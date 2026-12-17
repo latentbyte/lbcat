@@ -10,6 +10,7 @@ import "@App/index.css";
 import "./index.css";
 import PopupLayout from "../components/layout/PopupLayout.tsx";
 import { AppProvider } from "../store/AppContext.tsx";
+import { usage } from "@App/pkg/usage";
 
 // 初始化日志组件
 const loggerCore = new LoggerCore({
@@ -18,6 +19,9 @@ const loggerCore = new LoggerCore({
 });
 
 loggerCore.logger().debug("popup page start");
+
+// the daily app-active count, on first popup use; sends nothing unless the user opted in
+void usage().trackAppActive();
 
 const Root = (
   <AppProvider>

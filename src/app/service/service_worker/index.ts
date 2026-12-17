@@ -28,6 +28,7 @@ import { cleanupStaleTempStorageEntries } from "./temp";
 import { setUninstallPage } from "./uninstall-page";
 import { notifyExtensionUpdated } from "./product-page";
 import { openFirstRunPageOnInstall } from "./first-run";
+import { initUsage } from "./usage";
 
 // service worker的管理器
 export default class ServiceWorkerManager {
@@ -126,6 +127,7 @@ export default class ServiceWorkerManager {
       faviconDAO
     );
     system.init();
+    initUsage(this.mq);
     initAgentTabAccess();
     initAgentGuide();
     initNativeMessaging(script, async () => ({

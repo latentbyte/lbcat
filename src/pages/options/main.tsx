@@ -12,10 +12,14 @@ import { LoggerDAO } from "@App/app/repo/logger.ts";
 import DBWriter from "@App/app/logger/db_writer.ts";
 import { registerEditor } from "@App/pkg/utils/monaco-editor";
 import migrate from "@App/app/migrate.ts";
+import { usage } from "@App/pkg/usage";
 
 migrate();
 
 registerEditor();
+
+// the daily app-active count, on first options use; sends nothing unless the user opted in
+void usage().trackAppActive();
 
 // 初始化日志组件
 const loggerCore = new LoggerCore({

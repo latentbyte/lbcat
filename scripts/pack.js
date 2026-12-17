@@ -121,6 +121,7 @@ firefoxManifest.browser_specific_settings = {
     // https://mzl.la/firefox-builtin-data-consent
     data_collection_permissions: {
       required: ["none"],
+      optional: ["technicalAndInteraction"],
     },
   },
 };

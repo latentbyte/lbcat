@@ -66,7 +66,7 @@ type ScriptCatManifest = chrome.runtime.ManifestV3 & {
     gecko?: {
       id?: string;
       strict_min_version?: string;
-      data_collection_permissions?: { required: string[] };
+      data_collection_permissions?: { required: string[]; optional?: string[] };
     };
   };
   commands?: Record<string, Record<string, never>>;
@@ -92,6 +92,7 @@ const applyFirefoxManifest = (manifest: ScriptCatManifest) => {
       strict_min_version: "142.0",
       data_collection_permissions: {
         required: ["none"],
+        optional: ["technicalAndInteraction"],
       },
     },
   };
