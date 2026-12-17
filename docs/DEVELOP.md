@@ -94,6 +94,24 @@ i18next, 7 locales (`src/locales/`: en-US, zh-CN, zh-TW, ja-JP, de-DE, vi-VN, ru
 
 Do not commit secrets, local certificates, build output, coverage, Playwright reports, test results, or local `.env` changes.
 
+## Usage counts
+
+Opt-in anonymous usage counts follow analytics `docs/adr/0001-native-usage-event.md`: slug `lbcat`; surface `extension`
+with events `app-active` and `userscript-installed`; surface `cli` with events `app-active` and `command-completed`.
+Both POST `{slug, surface, event, version, debug?}` to `https://growth.lbyte.app/public/native-event-v1` and ignore the
+answer. Off by default; the allowlist (`NATIVE_EVENTS`) lives in the analytics repo, and the route answers 400 until it
+lists these.
+
+- Extension: `packages/native-usage/` is the product-neutral core (opt-in, daily stamp, sender, Firefox permission),
+  built on injected deps so it holds no browser globals; `src/pkg/usage/` binds it to LBcat. `app-active` fires from the
+  popup and options page, `userscript-installed` from the service worker (`service_worker/usage.ts`, new user installs
+  only). The sender is a plain `fetch` to a route that allows any origin, so it needs no host permission. The Firefox
+  manifest lists `technicalAndInteraction` as an optional data collection permission, and the options switch drives it.
+- CLI: `backend/browser-control/internal/usage/` and `bctl usage on|off|status`. Debug is the default; release tarballs
+  (`scripts/dist.sh`) set `usage.release=1`, so only they omit `debug: true`.
+- Change the event names or fields only together with the ADR, the allowlist, the README section "Anonymous usage
+  counts", `PRIVACY.md`, and the store disclosures.
+
 ## LBcat CLI releases
 
 The Browser Control CLI ships separately from the extension, as GitHub release tarballs plus a formula in

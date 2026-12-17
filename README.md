@@ -36,7 +36,7 @@ Windows support yet.
   each push updates the installed copy in place. `push-all` installs a whole folder, in one browser or all of them.
 - **Firefox and Zen, not only Chromium.** Chrome, Brave, Edge, Vivaldi, Firefox, Zen, and other forks are detected.
 - **Built for agents.** Output is compact text by default and JSON on request, to keep token use low.
-- **Local only.** The CLI talks to the extension over a Unix socket and Native Messaging. Nothing is sent to a server.
+- **Local only.** The CLI talks to the extension over a Unix socket and Native Messaging. Nothing is sent to a server unless you turn on [anonymous usage counts](#anonymous-usage-counts), which are off by default.
 
 This is command targeting and task ownership, not a sandbox. Cookies and site state are shared with your profile, so
 only point agents you trust at it.
@@ -140,6 +140,22 @@ bctl script watch ~/my-scripts                # install each .user.js as soon as
 bctl script push dist/my-script.user.js       # one-off create or update
 bctl script push-all ~/my-scripts --all-browsers
 ```
+
+## Anonymous usage counts
+
+Usage counts are off by default. If you turn them on, LBcat tells us, at most once a day, that it was used, and counts
+each new script you install (extension) or each command you complete (`bctl`). It sends the product name, the
+platform (`extension` or `cli`), and the version. It sends no account, device id, script, page content, or command
+arguments, and we do not store your IP address.
+
+- **Extension:** Settings, Usage counts, "Share anonymous usage counts". On Firefox, turning it on asks for Firefox's
+  optional data collection permission (technical and interaction data), which you can also change in `about:addons`.
+- **CLI:** `bctl usage on` writes `usage_counts` to `~/.config/browser-control/config.json`; `bctl usage off` turns it
+  off, and `bctl usage status` shows the state. If `DO_NOT_TRACK` or `CI` is set, the CLI never sends anything.
+
+Each event is one request to `https://growth.lbyte.app/public/native-event-v1`. Nothing is queued while the setting is
+off, and a failed send is dropped, not retried. Development and beta builds mark their events as test events, which are
+never counted.
 
 ## Development
 
