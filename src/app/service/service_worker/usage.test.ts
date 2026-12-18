@@ -13,8 +13,13 @@ async function setup(optIn: boolean) {
     },
   };
   const store: Record<string, unknown> = optIn ? { [USAGE_OPT_IN_KEY]: true } : {};
+  const permissionListeners: Array<(removed: { data_collection?: string[] }) => void> = [];
+  const addPermissionListener = vi.fn((cb: (removed: { data_collection?: string[] }) => void) => {
+    permissionListeners.push(cb);
+  });
   vi.stubGlobal("chrome", {
     runtime: {},
+    permissions: { onRemoved: { addListener: addPermissionListener } },
     storage: {
       local: {
         get: async (keys: string[]) => Object.fromEntries(keys.filter((k) => k in store).map((k) => [k, store[k]])),
@@ -32,7 +37,14 @@ async function setup(optIn: boolean) {
     // the tracker runs on a promise chain
     return new Promise((r) => setTimeout(r, 20));
   };
-  return { install, fetchMock };
+  return {
+    install,
+    fetchMock,
+    store,
+    addPermissionListener,
+    removeDataCollectionPermission: () =>
+      permissionListeners.forEach((cb) => cb({ data_collection: ["technicalAndInteraction"] })),
+  };
 }
 
 describe("新脚本安装计数", () => {
@@ -56,6 +68,13 @@ describe("新脚本安装计数", () => {
       surface: "extension",
       event: "userscript-installed",
     });
+  });
+
+  it("监听 Firefox 权限撤销并清除 opt-in", async () => {
+    const { store, addPermissionListener, removeDataCollectionPermission } = await setup(true);
+    expect(addPermissionListener).toHaveBeenCalledTimes(1);
+    removeDataCollectionPermission();
+    await vi.waitFor(() => expect(store[USAGE_OPT_IN_KEY]).toBe(false));
   });
 
   it.each([
