@@ -3,6 +3,7 @@ import { RuntimeService } from "./runtime";
 import { vi, describe, it, expect, beforeEach, afterEach, onTestFinished, type MockedFunction } from "vitest";
 import { randomUUID } from "crypto";
 import type { Script, ScriptRunResource } from "@App/app/repo/scripts";
+import type { CompiledResource } from "@App/app/repo/resource";
 import { SCRIPT_STATUS_DISABLE, SCRIPT_STATUS_ENABLE, SCRIPT_TYPE_NORMAL } from "@App/app/repo/scripts";
 import { getCombinedMeta } from "./utils";
 import type { SystemConfig } from "@App/pkg/config/config";
@@ -16,6 +17,7 @@ import type { ScriptDAO } from "@App/app/repo/scripts";
 import { LocalStorageDAO } from "@App/app/repo/localStorage";
 import type { MessageConnect, TMessage } from "@Packages/message/types";
 import { obtainBlackList } from "@App/pkg/utils/utils";
+import { extractUrlPatterns } from "@App/pkg/utils/url_matcher";
 
 initTestEnv();
 
@@ -560,5 +562,128 @@ describe("userScripts 不可用时的启用引导", () => {
     expect(action.setBadgeText).toHaveBeenCalledWith({ text: "" });
     await vi.advanceTimersByTimeAsync(2_000);
     expect(register).not.toHaveBeenCalled();
+  });
+});
+
+// 正则 @include 收不窄的脚本不预注册，注入代码随 pageLoad 下发（#1803）
+describe("正则 @include 收不窄的脚本随 pageLoad 下发", () => {
+  const UNBOUNDED_INCLUDE = "/live\\.bilibili\\.com/";
+  const pageUrl = "https://live.bilibili.com/123";
+
+  const createContext = (deliverOnPageLoad: boolean) => {
+    const script = {
+      uuid: randomUUID(),
+      name: "deliver-script",
+      namespace: "test-namespace",
+      type: SCRIPT_TYPE_NORMAL,
+      status: SCRIPT_STATUS_ENABLE,
+      sort: 0,
+      runStatus: "running" as const,
+      createtime: Date.now(),
+      checktime: Date.now(),
+      metadata: { include: [UNBOUNDED_INCLUDE] },
+    } as Script;
+    const scriptRes: ScriptRunResource = {
+      ...script,
+      code: "// test",
+      flag: "deliver-flag",
+      value: {},
+      resource: {},
+      originalMetadata: { include: [UNBOUNDED_INCLUDE] },
+    };
+    const mockScriptService = { buildScriptRunResource: vi.fn().mockResolvedValue(scriptRes) };
+    const mockScriptDAO = {
+      all: vi.fn().mockResolvedValue([script]),
+      gets: vi.fn().mockResolvedValue([script]),
+      scriptCodeDAO: { get: vi.fn().mockResolvedValue({ uuid: script.uuid, code: "// test" }) },
+    } as unknown as ScriptDAO;
+    const runtime = new RuntimeService(
+      { getBlacklist: vi.fn().mockReturnValue("") } as unknown as SystemConfig,
+      { use: vi.fn().mockReturnThis() } as unknown as Group,
+      {} as ServiceWorkerMessageSend,
+      { group: vi.fn() } as unknown as IMessageQueue,
+      { getScriptValue: vi.fn().mockResolvedValue({}) } as unknown as ValueService,
+      mockScriptService as unknown as ScriptService,
+      { getScriptResourceValue: vi.fn().mockResolvedValue({}) } as unknown as ResourceService,
+      mockScriptDAO,
+      new LocalStorageDAO()
+    );
+    runtime.isUserScriptsAvailable = true;
+    const compiledResource = {
+      flag: scriptRes.flag,
+      name: script.name,
+      require: [],
+      uuid: script.uuid,
+      matches: ["*://*/*"],
+      includeGlobs: [],
+      excludeMatches: [],
+      excludeGlobs: [],
+      allFrames: true,
+      world: "MAIN",
+      runAt: "document_idle",
+      scriptUrlPatterns: [] as CompiledResource["scriptUrlPatterns"],
+      originalUrlPatterns: null,
+      deliverOnPageLoad,
+    } satisfies CompiledResource;
+    return { runtime, script, scriptRes, compiledResource, mockScriptService };
+  };
+
+  it("记入 CompiledResource 并注销旧注册，不再注册", async () => {
+    const { runtime, script } = createContext(true);
+    const saveSpy = vi.spyOn(runtime.compiledResourceDAO, "save").mockResolvedValue(undefined as never);
+    const unregisterSpy = vi.spyOn(runtime, "unregistryPageScripts").mockResolvedValue(undefined);
+    const loadSpy = vi.spyOn(runtime, "loadPageScript").mockResolvedValue(undefined);
+
+    await runtime.updateResourceOnScriptChange(script);
+
+    expect(saveSpy).toHaveBeenCalledWith(expect.objectContaining({ uuid: script.uuid, deliverOnPageLoad: true }));
+    expect(unregisterSpy).toHaveBeenCalledWith([script.uuid]);
+    expect(loadSpy).not.toHaveBeenCalled();
+  });
+
+  const loadForTab = async (deliverOnPageLoad: boolean, userScriptsAvailable = true) => {
+    const { runtime, scriptRes, compiledResource } = createContext(deliverOnPageLoad);
+    runtime.isUserScriptsAvailable = userScriptsAvailable;
+    const scriptMatchInfo = await runtime.applyScriptMatchInfo(scriptRes);
+    compiledResource.scriptUrlPatterns = scriptMatchInfo!.scriptUrlPatterns;
+    vi.spyOn(runtime.compiledResourceDAO, "gets").mockResolvedValue([compiledResource]);
+    vi.spyOn(runtime, "updateSites").mockResolvedValue(undefined);
+    return await runtime.getScriptsForTab({ url: pageUrl, tabId: undefined, frameId: undefined });
+  };
+
+  it("未预注册的脚本随 pageLoad 下发挂载 window[flag] 的注入代码", async () => {
+    const result = await loadForTab(true);
+
+    const [info] = result!.injectScriptList;
+    expect(info.code.startsWith(`window['${info.flag}'] = function(){`)).toBe(true);
+    expect(info.code).toContain("// test");
+  });
+
+  it("已预注册的脚本 pageLoad 不携带代码", async () => {
+    const result = await loadForTab(false);
+
+    expect(result!.injectScriptList[0].code).toBe("");
+  });
+
+  it("scripting 兜底模式（userScripts 不可用）不下发代码", async () => {
+    const result = await loadForTab(true, false);
+
+    expect(result!.injectScriptList[0].code).toBe("");
+  });
+
+  it.each([
+    [false, 1],
+    [true, 0],
+  ])("批量注册时 deliverOnPageLoad=%s 的脚本注册条数为 %i", async (deliverOnPageLoad, count) => {
+    const { runtime, compiledResource } = createContext(deliverOnPageLoad);
+    vi.spyOn(runtime.compiledResourceDAO, "get").mockResolvedValue({
+      ...compiledResource,
+      scriptUrlPatterns: extractUrlPatterns([`@include ${UNBOUNDED_INCLUDE}`]),
+    });
+    vi.spyOn(runtime, "restoreJSCodeFromCompiledResource").mockResolvedValue("window['flag'] = function(){}");
+
+    const list = await runtime.getParticularScriptList({ excludeMatches: [], excludeGlobs: [] });
+
+    expect(list).toHaveLength(count);
   });
 });

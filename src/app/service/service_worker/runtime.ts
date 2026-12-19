@@ -49,7 +49,7 @@ import { type LocalStorageDAO } from "@App/app/repo/localStorage";
 import Logger from "@App/app/logger/logger";
 import type { GMInfoEnv, ValueUpdateDataEncoded } from "../content/types";
 import { AllowUserScriptsGuide, AllowUserScriptsToggleGuide, DeveloperModeGuide } from "@App/app/const";
-import { extractUrlPatterns, RuleType, type URLRuleEntry } from "@App/pkg/utils/url_matcher";
+import { extractUrlPatterns, RuleType, RuleTypeBit, type URLRuleEntry } from "@App/pkg/utils/url_matcher";
 import { parseUserConfig } from "@App/pkg/utils/yaml";
 import type { CompiledResource, ResourceType } from "@App/app/repo/resource";
 import { CompiledResourceDAO } from "@App/app/repo/resource";
@@ -376,6 +376,11 @@ export class RuntimeService {
     // 安装，启用，或earlyStartScript的value更新
     const ret = await this.buildAndSaveCompiledResourceFromScript(script, true);
     if (!ret) return;
+    if (ret.compiledResource.deliverOnPageLoad) {
+      // 规则改成收不窄的正则后，之前的预注册必须撤掉，否则代码仍挂在所有页面
+      await this.unregistryPageScripts([script.uuid]);
+      return;
+    }
     const { apiScript } = ret;
     await this.loadPageScript(script, apiScript!);
   }
@@ -790,9 +795,11 @@ export class RuntimeService {
     const resourceUrls = (script.metadata["require"] || []).map((res) => resources[res]?.url).filter((res) => res);
     const scriptMatchInfo = await this.applyScriptMatchInfo(scriptRes);
     if (!scriptMatchInfo) return undefined;
+    // 生效规则一条 inclusion 都不剩（用户把当前站点从匹配中移除后可能如此）时不能注册：
+    // 这种规则集转换不出任何 matches，提前返回，免得后面把它当成「matches 为空」记错误。
+    if (!scriptMatchInfo.scriptUrlPatterns.some((rule) => rule.ruleType & RuleTypeBit.INCLUSION)) return undefined;
 
-    const res = getUserScriptRegister(scriptMatchInfo);
-    const registerScript = res.registerScript;
+    const { registerScript, deliverOnPageLoad } = getUserScriptRegister(scriptMatchInfo);
 
     let jsCode = "";
     if (withCode) {
@@ -825,6 +832,7 @@ export class RuntimeService {
       runAt: registerScript.runAt || "",
       scriptUrlPatterns: scriptUrlPatterns,
       originalUrlPatterns: scriptUrlPatterns === originalUrlPatterns ? null : originalUrlPatterns,
+      deliverOnPageLoad,
     } as CompiledResource;
 
     await this.compiledResourceDAO.save(result);
@@ -891,10 +899,10 @@ export class RuntimeService {
           if (!ret) return undefined;
           result = ret.compiledResource;
           resultCode = ret.jsCode;
-        } else {
+        } else if (!result.deliverOnPageLoad) {
           resultCode = await this.restoreJSCodeFromCompiledResource(script, result);
         }
-        if (!resultCode) return undefined;
+        if (result.deliverOnPageLoad || !resultCode) return undefined;
         const registerScript = {
           id: result.uuid,
           js: [{ code: resultCode }],
@@ -1283,6 +1291,8 @@ export class RuntimeService {
     ]);
 
     const resourceChecks = {} as { [uuid: string]: Record<string, [string, ResourceType]> };
+    // 不预注册的脚本（CompiledResource.deliverOnPageLoad），注入代码随 pageLoad 下发
+    const deliverOnPageLoadUuids = new Set<string>();
 
     for (let idx = 0, l = uuids.length; idx < l; idx++) {
       const uuid = uuids[idx];
@@ -1334,6 +1344,8 @@ export class RuntimeService {
           continue;
         }
       }
+      // scripting 兜底模式下 content 不在 USER_SCRIPT world，不下发代码（兜底本就不执行脚本）
+      if (compiledResource.deliverOnPageLoad && this.isUserScriptsAvailable) deliverOnPageLoadUuids.add(uuid);
       enableScriptList.push(scriptRes);
     }
 
@@ -1341,6 +1353,10 @@ export class RuntimeService {
     if (!enableScriptList.length) return null;
 
     const scriptCodes = {} as Record<string, string>;
+    // 下发代码的脚本需要源码，标记为空字串让下面加载 code 时一并读取
+    for (const uuid of deliverOnPageLoadUuids) {
+      scriptCodes[uuid] = "";
+    }
     // 更新资源使用了file协议的脚本
     const scriptsWithUpdatedResources = new Map<string, ScriptLoadInfo>();
     for (const scriptRes of enableScriptList) {
@@ -1493,7 +1509,11 @@ export class RuntimeService {
     const contentScriptList: TScriptInfo[] = [];
     for (const script of enableScriptList) {
       const list = isInjectIntoContent(script.metadata) ? contentScriptList : injectScriptList;
-      list.push(trimScriptInfo({ ...script }));
+      const info = trimScriptInfo({ ...script });
+      if (deliverOnPageLoadUuids.has(script.uuid)) {
+        info.code = compileInjectionCode(script, scriptCodes[script.uuid], script.scriptUrlPatterns);
+      }
+      list.push(info);
     }
 
     // 发布给 inject 和 content 的信息
