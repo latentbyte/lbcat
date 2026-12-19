@@ -460,7 +460,7 @@ function App() {
           onChange={(_, keys) => {
             setCollapseActiveKey(keys);
           }}
-          style={{ maxWidth: 640, maxHeight: 500, overflow: "auto" }}
+          style={{ maxWidth: 640 }}
         >
           <CollapseItem
             header={`${t("current_page_scripts")} (${normalScriptCounts.running}/${normalScriptCounts.total})`}

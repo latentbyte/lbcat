@@ -235,6 +235,25 @@ describe("Popup App Component", () => {
     );
   });
 
+  it("弹窗应只有一个滚动容器：脚本列表不自带 maxHeight/overflow", async () => {
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText("LBcat")).toBeInTheDocument();
+    });
+    const collapse = document.querySelector<HTMLElement>(".arco-collapse");
+    expect(collapse).toBeTruthy();
+    // 列表自带滚动框时，卡片区上方的内容会把列表推到弹窗折叠线以下且无法滚到
+    expect(collapse!.style.maxHeight).toBe("");
+    expect(collapse!.style.overflow).toBe("");
+  });
+
+  it("弹窗样式应让文档本身成为滚动容器", () => {
+    const css = readFileSync("src/pages/popup/index.css", "utf8");
+    // 全局 #root 的 overscroll-behavior:none 会阻断弹窗内的滚动链
+    expect(css).toMatch(/#root\s*\{[^}]*overscroll-behavior:\s*auto/);
+  });
+
   it("should handle popup client initialization", async () => {
     render(<App />);
 

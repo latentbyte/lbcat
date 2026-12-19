@@ -1,3 +1,11 @@
+/* 弹窗只有一个滚动容器（文档本身）：全局 #root 的 overscroll-behavior:none
+   是选项页防 swipe 跳页用的，在弹窗里会阻断滚动链，让卡片区滚轮失效 */
+#root {
+  overscroll-behavior: auto;
+  contain: none;
+  overflow: visible;
+}
+
 .connection-status-dot {
   display: inline-flex;
   align-items: center;
