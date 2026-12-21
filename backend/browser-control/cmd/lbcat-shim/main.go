@@ -110,6 +110,11 @@ func matchBrowserName(procName string) string {
 	// normalize: take the base name, lowercase it
 	base := strings.ToLower(filepath.Base(procName))
 
+	// exact match so words like search never map to arc
+	if base == "arc" {
+		return "arc"
+	}
+
 	// map of process name patterns to browser identifiers
 	// order matters: more specific matches first
 	browsers := []struct {

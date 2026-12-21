@@ -34,7 +34,7 @@ Windows support yet.
   share one browser without stepping on each other. You can pause a task and take a tab back at any time.
 - **A real dev loop for userscripts.** `bctl script push` matches installed scripts by `@name` and `@namespace`, so
   each push updates the installed copy in place. `push-all` installs a whole folder, in one browser or all of them.
-- **Firefox and Zen, not only Chromium.** Chrome, Ardia, Brave, Edge, Vivaldi, Firefox, Zen, and other forks are detected.
+- **Firefox and Zen, not only Chromium.** Chrome, Arc, Ardia, Brave, Edge, Vivaldi, Firefox, Zen, and other forks are detected.
 - **Built for agents.** Output is compact text by default and JSON on request, to keep token use low.
 - **Local only.** The CLI talks to the extension over a Unix socket and Native Messaging. Nothing is sent to a server unless you turn on [anonymous usage counts](#anonymous-usage-counts), which are off by default.
 

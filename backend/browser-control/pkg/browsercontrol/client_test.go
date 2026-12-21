@@ -450,6 +450,14 @@ func TestDecodeEventEnvelopeFillsSourceBrowser(t *testing.T) {
 	}
 }
 
+func TestAppNameForBrowserArc(t *testing.T) {
+	t.Parallel()
+
+	if got := appNameForBrowser("arc"); got != "Arc" {
+		t.Fatalf("appNameForBrowser(arc) = %q, want Arc", got)
+	}
+}
+
 func TestFillTabBrowserOverridesExtensionIdentity(t *testing.T) {
 	t.Parallel()
 

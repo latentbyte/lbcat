@@ -32,6 +32,18 @@ func TestMatchBrowserNameArdia(t *testing.T) {
 	}
 }
 
+func TestMatchBrowserNameArc(t *testing.T) {
+	t.Parallel()
+
+	got := matchBrowserName("/Applications/Arc.app/Contents/MacOS/Arc")
+	if got != "arc" {
+		t.Fatalf("matchBrowserName(Arc) = %q, want arc", got)
+	}
+	if got := matchBrowserName("/usr/bin/search"); got == "arc" {
+		t.Fatalf("matchBrowserName(search) = %q, want not arc", got)
+	}
+}
+
 func TestNativeHostProcess(t *testing.T) {
 	if os.Getenv("BROWSER_CONTROL_SHIM_TEST_PROCESS") != "1" {
 		return

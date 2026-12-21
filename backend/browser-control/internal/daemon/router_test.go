@@ -177,6 +177,7 @@ func TestAppNameForBrowserUsesMacAppName(t *testing.T) {
 	}{
 		{browser: "zen", want: "Zen"},
 		{browser: "comet", want: "Comet"},
+		{browser: "arc", want: "Arc"},
 		{browser: "ardia", want: "Ardia"},
 	}
 

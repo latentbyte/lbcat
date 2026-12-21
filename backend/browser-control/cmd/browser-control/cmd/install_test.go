@@ -262,6 +262,41 @@ func TestChromeProfileManifestDirsFromLinesArdia(t *testing.T) {
 	}
 }
 
+func TestChromeProfileManifestDirsFromLinesArc(t *testing.T) {
+	t.Parallel()
+
+	lines := []string{
+		`/Applications/Arc.app/Contents/MacOS/Arc --user-data-dir=/Users/test/Arc/User Data --no-startup-window`,
+		`/Applications/Arc.app/Contents/Frameworks/Arc Framework.framework/Versions/159.0.8154.112/Helpers/Arc Helper.app/Contents/MacOS/Arc Helper --type=gpu-process --user-data-dir=/Users/test/Arc/User Data --process-start-time=1`,
+		`/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --user-data-dir=/Users/test/chrome`,
+	}
+
+	want := []string{
+		filepath.Clean(`/Users/test/Arc/User Data/NativeMessagingHosts`),
+	}
+
+	got := chromeProfileManifestDirsFromLines("arc", 501, withUID(501, lines))
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("chromeProfileManifestDirsFromLines() = %#v, want %#v", got, want)
+	}
+}
+
+func TestArcDefaultManifestDirs(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	profile := filepath.Join(home, "Library/Application Support/Arc/User Data")
+	if err := os.MkdirAll(profile, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	got := defaultManifestDirs(home, "darwin", browserRegistry["arc"])
+	want := []string{filepath.Join(profile, "NativeMessagingHosts")}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("defaultManifestDirs(darwin, arc) = %#v, want %#v", got, want)
+	}
+}
+
 func TestArdiaDefaultManifestDirs(t *testing.T) {
 	t.Parallel()
 

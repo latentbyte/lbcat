@@ -52,6 +52,8 @@ describe("browser control identity", () => {
   it("derives app names from browser names", () => {
     expect(browserAppNameFromBrowserName("zen")).toBe("Zen");
     expect(browserAppNameFromBrowserName("ardia")).toBe("Ardia");
+    expect(browserAppNameFromBrowserName("arc")).toBe("Arc");
+    expect(browserAppNameFromBrowserName("comet")).toBe("Comet");
     expect(browserAppNameFromBrowserName("custom-browser")).toBe("custom-browser");
   });
 
@@ -92,6 +94,17 @@ describe("browser control identity", () => {
     await expect(resolveBrowserControlIdentity("Mozilla/5.0 Firefox/123.0")).resolves.toEqual({
       browserName: "zen",
       appName: "Zen",
+    });
+  });
+
+  it("Arc 的 UA 与 Chrome 相同时，以 shim 报告的浏览器为准", async () => {
+    stubStorage();
+
+    await setConnectedBrowserName("arc");
+
+    await expect(detectBrowserControlIdentity("Mozilla/5.0 Chrome/159.0.0.0 Safari/537.36")).resolves.toEqual({
+      browserName: "arc",
+      appName: "Arc",
     });
   });
 

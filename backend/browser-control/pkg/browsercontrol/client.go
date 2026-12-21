@@ -756,6 +756,8 @@ func appNameForBrowser(browser string) string {
 		return "Chromium"
 	case "comet":
 		return "Comet"
+	case "arc":
+		return "Arc"
 	case "ardia":
 		return "Ardia"
 	case "firefox":

@@ -56,6 +56,12 @@ var browserRegistry = map[string]browserInfo{
 		},
 		manifestStyle: "chrome",
 	},
+	"arc": {
+		dirs: map[string][]string{
+			"darwin": {"Library/Application Support/Arc/User Data/NativeMessagingHosts"},
+		},
+		manifestStyle: "chrome",
+	},
 	"ardia": {
 		dirs: map[string][]string{
 			"darwin": {"Library/Application Support/com.ardia.browser/Chromium/NativeMessagingHosts"},
@@ -658,6 +664,12 @@ func browserProcessMarkers(browser string) []string {
 			"/comet.app/",
 			"comet --user-data-dir",
 			"comet --type=",
+		}
+	case "arc":
+		return []string{
+			"/arc.app/",
+			"arc --user-data-dir",
+			"arc --type=",
 		}
 	case "ardia":
 		return []string{
