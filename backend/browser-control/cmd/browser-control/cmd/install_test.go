@@ -243,6 +243,41 @@ func TestChromeProfileManifestDirsFromLinesComet(t *testing.T) {
 	}
 }
 
+func TestChromeProfileManifestDirsFromLinesArdia(t *testing.T) {
+	t.Parallel()
+
+	lines := []string{
+		`/Applications/Ardia.app/Contents/MacOS/Ardia --user-data-dir=/Users/test/Ardia/Chromium`,
+		`/Applications/Ardia.app/Contents/Frameworks/Ardia Framework.framework/Versions/159.0.8154.112/Helpers/Ardia Helper.app/Contents/MacOS/Ardia Helper --type=gpu-process --user-data-dir=/Users/test/Ardia/Chromium`,
+		`/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --user-data-dir=/Users/test/chrome`,
+	}
+
+	want := []string{
+		filepath.Clean(`/Users/test/Ardia/Chromium/NativeMessagingHosts`),
+	}
+
+	got := chromeProfileManifestDirsFromLines("ardia", 501, withUID(501, lines))
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("chromeProfileManifestDirsFromLines() = %#v, want %#v", got, want)
+	}
+}
+
+func TestArdiaDefaultManifestDirs(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	profile := filepath.Join(home, "Library/Application Support/com.ardia.browser/Chromium")
+	if err := os.MkdirAll(profile, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	got := defaultManifestDirs(home, "darwin", browserRegistry["ardia"])
+	want := []string{filepath.Join(profile, "NativeMessagingHosts")}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("defaultManifestDirs(darwin, ardia) = %#v, want %#v", got, want)
+	}
+}
+
 func TestFindDevChromeIDsInPreferences(t *testing.T) {
 	t.Parallel()
 
@@ -404,7 +439,7 @@ func TestInstallManifestsLinuxLayout(t *testing.T) {
 	const chromeOrigin = "chrome-extension://kahoajflpencacfboacdkmhldlehmbpa/"
 	const firefoxID = "lbcat@latentbyte.com"
 	home := t.TempDir()
-	for _, profile := range []string{".config/google-chrome", ".config/chromium", ".mozilla"} {
+	for _, profile := range []string{".config/google-chrome", ".config/chromium", ".config/ardia", ".mozilla"} {
 		if err := os.MkdirAll(filepath.Join(home, profile), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -412,6 +447,7 @@ func TestInstallManifestsLinuxLayout(t *testing.T) {
 	want := map[string]string{
 		"chrome":   filepath.Join(home, ".config/google-chrome/NativeMessagingHosts"),
 		"chromium": filepath.Join(home, ".config/chromium/NativeMessagingHosts"),
+		"ardia":    filepath.Join(home, ".config/ardia/NativeMessagingHosts"),
 		"firefox":  filepath.Join(home, ".mozilla/native-messaging-hosts"),
 	}
 
@@ -446,8 +482,8 @@ func TestInstallManifestsLinuxLayout(t *testing.T) {
 		if err := installCmd.RunE(installCmd, nil); err != nil {
 			t.Fatalf("install: %v", err)
 		}
-		if !strings.Contains(out.String(), "3 manifest(s) installed") {
-			t.Fatalf("output = %q, want 3 manifests", out.String())
+		if !strings.Contains(out.String(), "4 manifest(s) installed") {
+			t.Fatalf("output = %q, want 4 manifests", out.String())
 		}
 		for browser, dir := range want {
 			data, err := os.ReadFile(filepath.Join(dir, extensions[0].hostName+".json"))

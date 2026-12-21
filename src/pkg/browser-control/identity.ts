@@ -27,6 +27,8 @@ export function browserAppNameFromBrowserName(browserName: string): string {
       return "Vivaldi";
     case "zen":
       return "Zen";
+    case "ardia":
+      return "Ardia";
     case "waterfox":
       return "Waterfox";
     case "librewolf":

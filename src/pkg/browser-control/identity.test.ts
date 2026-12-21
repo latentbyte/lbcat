@@ -51,6 +51,7 @@ describe("browser control identity", () => {
 
   it("derives app names from browser names", () => {
     expect(browserAppNameFromBrowserName("zen")).toBe("Zen");
+    expect(browserAppNameFromBrowserName("ardia")).toBe("Ardia");
     expect(browserAppNameFromBrowserName("custom-browser")).toBe("custom-browser");
   });
 

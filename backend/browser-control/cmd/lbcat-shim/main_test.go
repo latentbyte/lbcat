@@ -23,6 +23,15 @@ func TestMatchBrowserNameComet(t *testing.T) {
 	}
 }
 
+func TestMatchBrowserNameArdia(t *testing.T) {
+	t.Parallel()
+
+	got := matchBrowserName("/Applications/Ardia.app/Contents/MacOS/Ardia")
+	if got != "ardia" {
+		t.Fatalf("matchBrowserName(Ardia) = %q, want ardia", got)
+	}
+}
+
 func TestNativeHostProcess(t *testing.T) {
 	if os.Getenv("BROWSER_CONTROL_SHIM_TEST_PROCESS") != "1" {
 		return

@@ -122,6 +122,7 @@ func matchBrowserName(procName string) string {
 		{[]string{"floorp"}, "floorp"},
 		{[]string{"brave"}, "brave"},
 		{[]string{"comet"}, "comet"},
+		{[]string{"ardia"}, "ardia"},
 		{[]string{"vivaldi"}, "vivaldi"},
 		{[]string{"opera"}, "opera"},
 		{[]string{"edge", "msedge"}, "edge"},

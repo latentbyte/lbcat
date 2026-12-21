@@ -56,6 +56,13 @@ var browserRegistry = map[string]browserInfo{
 		},
 		manifestStyle: "chrome",
 	},
+	"ardia": {
+		dirs: map[string][]string{
+			"darwin": {"Library/Application Support/com.ardia.browser/Chromium/NativeMessagingHosts"},
+			"linux":  {".config/ardia/NativeMessagingHosts"},
+		},
+		manifestStyle: "chrome",
+	},
 	"vivaldi": {
 		dirs: map[string][]string{
 			"darwin": {"Library/Application Support/Vivaldi/NativeMessagingHosts"},
@@ -651,6 +658,12 @@ func browserProcessMarkers(browser string) []string {
 			"/comet.app/",
 			"comet --user-data-dir",
 			"comet --type=",
+		}
+	case "ardia":
+		return []string{
+			"/ardia.app/",
+			"ardia --user-data-dir",
+			"ardia --type=",
 		}
 	case "edge":
 		return []string{
