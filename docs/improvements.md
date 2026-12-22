@@ -35,12 +35,13 @@ and restore, the copy picker and `bctl`. Starting state measured first: `just ch
 | 22 | Toggling a subscription in a sorted or filtered list changed another row's switch | new `SubscribeList.test.tsx` case failed first | medium | s | done 19153b7b |
 | 23 | Every successful cloud restore also showed "Import Error undefined"; a failed local export left its button loading | 3 new `Tools.test.tsx` cases failed first | medium | s | done 7cf12769 |
 | 24 | Batch export failures showed nothing, and the batch update check could finish without a message | 2 new `ScriptTable.test.tsx` cases failed first | low-medium | s | done ebfb631e |
+| 35 | Turning a script on or off before a newer cloud version was pulled uploaded the old code over it | 30 of 48 new `synchronize.conflict.test.ts` cases failed first; sync now compares code with the last synced copy, and keeps both versions when both changed | high: silent data loss | m | done 1dffaafd, ddb674df |
 
-Version bump 4.35.132.
+Version bump 4.35.133.
 
 Checked and not findings: clearing every page rule in the script settings falls back to the script's own rules on purpose.
 
-Below the cutline (numbering continues from the table, items 25-33):
+Below the cutline (numbering continues from the table, items 25-34 and 36):
 
 25. **Permission-adjacent, not fixed here:** upstream afe97d81 also changes a permission check in `gm_api.ts`. Recommended: review that part on its own. Item 4 of 2026-12-14 (batch updates skip the domain rules) is still open too.
 26. Import matches scripts by name and namespace, so restoring a different script with the same name and namespace replaces the installed one. Recommended: decide whether the backup's uuid should win.
@@ -52,6 +53,7 @@ Below the cutline (numbering continues from the table, items 25-33):
 32. The `cleanupTempStorage` alarm is recreated at every service worker start, which resets its 30-minute countdown. By reading. Recommended: create it only when missing.
 33. Upstream changes not taken: 3cb56004, 3f540486 and fc9ae99b (large sync rewrites), 95e64a8e and 4e02a3e4 (`GM_xmlhttpRequest` cookies), 3a584125 (Firefox http requests blocked by CSP). Recommended: merge upstream as its own task.
 34. Deleting a script while one of its dependencies is still downloading leaves that dependency stored for good, because the finished download links it to the deleted script. Reproduced in review; older behavior. Recommended: check that the script still exists before linking.
+36. Sync limits left after item 35. A machine still on an older version can overwrite newer cloud code, so update every machine. Signing in to a different account of the same cloud drive is not detected as a new cloud. An edit made while sync was off is uploaded only at the next save. A delete on another device still removes an unsynced edit here, with a notification. Recommended: decide on each one separately.
 
 ## 2026-12-15: fourth improve round over the in-extension agent tools
 
