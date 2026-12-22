@@ -7,6 +7,7 @@ import { parseUrlSRI } from "./utils";
 import type { Script } from "@App/app/repo/scripts";
 import { SCRIPT_RUN_STATUS_COMPLETE, SCRIPT_STATUS_ENABLE, SCRIPT_TYPE_NORMAL } from "@App/app/repo/scripts";
 import type { Resource } from "@App/app/repo/resource";
+import type { ResourceBackup } from "@App/pkg/backup/struct";
 
 initTestEnv();
 
@@ -343,5 +344,66 @@ describe("ResourceService - getResource", () => {
 
     expect(updateResource).toHaveBeenCalledWith("new-script", expect.objectContaining({ url }), "require", oldResource);
     expect(res).toBe(updatedResource);
+  });
+});
+
+describe("ResourceService - importResource", () => {
+  let service: ResourceService;
+  const url = "https://gone.test/lib.js";
+
+  const backup = (overrides: Partial<ResourceBackup> = {}): ResourceBackup => ({
+    meta: { name: "lib.js", url, ts: 1000, mimetype: "text/javascript" },
+    source: "window.lib = 1;",
+    base64: "data:text/javascript;base64,d2luZG93LmxpYiA9IDE7",
+    ...overrides,
+  });
+
+  beforeEach(async () => {
+    await chrome.storage.local.clear();
+    service = new ResourceService({} as Group, {} as IMessageQueue);
+  });
+
+  it("本地没有该资源时应写入备份内容", async () => {
+    await service.importResource("import-1", backup({ meta: { ...backup().meta, url: `${url}?1` } }), "require");
+    const saved = await service.resourceDAO.get(`${url}?1`);
+    expect(saved?.content).toBe("window.lib = 1;");
+    expect(saved?.link).toEqual({ "import-1": true });
+  });
+
+  it("本地只有下载失败的空记录时应以备份内容替换，并保留其他脚本的引用", async () => {
+    const failedUrl = `${url}?2`;
+    mockFetch.mockRejectedValue(new Error("offline"));
+    vi.useFakeTimers();
+    const failed = service.updateResource("other", parseUrlSRI(failedUrl), "require", undefined);
+    await vi.runAllTimersAsync();
+    await failed;
+    vi.useRealTimers();
+    await service.importResource("import-2", backup({ meta: { ...backup().meta, url: failedUrl } }), "require");
+    const saved = await service.resourceDAO.get(failedUrl);
+    expect(saved?.contentType).toBe("text/javascript");
+    expect(saved?.content).toBe("window.lib = 1;");
+    expect(saved?.link).toEqual({ other: true, "import-2": true });
+  });
+
+  it("图片等二进制资源只有 base64 时也应恢复", async () => {
+    const imageUrl = "https://gone.test/a.png";
+    const base64 = "data:image/png;base64,iVBORw==";
+    await service.importResource(
+      "import-3",
+      { meta: { name: "a.png", url: imageUrl, ts: 1000, mimetype: "image/png" }, base64 },
+      "resource"
+    );
+    const saved = await service.resourceDAO.get(imageUrl);
+    expect(saved).toMatchObject({ contentType: "image/png", content: "" });
+    expect(saved?.base64).toMatch(/;base64,iVBORw==$/);
+  });
+
+  it("已成功下载的资源不应被备份内容覆盖", async () => {
+    const okUrl = `${url}?4`;
+    await service.resourceDAO.save(resourceModel(okUrl, "current"));
+    await service.importResource("import-4", backup({ meta: { ...backup().meta, url: okUrl } }), "require");
+    const saved = await service.resourceDAO.get(okUrl);
+    expect(saved?.content).toBe("current");
+    expect(saved?.link).toEqual({ "old-script": true, "import-4": true });
   });
 });

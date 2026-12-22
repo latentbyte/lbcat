@@ -172,35 +172,25 @@ function App() {
       const scriptDetails = item.script!.script!;
       const createtime = item.lastModificationDate;
       const updatetime = item.lastModificationDate;
+      // 先导入资源再安装：依赖已无法下载时，安装过程才能用备份内容编译注册脚本
+      const { requires, resources, requiresCss } = item;
+      const importing =
+        requires?.length || resources?.length || requiresCss?.length
+          ? synchronizeClient.importResources(scriptDetails.uuid, requires, resources, requiresCss)
+          : undefined;
+      // 资源导入失败不阻止安装，安装后再报错
+      await Promise.allSettled([importing]);
       await scriptClient.install({ script: scriptDetails, code: item.code, createtime, updatetime });
-      await Promise.all([
-        (async () => {
-          // 导入资源
-          if (!item.requires || !item.resources || !item.requiresCss) return;
-          if (!item.requires[0] && !item.resources[0] && !item.requiresCss[0]) return;
-          await sleep(((Math.random() * 600) | 0) + 200);
-          await synchronizeClient.importResources(
-            item.script?.script.uuid,
-            item.requires,
-            item.resources,
-            item.requiresCss
-          );
-        })(),
-        (async () => {
-          // 导入数据
-          const { data } = item.storage;
-          const ts = item.storage.ts || 0;
-          const entries = Object.entries(data);
-          if (entries.length === 0) return;
-          await sleep(((Math.random() * 600) | 0) + 200);
-          const uuid = item.script!.script.uuid!;
-          const keyValuePairs = [] as TKeyValuePair[];
-          for (const [key, value] of entries) {
-            keyValuePairs.push([key, encodeRValue(value)]);
-          }
-          await valueClient.setScriptValues({ uuid: uuid, keyValuePairs, isReplace: false, ts: ts });
-        })(),
-      ]);
+      // 导入数据
+      const { data } = item.storage;
+      const ts = item.storage.ts || 0;
+      const entries = Object.entries(data);
+      if (entries.length > 0) {
+        await sleep(((Math.random() * 600) | 0) + 200);
+        const keyValuePairs = entries.map(([key, value]): TKeyValuePair => [key, encodeRValue(value)]);
+        await valueClient.setScriptValues({ uuid: scriptDetails.uuid, keyValuePairs, isReplace: false, ts: ts });
+      }
+      await importing;
       setInstallNum((prev) => [prev[0] + 1, prev[1]]);
     } catch (e: any) {
       // 跳過失敗
