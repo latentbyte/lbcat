@@ -53,7 +53,7 @@ const ScriptListItem = React.memo(
             {`${t("operation")}: `}
             {(item.install && (item.script?.oldScript ? t("update") : t("add_new"))) ||
               (item.error
-                ? `${t("error")}: ${item.options?.meta.name} - ${item.options?.meta.uuid}`
+                ? `${t("error")}: ${item.script ? item.error : `${item.options?.meta.name} - ${item.options?.meta.uuid}`}`
                 : t("no_operation"))}
           </span>
         </Space>
@@ -192,14 +192,17 @@ function App() {
       }
       await importing;
       setInstallNum((prev) => [prev[0] + 1, prev[1]]);
+      return true;
     } catch (e: any) {
-      // 跳過失敗
-      item.error = e.toString();
+      // 跳過失敗，換新物件讓列表重新渲染並顯示原因
+      const error = e.toString();
+      setScripts((prev) => prev.map((script) => (script === item ? { ...script, error, install: false } : script)));
+      return false;
     }
   };
 
   const importScripts = async (scripts: ScriptData[]) => {
-    const promises: Promise<any>[] = [];
+    const promises: Promise<boolean>[] = [];
     for (const item of scripts) {
       if (item.install && !item.error) {
         promises.push(scriptImportAsync(item));
@@ -229,9 +232,13 @@ function App() {
     importButtonClick: async () => {
       setInstallNum((prev) => [0, prev[1]]);
       setLoading(true);
-      await importScripts(scripts);
+      const results = await importScripts(scripts);
       setLoading(false);
-      Message.success(t("import_success")!);
+      if (results.every(Boolean)) {
+        Message.success(t("import_success")!);
+      } else {
+        Message.error(t("script_import_failed")!);
+      }
     },
     closeButtonClick: () => window.close(),
     handleSelectAllScripts: () => {

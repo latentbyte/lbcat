@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { Message } from "@arco-design/web-react";
 import { initLanguage } from "@App/locales/locales";
 import { cacheInstance } from "@App/app/cache";
 import { parseBackupZipFile } from "@App/pkg/backup/utils";
@@ -65,5 +66,26 @@ describe("导入备份", () => {
     const install = vi.spyOn(scriptClient, "install").mockResolvedValue({} as never);
     await importBackup();
     await waitFor(() => expect(install).toHaveBeenCalledTimes(1));
+  });
+
+  it("脚本导入失败时应显示原因，而不是提示导入成功", async () => {
+    vi.spyOn(synchronizeClient, "importResources").mockResolvedValue(undefined as never);
+    vi.spyOn(scriptClient, "install").mockRejectedValue(new Error("storage is full"));
+    const success = vi.spyOn(Message, "success");
+    const error = vi.spyOn(Message, "error");
+    await importBackup();
+    await screen.findByText(/storage is full/);
+    expect(error).toHaveBeenCalledWith("Script Import Failed");
+    expect(success).not.toHaveBeenCalled();
+  });
+
+  it("全部脚本导入成功时应提示导入成功", async () => {
+    vi.spyOn(synchronizeClient, "importResources").mockResolvedValue(undefined as never);
+    vi.spyOn(scriptClient, "install").mockResolvedValue({} as never);
+    const success = vi.spyOn(Message, "success");
+    const error = vi.spyOn(Message, "error");
+    await importBackup();
+    await waitFor(() => expect(success).toHaveBeenCalledWith("Import Successful"));
+    expect(error).not.toHaveBeenCalled();
   });
 });
