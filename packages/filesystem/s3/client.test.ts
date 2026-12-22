@@ -366,6 +366,20 @@ describe("S3Client", () => {
       expect(url).toBe("https://abcdefg.supabase.co/storage/v1/s3/my-bucket");
     });
 
+    it("应当在 endpoint 已经以 bucket 结尾时不重复添加 bucket", async () => {
+      const r2Client = new S3Client({
+        ...defaultConfig,
+        endpoint: "https://account.r2.cloudflarestorage.com/my-bucket",
+      });
+      fetchSpy.mockResolvedValue(new Response("", { status: 200 }));
+
+      await r2Client.request("GET", "my-bucket", "file.txt");
+
+      const [url] = fetchSpy.mock.calls[0];
+      expect(url).toBe("https://account.r2.cloudflarestorage.com/my-bucket/file.txt");
+      expect(r2Client.getBucketUrl("my-bucket")).toBe("https://account.r2.cloudflarestorage.com/my-bucket");
+    });
+
     it("应当正确处理包含特殊字符的 key", async () => {
       fetchSpy.mockResolvedValue(new Response("", { status: 200 }));
 

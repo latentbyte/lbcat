@@ -266,8 +266,7 @@ export default class S3FileSystem implements FileSystem {
   async getDirUrl(): Promise<string> {
     const prefix = this.basePath === "/" ? "" : this.basePath.substring(1);
     if (this.client.hasCustomEndpoint()) {
-      const url = this.client.getEndpointUrl();
-      return `${url}/${this.bucket}/${prefix}`;
+      return `${this.client.getBucketUrl(this.bucket)}/${prefix}`;
     }
     return `https://s3.console.aws.amazon.com/s3/buckets/${this.bucket}?prefix=${encodeURIComponent(prefix)}&region=${this.client.getRegion()}`;
   }

@@ -423,9 +423,10 @@ describe("S3FileSystem", () => {
   // ---- getDirUrl ----
   describe("getDirUrl", () => {
     it("自定义 endpoint 应当返回 endpoint + bucket/prefix 路径", async () => {
-      const customClient = createMockClient({
-        hasCustomEndpoint: vi.fn().mockReturnValue(true),
-        getEndpointUrl: vi.fn().mockReturnValue("https://minio.example.com"),
+      const customClient = new S3Client({
+        region: "us-east-1",
+        credentials: { accessKeyId: "key", secretAccessKey: "secret" },
+        endpoint: "https://minio.example.com",
       });
       const customFs = new S3FileSystem("my-bucket", customClient, "/data");
 

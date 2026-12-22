@@ -166,10 +166,15 @@ export class S3Client {
     return `${bucket}.${hostWithPort}`;
   }
 
+  /** path-style 的 bucket 路径；endpoint 已经以 bucket 结尾时（如从 Cloudflare R2 复制的地址）不再重复添加 */
+  private getBucketPath(bucket: string): string {
+    const suffix = `/${awsUriEncode(bucket)}`;
+    return this.basePath.endsWith(suffix) ? this.basePath : this.basePath + suffix;
+  }
+
   /** 获取请求路径，也用作签名的 Canonical URI；必须保留 endpoint 自带的路径前缀（已编码，不重复编码） */
   private getResourcePath(bucket: string, key?: string): string {
-    let path = this.basePath;
-    if (this.config.forcePathStyle) path += `/${awsUriEncode(bucket)}`;
+    let path = this.config.forcePathStyle ? this.getBucketPath(bucket) : this.basePath;
     if (key) path += `/${awsUriEncode(key, false)}`;
     return path || "/";
   }
@@ -317,6 +322,11 @@ export class S3Client {
   /** 获取 endpoint URL（含路径前缀） */
   getEndpointUrl(): string {
     return this.parsedEndpoint.origin + this.basePath;
+  }
+
+  /** 获取 bucket 的 path-style URL */
+  getBucketUrl(bucket: string): string {
+    return this.parsedEndpoint.origin + this.getBucketPath(bucket);
   }
 
   /** 是否使用了自定义 endpoint */
