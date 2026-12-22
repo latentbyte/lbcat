@@ -63,6 +63,9 @@ export async function fetchScriptBody(url: string, signal?: AbortSignal): Promis
   return body;
 }
 
+// 旧版 bctl 安装脚本时写入 origin 及更新地址的标记，不是网址，不能用于检查更新
+export const LEGACY_BCTL_ORIGIN = "browser-control";
+
 // 未声明 @updateURL/@downloadURL 时，由安装地址推算检查更新用的 meta.js 地址
 export const deriveMetaUrl = (url: string) => url.replace("user.js", "meta.js");
 

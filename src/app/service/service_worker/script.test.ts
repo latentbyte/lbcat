@@ -457,6 +457,25 @@ describe("检查更新", () => {
     expect(fetch.mock.calls.map(([url]) => url)).toEqual(["https://author.test/version.js"]);
   });
 
+  it("旧版 bctl 写入的来源标记不是更新地址，应报告没有更新", async () => {
+    const { check } = await setup({ checkUpdateUrl: "browser-control", downloadUrl: "browser-control" });
+    const fetch = serve({});
+    fetch.mockClear();
+    expect(await check()).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("再次安装时不应回填旧版 bctl 写入的来源标记", async () => {
+    const { service, script, dao } = createServices();
+    const marker = "browser-control";
+    await dao.save({ ...script, origin: marker, downloadUrl: marker, checkUpdateUrl: marker });
+    await service.installScript({
+      script: { ...script, origin: "", downloadUrl: "", checkUpdateUrl: "" },
+      code: code("1.1"),
+    });
+    expect(await dao.get(script.uuid)).toMatchObject({ origin: "", downloadUrl: "", checkUpdateUrl: "" });
+  });
+
   it("批量检查时单个脚本失败不影响其他脚本的结果", async () => {
     const { service, script, dao } = createServices();
     const save = (uuid: string, host: string) =>

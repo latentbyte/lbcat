@@ -52,7 +52,7 @@ import {
 import { guideService } from "@App/pkg/browser-control/guide";
 import { agentTabIndicators } from "./agent-tab-access";
 import { drawGuide, endSessionGuides, handOffGuides } from "./agent-guide";
-import { prepareScriptByCode } from "@App/pkg/utils/script";
+import { LEGACY_BCTL_ORIGIN, prepareScriptByCode } from "@App/pkg/utils/script";
 import { isUrlIncluded } from "@App/pkg/utils/match";
 import { getCombinedMeta, scriptURLPatternResults } from "./utils";
 import type { ScriptService } from "./script";
@@ -794,6 +794,14 @@ async function assertScriptHostsAllowed(script: Script): Promise<void> {
   throw new BrowserControlError("DOMAIN_BLOCKED", `script ${check.source} ${reason}${narrow}`);
 }
 
+// 与编辑器保存一致：已安装的脚本保留原安装来源（更新地址由此推算），新脚本没有来源
+async function prepareInstall(code: string, uuid?: string) {
+  const prepared = await prepareScriptByCode(code, "", uuid);
+  const old = prepared.oldScript;
+  if (!old?.origin || old.origin === LEGACY_BCTL_ORIGIN) return prepared;
+  return prepareScriptByCode(code, old.origin, old.uuid);
+}
+
 // 重新加载会话可访问且匹配脚本规则的标签，让推送的新版本立即生效
 async function reloadScriptTabs(args: Record<string, unknown>, script: Script): Promise<number[]> {
   const patterns = scriptURLPatternResults({
@@ -1481,7 +1489,7 @@ const handlers: Record<string, Handler> = {
     if (!scriptService) throw new Error("scriptService not initialized");
     const code = args["code"] as string | undefined;
     if (!code) throw new Error("code is required");
-    const { script, oldScript } = await prepareScriptByCode(code, "browser-control");
+    const { script, oldScript } = await prepareInstall(code);
     await assertScriptHostsAllowed(script);
     await scriptService.installScript({ script, code, upsertBy: "user" });
     return { data: { uuid: script.uuid, isNew: !oldScript } };
@@ -1496,7 +1504,7 @@ const handlers: Record<string, Handler> = {
     const scriptDAO = new ScriptDAO();
     const existing = await scriptDAO.get(uuid);
     if (!existing) throw new Error(`script not found: ${uuid}`);
-    const { script } = await prepareScriptByCode(code, "browser-control", uuid);
+    const { script } = await prepareInstall(code, uuid);
     await assertScriptHostsAllowed(script);
     await scriptService.installScript({ script, code, upsertBy: "user" });
     return { data: { uuid: script.uuid, isNew: false } };
@@ -1532,7 +1540,7 @@ const handlers: Record<string, Handler> = {
     const code = args["code"] as string | undefined;
     if (!code) throw new Error("code is required");
     // prepareScriptByCode resolves uuid via findByNameAndNamespace when uuid is omitted
-    const { script, oldScript } = await prepareScriptByCode(code, "browser-control");
+    const { script, oldScript } = await prepareInstall(code);
     await assertScriptHostsAllowed(script);
     await scriptService.installScript({ script, code, upsertBy: "user" });
     const reloadedTabs = args.reloadTabs ? await reloadScriptTabs(args, script) : undefined;

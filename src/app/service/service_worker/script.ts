@@ -1,4 +1,10 @@
-import { deriveMetaUrl, fetchScriptBody, parseMetadata, prepareScriptByCode } from "@App/pkg/utils/script";
+import {
+  LEGACY_BCTL_ORIGIN,
+  deriveMetaUrl,
+  fetchScriptBody,
+  parseMetadata,
+  prepareScriptByCode,
+} from "@App/pkg/utils/script";
 import { uuidv4 } from "@App/pkg/utils/uuid";
 import type { Group } from "@Packages/message/server";
 import Logger from "@App/app/logger/logger";
@@ -468,6 +474,7 @@ export class ScriptService {
       script.createtime === oldScript.createtime &&
       oldScript.origin &&
       !script.origin &&
+      oldScript.origin !== LEGACY_BCTL_ORIGIN &&
       !oldScript.origin.startsWith("file:///*from-local*/") &&
       !oldScript.origin.startsWith("file://-/")
     ) {
@@ -890,7 +897,7 @@ export class ScriptService {
   ): Promise<false | { updateAvailable: true; code: string; metadata: SCMetadata }> {
     const { uuid, name, checkUpdateUrl, downloadUrl } = script;
 
-    if (!checkUpdateUrl) {
+    if (!checkUpdateUrl || checkUpdateUrl === LEGACY_BCTL_ORIGIN) {
       return false;
     }
     const logger = LoggerCore.logger({

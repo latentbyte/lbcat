@@ -1156,6 +1156,62 @@ describe("原生消息并发控制", () => {
       expect(responseOf("push-plain").data).not.toHaveProperty("reloadedTabs");
     });
 
+    describe("推送脚本保留安装来源", () => {
+      const code = (version: string, ...meta: string[]) => `// ==UserScript==
+// @name source-test
+// @namespace bctl
+// @version ${version}
+// @match https://news.test/*
+${meta.map((line) => `// ${line}\n`).join("")}// ==/UserScript==
+`;
+      const webUrl = "https://scripts.test/source-test.user.js";
+      let installScript: ReturnType<typeof vi.fn>;
+
+      const saveInstalled = async (origin: string) => {
+        const { script } = await prepareScriptByCode(code("1.0"), origin);
+        await new ScriptDAO().save(script);
+        await new ScriptCodeDAO().save({ uuid: script.uuid, code: code("1.0") });
+        return script.uuid;
+      };
+
+      beforeEach(() => {
+        installScript = vi.fn(async () => ({ update: true, updatetime: 0 }));
+        initNativeMessaging({ installScript } as unknown as ScriptService);
+      });
+
+      it.each(["script.push", "script.create", "script.update"])("%s 不改变网络安装脚本的更新地址", async (cmd) => {
+        const uuid = await saveInstalled(webUrl);
+        await request("keep-source", cmd, { uuid, code: code("1.1") });
+        expect(installScript.mock.calls[0][0].script).toMatchObject({
+          uuid,
+          origin: webUrl,
+          originDomain: "scripts.test",
+          downloadUrl: webUrl,
+          checkUpdateUrl: "https://scripts.test/source-test.meta.js",
+        });
+      });
+
+      it("新脚本没有更新地址", async () => {
+        await request("no-source", "script.push", { code: code("1.0") });
+        expect(installScript.mock.calls[0][0].script).toMatchObject({
+          origin: "",
+          downloadUrl: "",
+          checkUpdateUrl: "",
+        });
+      });
+
+      it("旧版本写入的来源标记在再次推送时清除", async () => {
+        const uuid = await saveInstalled("browser-control");
+        await request("clear-source", "script.push", { code: code("1.1") });
+        expect(installScript.mock.calls[0][0].script).toMatchObject({
+          uuid,
+          origin: "",
+          downloadUrl: "",
+          checkUpdateUrl: "",
+        });
+      });
+    });
+
     describe("脚本安装遵守域名规则", () => {
       const scriptCode = (name: string, ...meta: string[]) => `// ==UserScript==
 // @name ${name}
