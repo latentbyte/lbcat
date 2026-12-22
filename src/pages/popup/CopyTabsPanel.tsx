@@ -25,10 +25,10 @@ const CopyTabsPanel = ({ onDone }: { onDone: () => void }) => {
     // 先取得保存的排序再渲染列表，避免读取结果覆盖用户刚选的排序；读取标签失败时显示空状态
     Promise.all([
       systemConfig.getCopyTabsSort(),
-      chrome.tabs.query({ currentWindow: true }).then(webTabs, () => [] as chrome.tabs.Tab[]),
+      chrome.tabs.query({ currentWindow: true }).catch(() => [] as chrome.tabs.Tab[]),
     ]).then(([mode, list]) => {
       setSortMode(mode);
-      setTabs(list);
+      setTabs(webTabs(list));
       setSelected(defaultShareSelection(list));
     });
   }, []);

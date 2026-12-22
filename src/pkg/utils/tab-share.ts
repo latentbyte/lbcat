@@ -109,10 +109,11 @@ export const cleanUrl = (raw: string): string => {
 export const webTabs = (tabs: chrome.tabs.Tab[]): chrome.tabs.Tab[] =>
   tabs.filter((t) => t.id !== undefined && /^https?:/i.test(t.url || ""));
 
-/** 默认勾选：多选时取选中的标签，否则全部 */
+/** 默认勾选：多选时取选中的可分享标签，否则全部；需传入窗口的全部标签，选中的非网页标签也算多选 */
 export const defaultShareSelection = (tabs: chrome.tabs.Tab[]): Set<number> => {
   const highlighted = tabs.filter((t) => t.highlighted);
-  return new Set((highlighted.length > 1 ? highlighted : tabs).map((t) => t.id!));
+  const picked = highlighted.length > 1 ? webTabs(highlighted) : [];
+  return new Set((picked.length ? picked : webTabs(tabs)).map((t) => t.id!));
 };
 
 export type TabSortMode = "tab" | "title" | "site";

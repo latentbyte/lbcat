@@ -68,6 +68,11 @@ describe.concurrent("webTabs / defaultShareSelection", () => {
     expect([...defaultShareSelection(tabs)]).toEqual([1, 3]);
   });
 
+  it("选中的标签里有非网页标签时仍只勾选选中的网页", () => {
+    const tabs = [tab(1, "https://a.com", true), tab(2, "https://b.com"), tab(3, "chrome://settings/", true)];
+    expect([...defaultShareSelection(tabs)]).toEqual([1]);
+  });
+
   it("只有一个选中标签时默认勾选全部", () => {
     const tabs = [tab(1, "https://a.com", true), tab(2, "https://b.com")];
     expect([...defaultShareSelection(tabs)]).toEqual([1, 2]);
