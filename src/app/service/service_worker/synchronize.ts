@@ -644,13 +644,27 @@ export class SynchronizeService {
   // 换用其他云端后，原有记录不能证明新云端的代码更新，必须作废
   private async checkCloudChanged(config: CloudSyncConfig) {
     const synced = await this.getSyncedCode();
-    const cloud = md5OfText(JSON.stringify([config.filesystem, config.params?.[config.filesystem]]));
+    const params = config.params?.[config.filesystem] || {};
+    // 只取决定存储位置的字段，更换密码或令牌不算换云端
+    const cloud = md5OfText(
+      JSON.stringify([config.filesystem, params.url, params.username, params.endpoint, params.region, params.bucket])
+    );
     if (synced.cloud === cloud) return;
     if (synced.cloud) {
-      synced.md5 = {};
       const digestMap = await this.getSavedFileDigest();
-      const pending = Object.keys(digestMap).filter((name) => isPendingPush(digestMap[name]));
-      await this.storage.set("file_digest", Object.fromEntries(pending.map((name) => [name, PENDING_PUSH_PREFIX])));
+      const md5: SyncedCode["md5"] = {};
+      const restored: FileDigestMap = {};
+      for (const { uuid } of await this.scriptDAO.all()) {
+        const name = `${uuid}.user.js`;
+        const code = (await this.scriptCodeDAO.get(uuid))?.code;
+        // 本机有尚未上传的修改时仍需记住，不能被新云端中较新的代码直接覆盖
+        const isEdited = synced.md5[uuid] !== undefined && synced.md5[uuid] !== md5OfText(code || "");
+        if (isEdited || isPendingPush(digestMap[name])) md5[uuid] = "";
+        if (digestMap[name] === PENDING_PUSH_PREFIX) restored[name] = PENDING_PUSH_PREFIX;
+      }
+      synced.md5 = md5;
+      synced.uploading = {};
+      await this.storage.set("file_digest", restored);
     }
     synced.cloud = cloud;
     await this.storage.set("synced_code", synced);

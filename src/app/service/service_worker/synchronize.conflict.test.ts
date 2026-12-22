@@ -540,6 +540,65 @@ describe.each<DigestType>(["md5", "etag"])("云同步不能用旧代码覆盖新
     });
   });
 
+  describe("修改云端配置", () => {
+    const changePassword = () =>
+      browser.configure({ params: { webdav: { password: "new", username: "me", url: "https://a.test" } } });
+
+    it("更换密码或字段顺序变化后，应继续补传", async () => {
+      await browser.save(code("1.0"));
+      await browser.sync();
+      later();
+      vi.mocked(browser.service.buildFileSystem).mockRejectedValueOnce(new Error("unauthorized"));
+      await browser.save(code("2.0"));
+      changePassword();
+      later();
+      await browser.sync();
+      expect(cloud.code()).toBe(code("2.0"));
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    it("更换密码后，不应恢复其他设备已删除的脚本", async () => {
+      await browser.save(code("1.0"));
+      await browser.sync();
+      later();
+      vi.mocked(browser.service.buildFileSystem).mockRejectedValueOnce(new Error("unauthorized"));
+      await browser.save(code("2.0"));
+      cloud.files.delete(USER_JS);
+      cloud.put(META_JSON, TOMBSTONE);
+      changePassword();
+      later();
+      await browser.sync();
+      expect(cloud.files.has(USER_JS)).toBe(false);
+      expect(await browser.code()).toBeUndefined();
+    });
+
+    it("更换密码后，已冲突的脚本仍应保留两边", async () => {
+      await syncedThenCloudUpdated();
+      await browser.write(code("3.0"));
+      later();
+      cloud.putScript(code("2.0"));
+      await browser.sync();
+      changePassword();
+      later();
+      await browser.sync();
+      expect(await browser.code()).toBe(code("3.0"));
+      expect(cloud.code()).toBe(code("2.0"));
+    });
+
+    it("换用另一个云端后，本机尚未上传的修改不应被其中较新的代码覆盖", async () => {
+      await browser.save(code("1.0"));
+      await browser.sync();
+      later();
+      await browser.write(code("3.0"));
+      later();
+      cloud.putScript(code("2.0"));
+      browser.configure({ params: { webdav: { url: "https://b.test" } } });
+      await browser.sync();
+      expect(await browser.code()).toBe(code("3.0"));
+      expect(cloud.code()).toBe(code("2.0"));
+    });
+  });
+
   describe("删除与恢复", () => {
     it("本机删除脚本后不应被恢复", async () => {
       await browser.save(code("1.0"));
