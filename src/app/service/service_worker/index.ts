@@ -29,6 +29,7 @@ import { setUninstallPage } from "./uninstall-page";
 import { notifyExtensionUpdated } from "./product-page";
 import { openFirstRunPageOnInstall } from "./first-run";
 import { initUsage } from "./usage";
+import { cleanupExpiredLogs, scheduleLogCleanup } from "./log-cleanup";
 
 // service worker的管理器
 export default class ServiceWorkerManager {
@@ -185,6 +186,9 @@ export default class ServiceWorkerManager {
           // 避免浏览器打开时立即清除。先等tabs载入一下
           setTimeout(cleanupStaleTempStorageEntries, needsWarmupDelay ? 45_000 : 100);
           break;
+        case "cleanupLogs":
+          cleanupExpiredLogs(systemConfig).catch((e) => console.error("cleanup expired logs failed", e));
+          break;
       }
     });
     // 清除旧版本遗留的扩展更新检查定时器
@@ -225,6 +229,7 @@ export default class ServiceWorkerManager {
 
     // 定期清理过期的临时安装信息
     chrome.alarms.create("cleanupTempStorage", { periodInMinutes: 30 });
+    scheduleLogCleanup();
 
     // 一些只需启动时运行一次的任务
     cacheInstance.getOrSet("extension_initialized", () => {

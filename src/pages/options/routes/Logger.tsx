@@ -9,6 +9,7 @@ import { IconPlus } from "@arco-design/web-react/icon";
 import { useSearchParams } from "react-router-dom";
 import { formatUnixTime } from "@App/pkg/utils/day_format";
 import { useTranslation } from "react-i18next";
+import { useSystemConfig } from "./utils";
 
 function LoggerPage() {
   const [labels, setLabels] = React.useState<Labels>({});
@@ -29,7 +30,7 @@ function LoggerPage() {
   // 标记本次 onChange 是否由快捷方式触发
   const shortcutClickRef = useRef(false);
   const loggerDAO = new LoggerDAO();
-  const systemConfig = { logCleanCycle: 1 };
+  const [logCleanCycle, , submitLogCleanCycle] = useSystemConfig("log_clean_cycle");
   const { t } = useTranslation();
 
   const onQueryLog = (logsToFilter?: Logger[]) => {
@@ -288,13 +289,17 @@ function LoggerPage() {
                 <Space>
                   <span>{t("clean_schedule")}</span>
                   <Input
-                    defaultValue={systemConfig.logCleanCycle.toString()}
+                    aria-label={t("clean_schedule")}
+                    key={logCleanCycle}
+                    defaultValue={logCleanCycle?.toString()}
+                    min={0}
                     style={{
                       width: "60px",
                     }}
                     type="number"
-                    onChange={(e) => {
-                      systemConfig.logCleanCycle = parseInt(e, 10);
+                    onBlur={(e) => {
+                      // 输入过程中的数字不保存，避免按未输完的天数清理；0 表示不清理
+                      submitLogCleanCycle(Math.max(0, parseInt(e.target.value, 10) || 0));
                     }}
                   />
                   <span>{t("days_ago_logs")}</span>
