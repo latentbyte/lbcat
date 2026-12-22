@@ -76,7 +76,11 @@ function Tools() {
                 loading={loading.local}
                 onClick={async () => {
                   setLoading((prev) => ({ ...prev, local: true }));
-                  await synchronizeClient.export();
+                  try {
+                    await synchronizeClient.export();
+                  } catch (e) {
+                    Message.error(`${t("backup_failed")}: ${e}`);
+                  }
                   setLoading((prev) => ({ ...prev, local: false }));
                 }}
               >
@@ -231,8 +235,8 @@ function Tools() {
                             .then(() => {
                               Message.success(t("select_import_script")!);
                             })
-                            .then((e) => {
-                              Message.error(`${t("import_error")}${e}`);
+                            .catch((e) => {
+                              Message.error(`${t("import_error")}: ${e}`);
                             });
                         }}
                       >
