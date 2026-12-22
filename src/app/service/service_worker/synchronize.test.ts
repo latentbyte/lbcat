@@ -32,7 +32,7 @@ const createFs = (overrides: Partial<FileSystem> = {}): FileSystem =>
   }) as unknown as FileSystem;
 
 // 等待若干轮微任务，确保所有已就绪的 await 都被推进
-const flushMicrotasks = async (rounds = 10) => {
+const flushMicrotasks = async (rounds = 50) => {
   for (let i = 0; i < rounds; i++) {
     await Promise.resolve();
   }
@@ -882,10 +882,11 @@ console.log("ok");`
 
     it("同步时上传失败后，下次同步应重试", async () => {
       const { fs, files } = createCloud("1.0", 500);
+      files.clear();
       const { service } = createService(local, code("2.0"));
       vi.mocked(fs.create).mockRejectedValueOnce(new Error("network"));
       await service.syncOnce(config, fs);
-      expect(files.get("retry-uuid.user.js")!.content).toBe(code("1.0"));
+      expect(files.has("retry-uuid.user.js")).toBe(false);
       await service.syncOnce(config, fs);
       expect(files.get("retry-uuid.user.js")!.content).toBe(code("2.0"));
     });
@@ -960,15 +961,16 @@ console.log("ok");`
       expect(files.has("retry-uuid.user.js")).toBe(false);
     });
 
-    it("上传失败后云端又有更新的版本时，仍应拉取云端版本", async () => {
-      const { fs } = createCloud("3.0", 5000);
+    it("上传失败后云端又有更新的版本时，应保留两边的版本", async () => {
+      const { fs, files } = createCloud("3.0", 5000);
       const { service, installScript } = createService(local, code("1.0"));
       await service.storage.set("file_digest", { "retry-uuid.user.js": md5OfText(code("2.0")) });
       vi.spyOn(service, "buildFileSystem").mockRejectedValueOnce(new Error("offline"));
       await service.scriptInstall({ script: local, upsertBy: "user" } as any);
       await stackAsyncTask("cloud_sync_queue", async () => "barrier");
       await service.syncOnce(config, fs);
-      expect(installScript).toHaveBeenCalledTimes(1);
+      expect(installScript).not.toHaveBeenCalled();
+      expect(files.get("retry-uuid.user.js")!.content).toBe(code("3.0"));
     });
 
     it.each([

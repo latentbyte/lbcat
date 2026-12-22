@@ -594,6 +594,8 @@
   "notification": {
     "script_sync_delete": "同步腳本刪除",
     "script_sync_delete_desc": "腳本 {{scriptName}} 已被刪除",
+    "script_sync_conflict": "腳本同步衝突",
+    "script_sync_conflict_desc": "以下腳本在本機與雲端都有修改，兩個版本均已保留，程式碼暫停同步：{{scriptNames}}。請將各裝置上的程式碼改為一致以恢復同步。",
     "subscribe_update": "訂閱 {{subscribeName}} 已更新",
     "subscribe_update_desc": "新增腳本：{{newScripts}}\n刪除腳本：{{deletedScripts}}"
   },

@@ -594,6 +594,8 @@
   "notification": {
     "script_sync_delete": "Skriptlöschung synchronisieren",
     "script_sync_delete_desc": "Skript {{scriptName}} wurde gelöscht",
+    "script_sync_conflict": "Konflikt bei der Skript-Synchronisation",
+    "script_sync_conflict_desc": "Diese Skripte wurden sowohl lokal als auch in der Cloud geändert: {{scriptNames}}. Beide Versionen bleiben erhalten, der Code wird vorerst nicht synchronisiert. Gleichen Sie den Code auf allen Geräten an, um fortzufahren.",
     "subscribe_update": "Abonnement {{subscribeName}} wurde aktualisiert",
     "subscribe_update_desc": "Neue Skripte: {{newScripts}}\nGelöschte Skripte: {{deletedScripts}}"
   },

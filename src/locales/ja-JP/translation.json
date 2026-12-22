@@ -594,6 +594,8 @@
   "notification": {
     "script_sync_delete": "スクリプトの削除状態を同期",
     "script_sync_delete_desc": "スクリプト {{scriptName}} が削除されました",
+    "script_sync_conflict": "スクリプト同期の競合",
+    "script_sync_conflict_desc": "次のスクリプトはローカルとクラウドの両方で変更されています：{{scriptNames}}。両方のバージョンを保持し、コードの同期を停止しました。再開するには、各デバイスのコードを同じ内容にしてください。",
     "subscribe_update": "サブスクリプション {{subscribeName}} が更新されました",
     "subscribe_update_desc": "新しいスクリプト: {{newScripts}}\n削除されたスクリプト: {{deletedScripts}}"
   },

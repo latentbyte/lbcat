@@ -594,6 +594,8 @@
   "notification": {
     "script_sync_delete": "Đồng bộ xóa script",
     "script_sync_delete_desc": "Script {{scriptName}} đã bị xóa",
+    "script_sync_conflict": "Xung đột đồng bộ script",
+    "script_sync_conflict_desc": "Các script sau đã được sửa cả trên thiết bị này và trên đám mây: {{scriptNames}}. Cả hai phiên bản đều được giữ lại và việc đồng bộ mã tạm dừng. Hãy làm cho mã giống nhau trên các thiết bị để tiếp tục đồng bộ.",
     "subscribe_update": "Đăng ký {{subscribeName}} đã được cập nhật",
     "subscribe_update_desc": "Script mới: {{newScripts}}\nScript đã xóa: {{deletedScripts}}"
   },
