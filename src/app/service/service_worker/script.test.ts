@@ -17,6 +17,7 @@ import { Server } from "@Packages/message/server";
 import chromeMock from "@Packages/chrome-extension-mock";
 import { saveDomainRules } from "@App/pkg/browser-control/domain-policy";
 import { ScriptService } from "./script";
+import { getCombinedMeta } from "./utils";
 import { RuntimeService } from "./runtime";
 import { ResourceService } from "./resource";
 import { ValueService } from "./value";
@@ -262,6 +263,30 @@ describe("脚本安装就绪", () => {
     expect(publish).toHaveBeenCalledTimes(1);
     expect(compile).not.toHaveBeenCalled();
     expect(register).not.toHaveBeenCalled();
+  });
+
+  it("清空脚本自带的排除与标签后不应复活，重置后应恢复", async () => {
+    const { service, dao, script } = createServices();
+    const exclude = "https://example.com/admin/*";
+    script.metadata = { ...script.metadata, exclude: [exclude], tag: ["own"] };
+    await dao.save(script);
+    await service.scriptCodeDAO.save({ uuid: script.uuid, code: "console.log('own')" });
+    const effective = async () => {
+      const saved = (await dao.get(script.uuid))!;
+      const { exclude, tag } = getCombinedMeta(saved.metadata, saved.selfMetadata || {});
+      return { exclude, tag };
+    };
+
+    await service.excludeUrl({ uuid: script.uuid, excludePattern: exclude, remove: true });
+    await service.updateMetadata({ uuid: script.uuid, key: "tag", value: [] });
+    expect(await effective()).toEqual({ exclude: [], tag: [] });
+
+    await service.resetExclude({ uuid: script.uuid, exclude: undefined });
+    expect((await effective()).exclude).toEqual([exclude]);
+    await service.resetExclude({ uuid: script.uuid, exclude: [] });
+    expect((await effective()).exclude).toEqual([]);
+    await service.updateMetadata({ uuid: script.uuid, key: "tag", value: undefined });
+    expect((await effective()).tag).toEqual(["own"]);
   });
 
   it.each([

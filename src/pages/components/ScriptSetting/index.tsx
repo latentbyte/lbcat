@@ -52,7 +52,7 @@ const ScriptSetting: React.FC<{
             ]}
             onChange={(value) => {
               setScriptRunEnv(value);
-              scriptClient.updateMetadata(script.uuid, "run-in", value === "default" ? [] : [value]).then(() => {
+              scriptClient.updateMetadata(script.uuid, "run-in", value === "default" ? undefined : [value]).then(() => {
                 Message.success(t("update_success"));
               });
             }}
@@ -74,18 +74,15 @@ const ScriptSetting: React.FC<{
             ]}
             onChange={(value) => {
               setScriptRunAt(value);
-              const earlyStart: string[] = [];
-              const runAt: string[] = [];
-              if (value === "early-start") {
-                earlyStart.push("");
-                runAt.push("document-start");
-              } else if (value !== "default") {
-                runAt.push(value);
-              }
-              Promise.all([
-                scriptClient.updateMetadata(script.uuid, "early-start", earlyStart),
-                scriptClient.updateMetadata(script.uuid, "run-at", runAt),
-              ]).then(() => {
+              const isEarlyStart = value === "early-start";
+              const isDefault = value === "default";
+              const earlyStart = isDefault ? undefined : isEarlyStart ? [""] : [];
+              const runAt = isDefault ? undefined : [isEarlyStart ? "document-start" : value];
+              // 两次更新都会读写同一份 selfMetadata，必须依次执行，否则后写入的会覆盖前一个
+              (async () => {
+                await scriptClient.updateMetadata(script.uuid, "early-start", earlyStart);
+                await scriptClient.updateMetadata(script.uuid, "run-at", runAt);
+              })().then(() => {
                 Message.success(t("update_success"));
               });
             }}

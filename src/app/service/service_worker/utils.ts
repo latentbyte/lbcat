@@ -143,12 +143,13 @@ export function getCombinedMeta(metaBase: SCMetadata, metaCustom: SCMetadata): S
   return metaRet;
 }
 
-export function selfMetadataUpdate(script: Script, key: string, valueSet: Set<string>) {
+// valueSet 为 undefined 时撤销用户覆盖；为空集合时表示用户清空了脚本自带的值，需保留空覆盖，否则自带值会复活
+export function selfMetadataUpdate(script: Script, key: string, valueSet: Set<string> | undefined) {
   // 更新 selfMetadata 时建立浅拷贝
   const selfMetadata = { ...(script.selfMetadata || {}) };
   script = { ...script, selfMetadata };
-  const value = [...valueSet].filter((item) => typeof item === "string");
-  if (value.length > 0) {
+  const value = [...(valueSet || [])].filter((item) => typeof item === "string");
+  if (value.length > 0 || (valueSet && script.metadata[key]?.length)) {
     selfMetadata[key] = value;
   } else {
     delete selfMetadata[key];

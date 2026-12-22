@@ -769,7 +769,7 @@ export class ScriptService {
       throw new Error("script not found");
     }
     // 建立Set去掉重复（如有）
-    const excludeSet = new Set(exclude || []);
+    const excludeSet = exclude && new Set(exclude);
     // 更新 script.selfMetadata.exclude
     script = selfMetadataUpdate(script, "exclude", excludeSet);
     return this.scriptDAO
@@ -791,7 +791,8 @@ export class ScriptService {
       throw new Error("script not found");
     }
     // 建立Set去掉重复（如有）
-    const matchSet = new Set(match || []);
+    // 匹配列表清空时回落脚本自带的匹配，设置页会把自带匹配加入排除
+    const matchSet = match?.length ? new Set(match) : undefined;
     // 更新 script.selfMetadata.match
     script = selfMetadataUpdate(script, "match", matchSet);
     return this.scriptDAO
@@ -1414,12 +1415,12 @@ export class ScriptService {
   }
 
   // 更新脚本元数据
-  async updateMetadata({ uuid, key, value }: { uuid: string; key: string; value: string[] }) {
+  async updateMetadata({ uuid, key, value }: { uuid: string; key: string; value: string[] | undefined }) {
     let script = await this.scriptDAO.get(uuid);
     if (!script) {
       throw new Error("script not found");
     }
-    const valueSet = new Set(value);
+    const valueSet = value && new Set(value);
     script = selfMetadataUpdate(script, key, valueSet);
     return this.scriptDAO
       .update(uuid, script)
