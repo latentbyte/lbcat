@@ -2,7 +2,7 @@ import type { Resource } from "@App/app/repo/resource";
 import type { Script } from "@App/app/repo/scripts";
 import { ResourceClient } from "@App/app/service/service_worker/client";
 import { message } from "@App/pages/store/global";
-import { base64ToBlob, makeBlobURL } from "@App/pkg/utils/utils";
+import { base64ToBlob, errorMsg, makeBlobURL } from "@App/pkg/utils/utils";
 import { Button, Drawer, Input, Message, Popconfirm, Space, Table } from "@arco-design/web-react";
 import type { ColumnProps } from "@arco-design/web-react/es/Table";
 import { IconDelete, IconDownload, IconSearch } from "@arco-design/web-react/icon";
@@ -112,7 +112,7 @@ const ScriptResource: React.FC<{
                   })
                   .catch((e) => {
                     Message.error({
-                      content: t("delete_failed") + ": " + e.message,
+                      content: t("delete_failed") + ": " + errorMsg(e),
                     });
                   });
               }}

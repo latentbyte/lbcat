@@ -51,6 +51,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { useTranslation } from "react-i18next";
 import { nextTimeDisplay } from "@App/pkg/utils/cron";
 import { systemConfig } from "@App/pages/store/global";
+import { errorMsg } from "@App/pkg/utils/utils";
 import { i18nName } from "@App/locales/locales";
 import { hashColor, ScriptIcons } from "../utils";
 import type { ScriptLoading } from "@App/pages/store/features/script";
@@ -936,7 +937,7 @@ const ScriptTable = ({
                           } catch (e: any) {
                             Message.error({
                               id: "checkupdate",
-                              content: `${t("update_check_failed")}: ${e.message}`,
+                              content: `${t("update_check_failed")}: ${errorMsg(e)}`,
                             });
                             return false;
                           }

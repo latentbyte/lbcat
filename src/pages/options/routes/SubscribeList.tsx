@@ -17,6 +17,7 @@ import type { ColumnProps } from "@arco-design/web-react/es/Table";
 import { IconSearch, IconUserAdd } from "@arco-design/web-react/icon";
 import { semTime } from "@App/pkg/utils/dayjs";
 import { prettyUrl } from "@App/pkg/utils/url-utils";
+import { errorMsg } from "@App/pkg/utils/utils";
 import { RiDeleteBin5Fill } from "react-icons/ri";
 import { useTranslation } from "react-i18next"; // 添加了 react-i18next 的引用
 import { subscribeClient } from "@App/pages/store/features/script";
@@ -241,7 +242,7 @@ function SubscribeList() {
                 .catch((e) => {
                   Message.error({
                     id: "checkupdate",
-                    content: `${t("update_check_failed")}: ${e.message}`,
+                    content: `${t("update_check_failed")}: ${errorMsg(e)}`,
                   });
                 });
             }}

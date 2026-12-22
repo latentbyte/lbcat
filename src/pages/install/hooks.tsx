@@ -14,7 +14,7 @@ import { type FTInfo, startFileTrack, unmountFileTrack } from "@App/pkg/utils/fi
 import { cleanupOldHandles, loadHandle, saveHandle } from "@App/pkg/utils/filehandle-db";
 import { dayFormat } from "@App/pkg/utils/day_format";
 import { intervalExecution, timeoutExecution } from "@App/pkg/utils/timer";
-import { formatBytes, isPermissionOk } from "@App/pkg/utils/utils";
+import { errorMsg, formatBytes, isPermissionOk } from "@App/pkg/utils/utils";
 import { i18nName } from "@App/locales/locales";
 import { parseSkillScriptMetadata } from "@App/pkg/utils/skill_script";
 import type { SkillScriptMetadata } from "@App/app/service/agent/core/types";
@@ -108,7 +108,7 @@ export function useInstallData() {
       const data = await agentClient.getSkillInstallData(uuid);
       setSkillPreview(data);
     } catch (e: any) {
-      Message.error(t("script_info_load_failed") + " " + e.message);
+      Message.error(t("script_info_load_failed") + " " + errorMsg(e));
     }
   };
 
@@ -258,7 +258,7 @@ export function useInstallData() {
         setShowBackgroundPrompt(await checkBackgroundPrompt(action as Script));
       }
     } catch (e: any) {
-      Message.error(t("script_info_load_failed") + " " + e.message);
+      Message.error(t("script_info_load_failed") + " " + errorMsg(e));
     } finally {
       const delay = Math.floor(5000 * Math.random()) + 10000;
       timeoutExecution(`${cIdKey}cleanupFileHandle`, cleanupOldHandles, delay);
@@ -544,7 +544,7 @@ export function useInstallData() {
         ftInfo.setCode(currentCode, true);
       }
     } catch (e: any) {
-      Message.error(`${e.message}`);
+      Message.error(errorMsg(e));
       console.warn(e);
     }
   };

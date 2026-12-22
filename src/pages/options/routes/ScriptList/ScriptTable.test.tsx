@@ -73,6 +73,16 @@ describe("脚本列表的批量操作", () => {
     await waitFor(() => expect(success).toHaveBeenCalledTimes(1));
   });
 
+  it("检查更新失败时应提示后台返回的原因", { timeout: 10_000 }, async () => {
+    // 消息层抛出的是字符串，不是 Error
+    vi.spyOn(scriptClient, "requestCheckUpdate").mockRejectedValue("404 not found");
+    const error = vi.spyOn(Message, "error");
+    await runBatch([script("a", 0, "https://example.com/a.user.js")], "Check Update");
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("404 not found") }))
+    );
+  });
+
   it("批量导出失败时应提示原因", { timeout: 10_000 }, async () => {
     vi.spyOn(synchronizeClient, "export").mockRejectedValue(new Error("disk full"));
     const error = vi.spyOn(Message, "error");

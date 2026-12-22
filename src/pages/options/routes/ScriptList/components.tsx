@@ -6,6 +6,7 @@ import React from "react";
 import { TbWorldWww } from "react-icons/tb";
 import { semTime } from "@App/pkg/utils/dayjs";
 import { prettyUrl } from "@App/pkg/utils/url-utils";
+import { errorMsg } from "@App/pkg/utils/utils";
 import { useTranslation } from "react-i18next";
 import { ListHomeRender } from "../utils";
 import { IconEdit, IconLink, IconSync, IconUserAdd } from "@arco-design/web-react/icon";
@@ -160,7 +161,7 @@ export const UpdateTimeCell = React.memo(({ className, script }: { className?: s
       .catch((e) => {
         Message.error({
           id: "checkupdate",
-          content: `${t("update_check_failed")}: ${e.message}`,
+          content: `${t("update_check_failed")}: ${errorMsg(e)}`,
         });
       })
       .finally(() => {
