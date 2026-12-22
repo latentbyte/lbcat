@@ -246,6 +246,16 @@ export class ResourceService {
     });
   }
 
+  // 保存下载失败的空纪录；下载期间其他脚本可能已保存同一资源，此时只登记引用，不能用空内容覆盖
+  private saveFailedResource(uuid: string, resource: Resource): Promise<Resource> {
+    return stackAsyncTask("resource_lock", async () => {
+      const current = await this.resourceDAO.get(resource.url);
+      const saved = current ? { ...current, link: { ...current.link, [uuid]: true } } : resource;
+      await this.resourceDAO.save(saved);
+      return saved;
+    });
+  }
+
   async updateResource(uuid: string, u: TUrlSRIInfo, type: ResourceType, oldResources: Resource | undefined) {
     let result: Resource;
     let resource: Resource | undefined;
@@ -300,8 +310,10 @@ export class ResourceService {
           createtime: now,
           updatetime: now,
         };
-        await this.resourceDAO.save(result).catch(console.warn);
-        return result; // 下载失败还是回传一下 result
+        return await this.saveFailedResource(uuid, result).catch((e) => {
+          console.warn(e);
+          return result; // 下载失败还是回传一下 result
+        });
       }
     } catch (e) {
       this.logger.error("Unexpected error in updateResource", { url: u.url }, Logger.E(e));

@@ -431,6 +431,19 @@ describe("ResourceService - importResource", () => {
     expect((await service.resourceDAO.get(sharedUrl))?.link).toEqual({ "old-script": true, a: true, b: true });
   });
 
+  it("下载失败时不应覆盖期间由其他脚本保存的内容", async () => {
+    const sharedUrl = `${url}?9`;
+    vi.spyOn(service, "createResourceByUrlFetch").mockImplementation(async () => {
+      await service.importResource("b", backup({ meta: { ...backup().meta, url: sharedUrl } }), "require");
+      throw new Error("offline");
+    });
+    const result = await service.updateResource("a", parseUrlSRI(sharedUrl), "require", undefined);
+    const saved = await service.resourceDAO.get(sharedUrl);
+    expect(saved?.contentType).toBeTruthy();
+    expect(saved?.link).toEqual({ a: true, b: true });
+    expect(result?.contentType).toBe(saved?.contentType);
+  });
+
   it("已成功下载的资源不应被备份内容覆盖", async () => {
     const okUrl = `${url}?4`;
     await service.resourceDAO.save(resourceModel(okUrl, "current"));
