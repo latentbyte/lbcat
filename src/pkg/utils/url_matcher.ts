@@ -1,4 +1,5 @@
 import { regexToGlob } from "./regex_to_glob";
+import { isFirefox } from "./utils";
 
 export const enum RuleType {
   MATCH_INCLUDE = 1,
@@ -402,6 +403,16 @@ export const extractSchemesOfGlobs = (globs: string[]): string[] => {
 // 注册范围完全由 includeGlobs 决定
 export const PLACEHOLDER_MATCH_PATTERN = "*://scriptcat.invalid/*";
 
+// userScripts API 只接受这些 scheme；matches / excludeMatches 里只要有一条不支持的（如 chrome://、edge://），
+// 整个 register 就会抛错，同脚本的其他规则也跟着失效
+const CHROMIUM_API_MATCH_SCHEMES = new Set(["*", "http", "https", "file", "ftp"]);
+const FIREFOX_API_MATCH_SCHEMES = new Set([...CHROMIUM_API_MATCH_SCHEMES, "ws", "wss"]);
+
+export const isApiSupportedMatchPattern = (pattern: string) =>
+  (isFirefox() ? FIREFOX_API_MATCH_SCHEMES : CHROMIUM_API_MATCH_SCHEMES).has(
+    pattern.substring(0, pattern.indexOf("://"))
+  );
+
 /**
  * 把脚本的 URL 规则转换成 userScripts API 的 matches / includeGlobs。
  *
@@ -442,11 +453,12 @@ export const getApiMatchesAndGlobs = (scriptUrlPatterns: URLRuleEntry[]) => {
     }
   }
 
-  const matches = toUniquePatternStrings(scriptUrlPatterns.filter((e) => e.ruleType === RuleType.MATCH_INCLUDE));
+  const allMatches = toUniquePatternStrings(scriptUrlPatterns.filter((e) => e.ruleType === RuleType.MATCH_INCLUDE));
   // 非 http 的 glob（如 file:///）沿用整个 scheme 的 match pattern
   for (const pattern of extractSchemesOfGlobs(includeGlobs)) {
-    if (pattern !== "*://*/*" && !matches.includes(pattern)) matches.push(pattern);
+    if (pattern !== "*://*/*" && !allMatches.includes(pattern)) allMatches.push(pattern);
   }
+  const matches = allMatches.filter(isApiSupportedMatchPattern);
 
   if (regexUnbounded && !matches.includes("*://*/*")) {
     return {

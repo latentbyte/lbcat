@@ -706,3 +706,23 @@ describe.concurrent("embeddedPatternChecker", () => {
     expect(codeStr).toContain("location.href");
   });
 });
+
+describe("getApiMatchesAndGlobs-4 （userScripts API 不支持的 scheme）", () => {
+  it("应丢弃浏览器拒绝注册的 match，保留其余规则", () => {
+    const result = getApiMatchesAndGlobs(
+      extractUrlPatterns(["@match https://example.com/*", "@match chrome://extensions/*", "@match edge://settings/*"])
+    );
+    expect(result.matches).toEqual(["https://example.com/*"]);
+  });
+
+  it("只有不支持的 match 时不应扩大到其他页面", () => {
+    const result = getApiMatchesAndGlobs(extractUrlPatterns(["@match chrome://extensions/*"]));
+    expect(result.matches).toEqual([]);
+    expect(result.includeGlobs).toEqual([]);
+  });
+
+  it("不支持的 scheme 只剩 glob 时应使用占位 match", () => {
+    const result = getApiMatchesAndGlobs(extractUrlPatterns(["@include edge://*settings*"]));
+    expect(result.matches).toEqual(["*://scriptcat.invalid/*"]);
+  });
+});

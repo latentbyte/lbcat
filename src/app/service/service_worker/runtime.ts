@@ -49,7 +49,13 @@ import { type LocalStorageDAO } from "@App/app/repo/localStorage";
 import Logger from "@App/app/logger/logger";
 import type { GMInfoEnv, ValueUpdateDataEncoded } from "../content/types";
 import { AllowUserScriptsGuide, AllowUserScriptsToggleGuide, DeveloperModeGuide } from "@App/app/const";
-import { extractUrlPatterns, RuleType, RuleTypeBit, type URLRuleEntry } from "@App/pkg/utils/url_matcher";
+import {
+  extractUrlPatterns,
+  isApiSupportedMatchPattern,
+  RuleType,
+  RuleTypeBit,
+  type URLRuleEntry,
+} from "@App/pkg/utils/url_matcher";
 import { parseUserConfig } from "@App/pkg/utils/yaml";
 import type { CompiledResource, ResourceType } from "@App/app/repo/resource";
 import { CompiledResourceDAO } from "@App/app/repo/resource";
@@ -766,7 +772,7 @@ export class RuntimeService {
     for (const rule of rules) {
       if (rule.ruleType === RuleType.MATCH_INCLUDE) {
         // matches -> excludeMatches
-        excludeMatches.push(rule.patternString);
+        if (isApiSupportedMatchPattern(rule.patternString)) excludeMatches.push(rule.patternString);
       } else if (rule.ruleType === RuleType.GLOB_INCLUDE) {
         // includeGlobs -> excludeGlobs
         excludeGlobs.push(rule.patternString);

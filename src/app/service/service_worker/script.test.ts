@@ -214,6 +214,26 @@ describe("脚本安装就绪", () => {
     expect(publish).toHaveBeenCalledTimes(1);
   });
 
+  it("匹配规则含浏览器不支持的 scheme 时仍应安装，并注册其余规则", async () => {
+    const { service, runtime, script } = createServices();
+    await runtime.initReady;
+    runtime.isUserScriptsAvailable = true;
+    // 与 Chromium 一致：任一 pattern 的 scheme 不受支持，整个 register 抛错
+    const register = vi.spyOn(chrome.userScripts, "register").mockImplementation(async (scripts) => {
+      for (const pattern of scripts.flatMap((s) => [...(s.matches || []), ...(s.excludeMatches || [])])) {
+        if (!/^(\*|https?|file|ftp):/.test(pattern)) throw new Error(`Invalid scheme: ${pattern}`);
+      }
+    });
+    script.metadata = {
+      match: ["https://example.com/*", "chrome://extensions/*"],
+      exclude: ["edge://settings/*"],
+      grant: ["none"],
+    };
+    await service.installScript({ script, code: "console.log('ready')" });
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(register.mock.calls[0][0][0]).toMatchObject({ matches: ["https://example.com/*"], excludeMatches: [] });
+  });
+
   it("后台脚本安装无需注册页面脚本", async () => {
     const { service, runtime, publish, script } = createServices();
     await runtime.initReady;
