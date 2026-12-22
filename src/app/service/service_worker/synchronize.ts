@@ -75,6 +75,9 @@ type FileDigestMap = {
 
 const SYNC_SERVICE_TASK_KEY = "cloud_sync_queue";
 
+// 摘要前缀：本机修改尚未上传，后面是上次见到的云端摘要
+const PENDING_PUSH_PREFIX = "pending-push:";
+
 function getScriptModifiedDate(script: PushScriptParam): number {
   return script.updatetime || script.createtime || Date.now();
 }
@@ -415,7 +418,12 @@ export class SynchronizeService {
     const addTask = (uuid: string, task: Promise<FileDigestMap | void>) => {
       result.push(
         task.catch((e) => {
-          delete syncedDigestMap[`${uuid}.user.js`];
+          const name = `${uuid}.user.js`;
+          if (fileDigestMap[name]?.startsWith(PENDING_PUSH_PREFIX)) {
+            syncedDigestMap[name] = fileDigestMap[name];
+          } else {
+            delete syncedDigestMap[name];
+          }
           throw e;
         })
       );
@@ -462,8 +470,10 @@ export class SynchronizeService {
           return;
         }
         const updatetime = script.updatetime || script.createtime;
+        // 上次保存时上传失败，且云端之后没有变化：直接补传，不能比较时间（恢复旧备份时本机时间更早）
+        const isPendingPush = fileDigestMap[file.script!.name] === PENDING_PUSH_PREFIX + file.script!.digest;
         // 对比脚本更新时间和文件更新时间
-        if (updatetime > file.script!.updatetime || !file.meta) {
+        if (isPendingPush || updatetime > file.script!.updatetime || !file.meta) {
           // 如果脚本更新时间大于文件更新时间
           // 或者不存在.meta文件,则上传文件
           addTask(uuid, this.pushScript(fs, script));
@@ -764,10 +774,14 @@ export class SynchronizeService {
           const pushedFileDigestMap = await this.pushScript(fs, params.script);
           await this.updateFileDigest(fs, pushedFileDigestMap, await this.getSavedFileDigest());
         } catch (e) {
-          // 上传失败时清除摘要，否则下次同步会认为云端无变动而跳过，本机的修改再也不会上传
+          // 上传失败时标记为待上传，否则下次同步会认为云端无变动而跳过，本机的修改再也不会上传
           const digestMap = await this.getSavedFileDigest();
-          delete digestMap[`${params.script.uuid}.user.js`];
-          await this.storage.set("file_digest", digestMap);
+          const name = `${params.script.uuid}.user.js`;
+          const digest = digestMap[name];
+          if (digest && !digest.startsWith(PENDING_PUSH_PREFIX)) {
+            digestMap[name] = PENDING_PUSH_PREFIX + digest;
+            await this.storage.set("file_digest", digestMap);
+          }
           throw e;
         }
       }).catch((e) => {

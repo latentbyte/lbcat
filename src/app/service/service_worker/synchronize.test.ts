@@ -901,6 +901,33 @@ console.log("ok");`
       expect(files.get("retry-uuid.user.js")!.content).toBe(code("2.0"));
     });
 
+    it("恢复旧备份时上传失败后，应补传本机版本，而不是被云端版本覆盖", async () => {
+      const { fs, files } = createCloud("2.0", 5000);
+      const { service, installScript } = createService(local, code("1.0"));
+      await service.storage.set("file_digest", { "retry-uuid.user.js": md5OfText(code("2.0")) });
+      vi.spyOn(service, "buildFileSystem").mockRejectedValue(new Error("offline"));
+      await service.scriptInstall({ script: local, upsertBy: "user" } as any);
+      await service.scriptInstall({ script: local, upsertBy: "user" } as any);
+      await stackAsyncTask("cloud_sync_queue", async () => "barrier");
+      // 补传再次失败也不能忘记
+      vi.mocked(fs.create).mockRejectedValueOnce(new Error("network"));
+      await service.syncOnce(config, fs);
+      await service.syncOnce(config, fs);
+      expect(installScript).not.toHaveBeenCalled();
+      expect(files.get("retry-uuid.user.js")!.content).toBe(code("1.0"));
+    });
+
+    it("上传失败后云端又有更新的版本时，仍应拉取云端版本", async () => {
+      const { fs } = createCloud("3.0", 5000);
+      const { service, installScript } = createService(local, code("1.0"));
+      await service.storage.set("file_digest", { "retry-uuid.user.js": md5OfText(code("2.0")) });
+      vi.spyOn(service, "buildFileSystem").mockRejectedValueOnce(new Error("offline"));
+      await service.scriptInstall({ script: local, upsertBy: "user" } as any);
+      await stackAsyncTask("cloud_sync_queue", async () => "barrier");
+      await service.syncOnce(config, fs);
+      expect(installScript).toHaveBeenCalledTimes(1);
+    });
+
     it.each([
       {
         name: "保存",
