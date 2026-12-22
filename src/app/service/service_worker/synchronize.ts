@@ -180,6 +180,8 @@ export class SynchronizeService {
     const ret: ResourceBackup[] = [];
     for (const key of Object.keys(resource)) {
       const resourceValue = resource[key];
+      // contentType 为空的是下载失败留下的占位记录，没有内容可备份（见 ResourceService.updateResource）
+      if (!resourceValue.contentType) continue;
       ret.push({
         meta: {
           name: this.getUrlName(resourceValue.url),

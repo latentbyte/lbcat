@@ -806,4 +806,51 @@ console.log("ok");`
       process.off("unhandledRejection", unhandled);
     }
   });
+
+  it("脚本有读取失败的依赖时仍应能导出备份，并保留其余依赖", async () => {
+    const hash = { md5: "", sha1: "", sha256: "", sha384: "", sha512: "" };
+    const resource = (url: string, content: string, contentType: string) => ({
+      url,
+      content,
+      contentType,
+      hash,
+      base64: contentType && `data:${contentType};base64,${btoa(content)}`,
+      link: {},
+      type: "require",
+      createtime: 1,
+    });
+    const script = { uuid: "u1", name: "backup", metadata: {}, status: 1, sort: 0, createtime: 1 };
+    const service = new SynchronizeService(
+      {} as any,
+      {} as any,
+      {} as any,
+      { getScriptValueDetails: vi.fn().mockResolvedValue([{}, undefined]) } as any,
+      {
+        getResourceByTypes: vi.fn().mockResolvedValue([
+          {
+            missing: resource("file:///missing.js", "", ""),
+            ok: resource("https://a.test/ok.js", "ok", "text/javascript"),
+            empty: resource("https://a.test/empty.js", "", "text/javascript"),
+          },
+          {},
+          {},
+        ]),
+      } as any,
+      {} as any,
+      {} as any,
+      { scriptCodeDAO: { get: vi.fn().mockResolvedValue({ code: "code" }) }, all: async () => [script] } as any
+    );
+    const created: string[] = [];
+    const fs = createFs({
+      create: vi.fn().mockImplementation(async (name: string) => {
+        created.push(name);
+        return { write: vi.fn().mockResolvedValue(undefined) };
+      }),
+    });
+    await service.backup(fs);
+    expect(created.filter((name) => name.endsWith(".requires.json"))).toEqual([
+      expect.stringContaining("ok.js"),
+      expect.stringContaining("empty.js"),
+    ]);
+  });
 });
