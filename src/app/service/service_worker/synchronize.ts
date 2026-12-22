@@ -14,6 +14,7 @@ import type { FileInfo } from "@Packages/filesystem/filesystem";
 import type FileSystem from "@Packages/filesystem/filesystem";
 import ZipFileSystem from "@Packages/filesystem/zip/zip";
 import FileSystemFactory, { type FileSystemType } from "@Packages/filesystem/factory";
+import { GetNetDiskLoginTime, netDiskTypeMap } from "@Packages/filesystem/auth";
 import { isWarpTokenError } from "@Packages/filesystem/error";
 import type { Group } from "@Packages/message/server";
 import type { MessageSend } from "@Packages/message/types";
@@ -77,7 +78,7 @@ type FileDigestMap = {
 type SyncedCode = {
   cloud?: string; // 所属云端，换用其他云端后记录作废
   md5: { [uuid: string]: string | undefined }; // 空字符串表示两边不同且没有共同版本
-  uploading: { [uuid: string]: string | undefined }; // 正在上传的代码，上传已生效但响应丢失时据此认出是本机的版本
+  uploading: { [uuid: string]: string | undefined }; // 本机上传过或正在上传的代码，云端仍是它时可以继续上传
 };
 
 // 本机与云端都改过代码，不能自动决定保留哪一个
@@ -653,25 +654,41 @@ export class SynchronizeService {
   private async checkCloudChanged(config: CloudSyncConfig) {
     const synced = await this.getSyncedCode();
     const params = config.params?.[config.filesystem] || {};
-    // 只取决定存储位置的字段，更换密码或令牌不算换云端
+    const netDiskType = netDiskTypeMap[config.filesystem];
+    // 只取决定存储位置的字段，更换密码不算换云端
+    // 重新登录网盘或更换访问令牌后无法确认仍是同一账号，按换云端处理
     const cloud = md5OfText(
-      JSON.stringify([config.filesystem, params.url, params.username, params.endpoint, params.region, params.bucket])
+      JSON.stringify([
+        config.filesystem,
+        params.url,
+        params.username,
+        params.endpoint,
+        params.region,
+        params.bucket,
+        params.authType === "token" ? params.accessToken : undefined,
+        netDiskType && (await GetNetDiskLoginTime(netDiskType)),
+      ])
     );
     if (synced.cloud === cloud) return;
     if (synced.cloud) {
       const digestMap = await this.getSavedFileDigest();
       const md5: SyncedCode["md5"] = {};
+      const uploading: SyncedCode["uploading"] = {};
       const restored: FileDigestMap = {};
       for (const { uuid } of await this.scriptDAO.all()) {
         const name = `${uuid}.user.js`;
         const code = (await this.scriptCodeDAO.get(uuid))?.code;
         // 本机有尚未上传的修改时仍需记住，不能被新云端中较新的代码直接覆盖
         const isEdited = synced.md5[uuid] !== undefined && synced.md5[uuid] !== md5OfText(code || "");
-        if (isEdited || isPendingPush(digestMap[name])) md5[uuid] = "";
+        if (isEdited || isPendingPush(digestMap[name])) {
+          md5[uuid] = "";
+          // 新云端中若正是本机同步过的旧代码，仍可继续上传
+          uploading[uuid] = synced.uploading[uuid] || synced.md5[uuid];
+        }
         if (digestMap[name] === PENDING_PUSH_PREFIX) restored[name] = PENDING_PUSH_PREFIX;
       }
       synced.md5 = md5;
-      synced.uploading = {};
+      synced.uploading = uploading;
       await this.storage.set("file_digest", restored);
     }
     synced.cloud = cloud;

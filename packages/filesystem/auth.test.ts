@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AuthVerify } from "./auth";
+import { AuthVerify, GetNetDiskLoginTime } from "./auth";
 import { LocalStorageDAO } from "@App/app/repo/localStorage";
 
 describe("AuthVerify", () => {
@@ -48,6 +48,7 @@ describe("AuthVerify", () => {
       accessToken: "old-access",
       refreshToken: "old-refresh",
       createtime: Date.now() - 3600000 - 1000,
+      logintime: 123,
     });
 
     const fetchMock = vi.fn().mockResolvedValue({
@@ -67,6 +68,8 @@ describe("AuthVerify", () => {
       Promise.all([AuthVerify("onedrive"), AuthVerify("onedrive"), AuthVerify("onedrive")])
     ).resolves.toEqual(["new-access", "new-access", "new-access"]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    // 刷新token不算重新登录
+    await expect(GetNetDiskLoginTime("onedrive")).resolves.toBe(123);
   });
 
   it("concurrent initial token verification should share one auth request and save once", async () => {
@@ -97,6 +100,7 @@ describe("AuthVerify", () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(saveSpy).toHaveBeenCalledTimes(1);
       expect(saveSpy).toHaveBeenCalledWith(key, expect.objectContaining({ accessToken: "initial-access" }));
+      await expect(GetNetDiskLoginTime("onedrive")).resolves.toBe(Date.now());
     } finally {
       (chrome.tabs as any).get = originalGet;
       vi.useRealTimers();

@@ -3,6 +3,7 @@ import { initTestEnv } from "@Tests/utils";
 import type FileSystem from "@Packages/filesystem/filesystem";
 import type { CloudSyncConfig } from "@App/pkg/config/config";
 import { type Script, ScriptDAO } from "@App/app/repo/scripts";
+import { LocalStorageDAO } from "@App/app/repo/localStorage";
 import { stackAsyncTask } from "@App/pkg/utils/async_queue";
 import { md5OfText } from "@App/pkg/utils/crypto";
 import { prepareScriptByCode } from "@App/pkg/utils/script";
@@ -597,6 +598,82 @@ describe.each<DigestType>(["md5", "etag"])("云同步不能用旧代码覆盖新
       expect(await browser.code()).toBe(code("3.0"));
       expect(cloud.code()).toBe(code("2.0"));
     });
+  });
+
+  describe("重新登录网盘", () => {
+    const login = (logintime: number) =>
+      new LocalStorageDAO().saveValue("netdisk:token:googledrive", { accessToken: "token", logintime });
+
+    beforeEach(async () => {
+      browser.configure({ filesystem: "googledrive", params: {} });
+      await login(1);
+    });
+
+    it("换用另一个账号后，不应用其中的旧代码覆盖本机", async () => {
+      await browser.save(code("2.0"));
+      await browser.sync();
+      cloud.putScript(code("1.0"), 1000);
+      await login(2);
+      later();
+      await browser.sync();
+      expect(await browser.code()).toBe(code("2.0"));
+      expect(cloud.code()).toBe(code("1.0"));
+      expect(notify).toHaveBeenCalledTimes(1);
+    });
+
+    it("登录失效期间修改的代码，重新登录同一账号后应继续上传", async () => {
+      await browser.save(code("1.0"));
+      await browser.sync();
+      later();
+      vi.mocked(browser.service.buildFileSystem).mockRejectedValueOnce(new Error("unauthorized"));
+      await browser.save(code("2.0"));
+      await login(2);
+      later();
+      await browser.sync();
+      expect(cloud.code()).toBe(code("2.0"));
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    it("没有变化的脚本不应重新上传", async () => {
+      await browser.save(code("1.0"));
+      await browser.sync();
+      cloud.uploads.length = 0;
+      await login(2);
+      later();
+      await browser.sync();
+      expect(cloud.uploads).not.toContain(USER_JS);
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    it("改回原代码后换用另一个账号，不应用其中的旧代码覆盖本机", async () => {
+      await browser.save(code("2.0"));
+      await browser.sync();
+      later();
+      await browser.write(code("3.0"));
+      cloud.putScript(code("1.0"), 1000);
+      await login(2);
+      later();
+      await browser.sync();
+      await browser.write(code("2.0"));
+      cloud.putScript(code("1.0"), 1001);
+      await browser.sync();
+      expect(await browser.code()).toBe(code("2.0"));
+      expect(cloud.code()).toBe(code("1.0"));
+    });
+  });
+
+  it("更换 WebDAV 访问令牌后，不应用其他账号的旧代码覆盖本机", async () => {
+    const useToken = (accessToken: string) =>
+      browser.configure({ params: { webdav: { authType: "token", url: "https://a.test", accessToken } } });
+    useToken("a");
+    await browser.save(code("2.0"));
+    await browser.sync();
+    cloud.putScript(code("1.0"), 1000);
+    useToken("b");
+    later();
+    await browser.sync();
+    expect(await browser.code()).toBe(code("2.0"));
+    expect(cloud.code()).toBe(code("1.0"));
   });
 
   it.each(["同步", "再次保存"])("离线安装的脚本%s时发现冲突，其他设备删除后不应被恢复", async (route) => {

@@ -72,6 +72,7 @@ export type Token = {
   accessToken: string;
   refreshToken: string;
   createtime: number;
+  logintime?: number; // 用户登录的时间，刷新token时保持不变
 };
 const refreshTokenPromises: Partial<Record<NetDiskType, Promise<string>>> = {};
 const authTokenPromises: Partial<Record<NetDiskType, Promise<Token>>> = {};
@@ -101,6 +102,7 @@ function refreshAccessToken(
       accessToken: resp.data.token.access_token,
       refreshToken: resp.data.token.refresh_token,
       createtime: Date.now(),
+      logintime: token.logintime,
     };
     // 更新token
     await localStorageDAO.saveValue(key, newToken);
@@ -139,6 +141,7 @@ export async function AuthVerify(netDiskType: NetDiskType, invalid?: boolean) {
           accessToken: resp.data.token.access_token,
           refreshToken: resp.data.token.refresh_token,
           createtime: Date.now(),
+          logintime: Date.now(),
         };
         await localStorageDAO.saveValue(key, newToken);
         return newToken;
@@ -180,6 +183,11 @@ export async function HasNetDiskToken(netDiskType: NetDiskType): Promise<boolean
   } catch {
     return false;
   }
+}
+
+// 重新登录后可能换了账号，登录时间不同即视为不同的登录
+export async function GetNetDiskLoginTime(netDiskType: NetDiskType): Promise<number | undefined> {
+  return (await new LocalStorageDAO().getValue<Token>(`netdisk:token:${netDiskType}`))?.logintime;
 }
 
 export async function ClearNetDiskToken(netDiskType: NetDiskType) {
