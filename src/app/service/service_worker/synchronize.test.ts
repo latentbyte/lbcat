@@ -936,6 +936,30 @@ console.log("ok");`
       expect(files.get("retry-uuid.user.js")!.content).toBe(code("1.0"));
     });
 
+    it.each(["保存时", "补传时"])("%s已上传但摘要未能记录，其他设备随后删除的脚本不应被恢复", async (stage) => {
+      const { fs, files } = createCloud("1.0", 5000);
+      files.delete("retry-uuid.user.js");
+      const tombstone = JSON.stringify({ uuid: "retry-uuid", isDeleted: true });
+      files.get("retry-uuid.meta.json")!.content = tombstone;
+      const { service } = createService(local, code("1.0"));
+      const deleteScript = vi.fn();
+      (service as any).script.deleteScript = deleteScript;
+      const buildFileSystem = vi.spyOn(service, "buildFileSystem").mockResolvedValue(fs);
+      if (stage === "补传时") buildFileSystem.mockRejectedValueOnce(new Error("offline"));
+      const updateFileDigest = vi.spyOn(service, "updateFileDigest").mockRejectedValueOnce(new Error("network"));
+      await service.scriptInstall({ script: local, upsertBy: "user" } as any);
+      await stackAsyncTask("cloud_sync_queue", async () => "barrier");
+      if (stage === "补传时") await service.syncOnce(config, fs).catch(() => undefined);
+      expect(updateFileDigest).toHaveBeenCalledTimes(1);
+      expect(files.get("retry-uuid.user.js")!.content).toBe(code("1.0"));
+      // 另一台设备删除脚本
+      files.delete("retry-uuid.user.js");
+      files.get("retry-uuid.meta.json")!.content = tombstone;
+      await service.syncOnce(config, fs);
+      expect(deleteScript).toHaveBeenCalledTimes(1);
+      expect(files.has("retry-uuid.user.js")).toBe(false);
+    });
+
     it("上传失败后云端又有更新的版本时，仍应拉取云端版本", async () => {
       const { fs } = createCloud("3.0", 5000);
       const { service, installScript } = createService(local, code("1.0"));

@@ -513,6 +513,16 @@ export class SynchronizeService {
         Object.assign(pushedFileDigestMap, ret.value);
       }
     });
+    // 已完成的待上传标记立即清除：后续步骤失败时不能留下，否则会撤销其他设备之后的删除
+    let hasSettledPush = false;
+    for (const name in fileDigestMap) {
+      const digest = pushedFileDigestMap[name] ?? syncedDigestMap[name];
+      if (fileDigestMap[name].startsWith(PENDING_PUSH_PREFIX) && digest && digest !== fileDigestMap[name]) {
+        fileDigestMap[name] = digest;
+        hasSettledPush = true;
+      }
+    }
+    if (hasSettledPush) await this.storage.set("file_digest", fileDigestMap);
     // 同步状态
     if (syncConfig.syncStatus) {
       const scriptlist = await this.scriptDAO.all();
@@ -777,9 +787,10 @@ export class SynchronizeService {
     const config = await this.systemConfig.getCloudSync();
     if (config.enable) {
       stackAsyncTask(SYNC_SERVICE_TASK_KEY, async () => {
+        let pushedFileDigestMap: FileDigestMap | undefined;
         try {
           const fs = await this.buildFileSystem(config);
-          const pushedFileDigestMap = await this.pushScript(fs, params.script);
+          pushedFileDigestMap = await this.pushScript(fs, params.script);
           await this.updateFileDigest(fs, pushedFileDigestMap, await this.getSavedFileDigest());
         } catch (e) {
           // 上传失败时标记为待上传，否则下次同步会认为云端无变动而跳过，本机的修改再也不会上传
@@ -787,7 +798,10 @@ export class SynchronizeService {
           const name = `${params.script.uuid}.user.js`;
           // 云端没有该脚本时只记录前缀
           const digest = digestMap[name] || "";
-          if (!digest.startsWith(PENDING_PUSH_PREFIX)) {
+          if (pushedFileDigestMap) {
+            // 已上传，只是没能读取云端摘要
+            await this.storage.set("file_digest", { ...digestMap, ...pushedFileDigestMap });
+          } else if (!digest.startsWith(PENDING_PUSH_PREFIX)) {
             digestMap[name] = PENDING_PUSH_PREFIX + digest;
             await this.storage.set("file_digest", digestMap);
           }
