@@ -58,7 +58,7 @@ const ScriptListItem = React.memo(
           </span>
           <span className="tw-text-sm tw-color-gray-5">
             {`${t("operation")}: `}
-            {(item.install && (item.script?.oldScript ? t("update") : t("add_new"))) ||
+            {(item.install && item.script && (item.script.oldScript ? t("update") : t("add_new"))) ||
               (item.error
                 ? `${t("error")}: ${item.script ? item.error : `${item.options?.meta.name} - ${item.options?.meta.uuid}`}`
                 : t("no_operation"))}
@@ -124,6 +124,8 @@ function App() {
             item.script = prepareScript;
           } catch (e: any) {
             item.error = e.toString();
+            // 保持选中，导入时才会计入失败
+            item.install = true;
             return item;
           }
           if (!item.options) {

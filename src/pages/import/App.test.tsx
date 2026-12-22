@@ -14,8 +14,8 @@ vi.mock("@App/pkg/backup/utils", () => ({ parseBackupZipFile: vi.fn() }));
 const validCode =
   "// ==UserScript==\n// @name restored\n// @namespace t\n// @version 1\n// @match https://a.test/*\n// @require https://gone.test/lib.js\n// ==/UserScript==";
 
-const importBackup = async (code = validCode) => {
-  const script = {
+const importBackup = async (...codes: string[]) => {
+  const script = (codes.length ? codes : [validCode]).map((code) => ({
     code,
     requires: [
       {
@@ -28,12 +28,12 @@ const importBackup = async (code = validCode) => {
     resources: [],
     storage: { ts: 1, data: {} },
     options: { options: {}, settings: { enabled: true, position: 1 }, meta: { name: "restored", modified: 1 } },
-  } as unknown as ScriptData;
-  vi.mocked(parseBackupZipFile).mockResolvedValue({ script: [script], subscribe: [] });
+  })) as unknown as ScriptData[];
+  vi.mocked(parseBackupZipFile).mockResolvedValue({ script, subscribe: [] });
   vi.spyOn(cacheInstance, "get").mockResolvedValue({ filename: "backup.zip", url: "blob:backup" });
   vi.spyOn(globalThis, "fetch").mockResolvedValue({ blob: async () => new Blob() } as Response);
   render(<App />);
-  await screen.findByText(/restored/);
+  await screen.findAllByText(/restored/);
   fireEvent.click(screen.getByRole("button", { name: "Import" }));
 };
 
@@ -102,6 +102,18 @@ describe("导入备份", { timeout: 10_000 }, () => {
     await waitFor(() => expect(error).toHaveBeenCalledWith("Script Import Failed"));
     expect(success).not.toHaveBeenCalled();
     expect(screen.getByRole("switch")).toBeDisabled();
+  });
+
+  it("部分脚本无法解析时应导入其余脚本，并提示失败", async () => {
+    vi.spyOn(synchronizeClient, "importResources").mockResolvedValue(undefined as never);
+    const install = vi.spyOn(scriptClient, "install").mockResolvedValue({} as never);
+    const success = vi.spyOn(Message, "success");
+    const error = vi.spyOn(Message, "error");
+    await importBackup(validCode, "broken");
+    await waitFor(() => expect(error).toHaveBeenCalledWith("Script Import Failed"));
+    expect(install).toHaveBeenCalledTimes(1);
+    expect(success).not.toHaveBeenCalled();
+    expect(screen.getByText(/Error: restored/)).toBeInTheDocument();
   });
 
   it("全部脚本导入成功时应提示导入成功", async () => {
