@@ -5,6 +5,7 @@ import { Avatar, Input, Message, Select, Space, Switch, Tag, Tooltip, Typography
 import React from "react";
 import { TbWorldWww } from "react-icons/tb";
 import { semTime } from "@App/pkg/utils/dayjs";
+import { prettyUrl } from "@App/pkg/utils/url-utils";
 import { useTranslation } from "react-i18next";
 import { ListHomeRender } from "../utils";
 import { IconEdit, IconLink, IconSync, IconUserAdd } from "@arco-design/web-react/icon";
@@ -65,9 +66,7 @@ export const SourceCell = React.memo(
       return (
         <Tooltip
           content={
-            <p
-              style={{ margin: 0, padding: 0 }}
-            >{`${t("source_subscribe_link")}: ${decodeURIComponent(item.subscribeUrl)}`}</p>
+            <p style={{ margin: 0, padding: 0 }}>{`${t("source_subscribe_link")}: ${prettyUrl(item.subscribeUrl)}`}</p>
           }
         >
           <Tag
@@ -101,9 +100,7 @@ export const SourceCell = React.memo(
     }
     return (
       <Tooltip
-        content={
-          <p style={{ margin: 0, padding: 0 }}>{`${t("source_script_link")}: ${decodeURIComponent(item.origin)}`}</p>
-        }
+        content={<p style={{ margin: 0, padding: 0 }}>{`${t("source_script_link")}: ${prettyUrl(item.origin)}`}</p>}
       >
         <Tag
           icon={<IconUserAdd color="" />}
