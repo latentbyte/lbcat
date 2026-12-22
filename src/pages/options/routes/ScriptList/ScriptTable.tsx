@@ -876,13 +876,21 @@ const ScriptTable = ({
                         id: "export",
                         content: t("exporting"),
                       });
-                      synchronizeClient.export(uuids).then(() => {
-                        Message.success({
-                          id: "export",
-                          content: t("export_success"),
-                          duration: 3000,
+                      synchronizeClient
+                        .export(uuids)
+                        .then(() => {
+                          Message.success({
+                            id: "export",
+                            content: t("export_success"),
+                            duration: 3000,
+                          });
+                        })
+                        .catch((e) => {
+                          Message.error({
+                            id: "export",
+                            content: `${t("backup_failed")}: ${e}`,
+                          });
                         });
-                      });
                       break;
                     }
                     case "delete":
@@ -906,38 +914,41 @@ const ScriptTable = ({
                     // 批量检查更新
                     case "check_update":
                       if (confirm(t("list.confirm_update")!)) {
-                        select.forEach((item, index, array) => {
-                          if (!item.checkUpdateUrl) {
-                            return;
-                          }
-                          Message.warning({
-                            id: "checkupdateStart",
-                            content: t("starting_updates"),
-                          });
-                          scriptClient
-                            .requestCheckUpdate(item.uuid)
-                            .then((res) => {
-                              if (res) {
-                                // 需要更新
-                                Message.warning({
-                                  id: "checkupdate",
-                                  content: `${i18nName(item)} ${t("new_version_available")}`,
-                                });
-                              }
-                              if (index === array.length - 1) {
-                                // 当前元素是最后一个
-                                Message.success({
-                                  id: "checkupdateEnd",
-                                  content: t("checked_for_all_selected"),
-                                });
-                              }
-                            })
-                            .catch((e) => {
-                              Message.error({
+                        const checkable = select.filter((item) => item.checkUpdateUrl);
+                        if (!checkable.length) {
+                          Message.warning(t("update_not_supported"));
+                          break;
+                        }
+                        Message.warning({
+                          id: "checkupdateStart",
+                          content: t("starting_updates"),
+                        });
+                        const checks = checkable.map(async (item) => {
+                          try {
+                            if (await scriptClient.requestCheckUpdate(item.uuid)) {
+                              // 需要更新
+                              Message.warning({
                                 id: "checkupdate",
-                                content: `${t("update_check_failed")}: ${e.message}`,
+                                content: `${i18nName(item)} ${t("new_version_available")}`,
                               });
+                            }
+                            return true;
+                          } catch (e: any) {
+                            Message.error({
+                              id: "checkupdate",
+                              content: `${t("update_check_failed")}: ${e.message}`,
                             });
+                            return false;
+                          }
+                        });
+                        Promise.all(checks).then((results) => {
+                          // 全部检查成功才提示完成，避免盖过失败提示
+                          if (results.every(Boolean)) {
+                            Message.success({
+                              id: "checkupdateEnd",
+                              content: t("checked_for_all_selected"),
+                            });
+                          }
                         });
                       }
                       break;
