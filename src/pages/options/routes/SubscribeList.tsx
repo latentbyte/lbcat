@@ -16,6 +16,7 @@ import { SubscribeStatusType, SubscribeDAO } from "@App/app/repo/subscribe";
 import type { ColumnProps } from "@arco-design/web-react/es/Table";
 import { IconSearch, IconUserAdd } from "@arco-design/web-react/icon";
 import { semTime } from "@App/pkg/utils/dayjs";
+import { prettyUrl } from "@App/pkg/utils/url-utils";
 import { RiDeleteBin5Fill } from "react-icons/ri";
 import { useTranslation } from "react-i18next"; // 添加了 react-i18next 的引用
 import { subscribeClient } from "@App/pages/store/features/script";
@@ -26,10 +27,10 @@ function SubscribeList() {
   const [list, setList] = useState<ListType[]>([]);
   const { t } = useTranslation(); // 使用 useTranslation hook
 
-  const setListEntry = async (index: number, obj: any) => {
+  const setListEntry = async (url: string, obj: any) => {
     setList((prev) =>
-      prev.map((item, i) =>
-        i === index
+      prev.map((item) =>
+        item.url === url
           ? {
               ...item,
               ...obj,
@@ -77,14 +78,14 @@ function SubscribeList() {
         },
       ],
       onFilter: (value, row) => row.status === value,
-      render: (col, item: ListType, index) => {
+      render: (col, item: ListType) => {
         return (
           <Switch
             checked={item.status === SubscribeStatusType.enable}
             loading={item.loading}
             disabled={item.loading}
             onChange={(checked) => {
-              setListEntry(index, { loading: true });
+              setListEntry(item.url, { loading: true });
               let statusChange = false;
               subscribeClient
                 .enable(item.url, checked)
@@ -95,7 +96,7 @@ function SubscribeList() {
                   Message.error(err);
                 })
                 .finally(() => {
-                  setListEntry(index, {
+                  setListEntry(item.url, {
                     loading: false,
                     ...(statusChange && {
                       status: checked ? SubscribeStatusType.enable : SubscribeStatusType.disable,
@@ -186,7 +187,7 @@ function SubscribeList() {
           <Tooltip
             content={
               <p style={{ margin: 0, padding: 0 }}>
-                {t("subscribe_url") + ":"} {decodeURIComponent(item.url)}
+                {t("subscribe_url") + ":"} {prettyUrl(item.url)}
               </p>
             }
           >
