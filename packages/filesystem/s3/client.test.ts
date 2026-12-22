@@ -380,6 +380,23 @@ describe("S3Client", () => {
       expect(r2Client.getBucketUrl("my-bucket")).toBe("https://account.r2.cloudflarestorage.com/my-bucket");
     });
 
+    it("virtual-host 模式下应当忽略 endpoint 末尾的 bucket", async () => {
+      const awsClient = new S3Client({
+        ...defaultConfig,
+        endpoint: "https://s3.us-east-1.amazonaws.com/my-bucket",
+        forcePathStyle: false,
+      });
+      fetchSpy.mockResolvedValue(new Response("", { status: 200 }));
+
+      await awsClient.request("GET", "my-bucket", "file.txt");
+      await awsClient.request("GET", "my-bucket");
+
+      expect(fetchSpy.mock.calls.map(([url]: any[]) => url)).toEqual([
+        "https://my-bucket.s3.us-east-1.amazonaws.com/file.txt",
+        "https://my-bucket.s3.us-east-1.amazonaws.com/",
+      ]);
+    });
+
     it("应当正确处理包含特殊字符的 key", async () => {
       fetchSpy.mockResolvedValue(new Response("", { status: 200 }));
 
