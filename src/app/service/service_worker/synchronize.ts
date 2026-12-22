@@ -78,7 +78,7 @@ type FileDigestMap = {
 type SyncedCode = {
   cloud?: string; // 所属云端，换用其他云端后记录作废
   md5: { [uuid: string]: string | undefined }; // 空字符串表示两边不同且没有共同版本
-  uploading: { [uuid: string]: string | undefined }; // 本机上传过或正在上传的代码，云端仍是它时可以继续上传
+  uploading: { [uuid: string]: string | undefined }; // 本机同步过或正在上传的代码（可有多个，逗号分隔），云端仍是它时可以继续上传
 };
 
 // 本机与云端都改过代码，不能自动决定保留哪一个
@@ -377,9 +377,10 @@ export class SynchronizeService {
 
   private async syncOnceInternal(syncConfig: CloudSyncConfig, fs: FileSystem) {
     this.logger.info("start sync once");
-    await this.checkCloudChanged(syncConfig);
     // 获取文件列表
     const list = await fs.list();
+    // 读取列表时可能重新登录，之后再确认是否换了云端
+    await this.checkCloudChanged(syncConfig);
     // 根据文件名生成一个map
     const uuidMap = new Map<string, Partial<SyncFiles>>();
     // 储存文件摘要,用于检测文件是否有变化
@@ -680,11 +681,9 @@ export class SynchronizeService {
         const code = (await this.scriptCodeDAO.get(uuid))?.code;
         // 本机有尚未上传的修改时仍需记住，不能被新云端中较新的代码直接覆盖
         const isEdited = synced.md5[uuid] !== undefined && synced.md5[uuid] !== md5OfText(code || "");
-        if (isEdited || isPendingPush(digestMap[name])) {
-          md5[uuid] = "";
-          // 新云端中若正是本机同步过的旧代码，仍可继续上传
-          uploading[uuid] = synced.uploading[uuid] || synced.md5[uuid];
-        }
+        if (isEdited || isPendingPush(digestMap[name])) md5[uuid] = "";
+        // 新云端中若正是本机同步过的旧代码，仍可继续上传
+        uploading[uuid] = [synced.uploading[uuid], synced.md5[uuid]].filter(Boolean).join();
         if (digestMap[name] === PENDING_PUSH_PREFIX) restored[name] = PENDING_PUSH_PREFIX;
       }
       synced.md5 = md5;
@@ -724,7 +723,7 @@ export class SynchronizeService {
       await this.setSyncedCode(script.uuid, cloudCode);
       return "same";
     }
-    if (cloudMd5 === uploading[script.uuid]) {
+    if (uploading[script.uuid]?.includes(cloudMd5)) {
       await this.setSyncedCode(script.uuid, cloudCode);
       return "push";
     }
@@ -968,9 +967,9 @@ export class SynchronizeService {
         let pushedFileDigestMap: FileDigestMap | undefined;
         try {
           const fs = await this.buildFileSystem(config);
-          await this.checkCloudChanged(config);
           const name = `${params.script.uuid}.user.js`;
           const file = (await fs.list()).find((file) => file.name === name);
+          await this.checkCloudChanged(config);
           if (file) {
             const recordedDigest = (await this.getSavedFileDigest())[name];
             // 代码没有变化而云端有更新，留给下次同步拉取

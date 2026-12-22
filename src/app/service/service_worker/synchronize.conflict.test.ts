@@ -634,6 +634,56 @@ describe.each<DigestType>(["md5", "etag"])("云同步不能用旧代码覆盖新
       expect(notify).not.toHaveBeenCalled();
     });
 
+    it("上传失败后重新登录，应能继续上传", async () => {
+      await browser.save(code("1.0"));
+      await browser.sync();
+      later();
+      const create = cloud.mocks.create.getMockImplementation()!;
+      cloud.mocks.create.mockImplementationOnce(async () => ({
+        write: async () => {
+          throw new Error("network");
+        },
+      }));
+      await browser.save(code("2.0"));
+      expect(cloud.code()).toBe(code("1.0"));
+      cloud.mocks.create.mockImplementation(create);
+      await login(2);
+      later();
+      await browser.sync();
+      expect(cloud.code()).toBe(code("2.0"));
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    it.each(["list", "open"] as const)("重新登录后首次同步失败（%s），之后的修改应能继续上传", async (method) => {
+      await browser.save(code("1.0"));
+      await browser.sync();
+      later();
+      await login(2);
+      cloud.mocks[method].mockRejectedValueOnce(new Error("network"));
+      await browser.sync();
+      later();
+      await browser.save(code("2.0"));
+      await browser.sync();
+      expect(cloud.code()).toBe(code("2.0"));
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    it.each(["同步", "保存"])("%s读取列表时换了账号，不应用其中的旧代码覆盖本机", async (route) => {
+      await browser.save(code("2.0"));
+      await browser.sync();
+      later();
+      const list = cloud.mocks.list.getMockImplementation()!;
+      cloud.mocks.list.mockImplementationOnce(async () => {
+        await login(2);
+        cloud.putScript(code("1.0"), 1000);
+        return list();
+      });
+      if (route === "保存") await browser.save(code("2.0"));
+      await browser.sync();
+      expect(await browser.code()).toBe(code("2.0"));
+      expect(cloud.code()).toBe(code("1.0"));
+    });
+
     it("没有变化的脚本不应重新上传", async () => {
       await browser.save(code("1.0"));
       await browser.sync();
