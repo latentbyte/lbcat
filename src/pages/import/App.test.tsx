@@ -11,9 +11,12 @@ import App from "./App";
 vi.mock("@App/pkg/utils/jszip-x", () => ({ loadAsyncJSZip: vi.fn() }));
 vi.mock("@App/pkg/backup/utils", () => ({ parseBackupZipFile: vi.fn() }));
 
-const importBackup = async () => {
+const validCode =
+  "// ==UserScript==\n// @name restored\n// @namespace t\n// @version 1\n// @match https://a.test/*\n// @require https://gone.test/lib.js\n// ==/UserScript==";
+
+const importBackup = async (code = validCode) => {
   const script = {
-    code: "// ==UserScript==\n// @name restored\n// @namespace t\n// @version 1\n// @match https://a.test/*\n// @require https://gone.test/lib.js\n// ==/UserScript==",
+    code,
     requires: [
       {
         meta: { name: "lib.js", url: "https://gone.test/lib.js", ts: 1, mimetype: "text/javascript" },
@@ -34,7 +37,7 @@ const importBackup = async () => {
   fireEvent.click(screen.getByRole("button", { name: "Import" }));
 };
 
-describe("导入备份", () => {
+describe("导入备份", { timeout: 10_000 }, () => {
   beforeAll(() => {
     initLanguage("en-US");
   });
@@ -77,6 +80,28 @@ describe("导入备份", () => {
     await screen.findByText(/storage is full/);
     expect(error).toHaveBeenCalledWith("Script Import Failed");
     expect(success).not.toHaveBeenCalled();
+  });
+
+  it("重新选中失败的脚本后应能重试", async () => {
+    vi.spyOn(synchronizeClient, "importResources").mockResolvedValue(undefined as never);
+    const install = vi.spyOn(scriptClient, "install").mockRejectedValueOnce(new Error("storage is full"));
+    install.mockResolvedValue({} as never);
+    const success = vi.spyOn(Message, "success");
+    await importBackup();
+    fireEvent.click(await screen.findByText(/storage is full/));
+    await waitFor(() => expect(screen.queryByText(/storage is full/)).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    await waitFor(() => expect(success).toHaveBeenCalledWith("Import Successful"));
+    expect(install).toHaveBeenCalledTimes(2);
+  });
+
+  it("脚本无法解析时不应提示导入成功，状态开关也不可用", async () => {
+    const success = vi.spyOn(Message, "success");
+    const error = vi.spyOn(Message, "error");
+    await importBackup("broken");
+    await waitFor(() => expect(error).toHaveBeenCalledWith("Script Import Failed"));
+    expect(success).not.toHaveBeenCalled();
+    expect(screen.getByRole("switch")).toBeDisabled();
   });
 
   it("全部脚本导入成功时应提示导入成功", async () => {

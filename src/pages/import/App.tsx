@@ -13,6 +13,13 @@ import { sleep } from "@App/pkg/utils/utils";
 import type { TKeyValuePair } from "@App/pkg/utils/message_value";
 import { encodeRValue } from "@App/pkg/utils/message_value";
 
+// 重新选中导入失败的脚本时清除错误以便重试；解析失败的脚本保留错误
+const selectScript = (item: ScriptData, install: boolean): ScriptData => ({
+  ...item,
+  install,
+  error: item.script ? undefined : item.error,
+});
+
 const ScriptListItem = React.memo(
   ({
     item,
@@ -62,6 +69,7 @@ const ScriptListItem = React.memo(
           <div className="tw-text-center">
             <Switch
               size="small"
+              disabled={!item.script}
               checked={item.script?.script?.status === SCRIPT_STATUS_ENABLE}
               onChange={(checked) => onStatusToggle(index, checked)}
             />
@@ -196,7 +204,12 @@ function App() {
     } catch (e: any) {
       // 跳過失敗，換新物件讓列表重新渲染並顯示原因
       const error = e.toString();
-      setScripts((prev) => prev.map((script) => (script === item ? { ...script, error, install: false } : script)));
+      setScripts((prev) =>
+        prev.map((script) =>
+          // 導入期間列表物件可能被替換，以 uuid 對應
+          script.script?.script.uuid === item.script?.script.uuid ? { ...script, error, install: false } : script
+        )
+      );
       return false;
     }
   };
@@ -204,9 +217,9 @@ function App() {
   const importScripts = async (scripts: ScriptData[]) => {
     const promises: Promise<boolean>[] = [];
     for (const item of scripts) {
-      if (item.install && !item.error) {
-        promises.push(scriptImportAsync(item));
-      }
+      if (!item.install) continue;
+      // 解析失败的脚本无法导入，选中后应算作失败
+      promises.push(item.script ? scriptImportAsync(item) : Promise.resolve(false));
     }
     return Promise.all(promises);
   };
@@ -214,7 +227,7 @@ function App() {
   const handleScriptToggle = (index: number) => {
     let bool: boolean;
     setScripts((prevScripts) => {
-      prevScripts = prevScripts.map((script, i) => (i === index ? { ...script, install: !script.install } : script));
+      prevScripts = prevScripts.map((script, i) => (i === index ? selectScript(script, !script.install) : script));
       bool = prevScripts.every((script) => script.install);
       return prevScripts;
     });
@@ -234,7 +247,7 @@ function App() {
       setLoading(true);
       const results = await importScripts(scripts);
       setLoading(false);
-      if (results.every(Boolean)) {
+      if (results.length && results.every(Boolean)) {
         Message.success(t("import_success")!);
       } else {
         Message.error(t("script_import_failed")!);
@@ -244,7 +257,7 @@ function App() {
     handleSelectAllScripts: () => {
       setSelectAll((prev) => {
         const newValue = !prev[0];
-        setScripts((prevScripts) => prevScripts.map((script) => ({ ...script, install: newValue })));
+        setScripts((prevScripts) => prevScripts.map((script) => selectScript(script, newValue)));
         return [newValue, prev[1]];
       });
     },
