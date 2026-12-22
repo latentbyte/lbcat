@@ -1,7 +1,7 @@
 import { createJSZip } from "@App/pkg/utils/jszip-x";
 import BackupExport from "./export";
 import { parseBackupZipFile } from "./utils";
-import type { BackupData } from "./struct";
+import type { BackupData, ResourceBackup, ScriptData } from "./struct";
 import { describe, expect, it } from "vitest";
 import ZipFileSystem from "@Packages/filesystem/zip/zip";
 
@@ -375,5 +375,37 @@ describe.concurrent("backup", () => {
     await new BackupExport(fs).export(data);
     const resp = await parseBackupZipFile(zipFile);
     expect(resp).toEqual(data);
+  });
+});
+
+describe("备份内容完整性", () => {
+  const backupScript = (name: string, code: string, resources: ResourceBackup[] = []) =>
+    ({
+      code,
+      options: { options: {}, meta: { name, modified: 1, file_url: "" }, settings: { enabled: true, position: 1 } },
+      resources,
+      requires: [],
+      requiresCss: [],
+      storage: { ts: ts0, data: { from: code } },
+      lastModificationDate: ts0,
+    }) as unknown as ScriptData;
+
+  const roundTrip = async (script: ScriptData[]) => {
+    const zipFile = createJSZip();
+    await new BackupExport(new ZipFileSystem(zipFile)).export({ script, subscribe: [] });
+    return parseBackupZipFile(zipFile);
+  };
+
+  it("同类型的多个资源导入后内容应与各自的网址对应", async () => {
+    const resource = (name: string): ResourceBackup => ({
+      meta: { name, url: `https://a.test/${name}`, ts: 1, mimetype: "text/javascript" },
+      source: `from ${name}`,
+      base64: "",
+    });
+    const names = ["one.js", "two.js", "three.js"];
+    const resp = await roundTrip([backupScript("s", "code", names.map(resource))]);
+    expect(Object.fromEntries(resp.script[0].resources.map((r) => [r.meta.name, r.source]))).toEqual(
+      Object.fromEntries(names.map((name) => [name, `from ${name}`]))
+    );
   });
 });

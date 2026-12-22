@@ -141,36 +141,22 @@ export default class BackupImport {
         return false;
       }
       const key = name.substring(0, userJsIndex);
-      let type: "resources" | "requires" | "requiresCss" | "" = "";
-      if (!name.endsWith(".resources.json")) {
-        if (!name.endsWith(".requires.json")) {
-          if (!name.endsWith(".requires.css.json")) {
-            return false;
-          }
-          type = "requiresCss";
-          resourceFilenameMap.set(name.substring(0, name.length - 18), {
-            index: map.get(key)!.requiresCss.length,
-            key,
-            type,
-          });
-        } else {
-          type = "requires";
-          resourceFilenameMap.set(name.substring(0, name.length - 14), {
-            index: map.get(key)!.requires.length,
-            key,
-            type,
-          });
-        }
-      } else {
+      let type: "resources" | "requires" | "requiresCss";
+      let suffix: string;
+      if (name.endsWith((suffix = ".resources.json"))) {
         type = "resources";
-        resourceFilenameMap.set(name.substring(0, name.length - 15), {
-          index: map.get(key)!.resources.length,
-          key,
-          type,
-        });
+      } else if (name.endsWith((suffix = ".requires.json"))) {
+        type = "requires";
+      } else if (name.endsWith((suffix = ".requires.css.json"))) {
+        type = "requiresCss";
+      } else {
+        return false;
       }
       const data = <ResourceMeta>await this.getFileContent(file, true);
-      map.get(key)![type].push({
+      // 各文件并发处理，序号必须在读完文件后与 push 同步取得，否则多个资源会拿到同一序号，内容写到别的网址下
+      const list = map.get(key)![type];
+      resourceFilenameMap.set(name.substring(0, name.length - suffix.length), { index: list.length, key, type });
+      list.push({
         meta: data,
       } as never as ResourceBackup);
       return true;
