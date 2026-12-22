@@ -96,7 +96,7 @@ export class ResourceService {
 
     // TTL 命中：内容无需重新下载，但仍要登记当前脚本对该资源的引用。
     if (!oldResource.link[uuid]) {
-      const updated = await this.resourceDAO.update(u.url, { link: { ...oldResource.link, [uuid]: true } });
+      const updated = await this.addLink(uuid, u.url);
       if (updated) {
         return updated;
       }
@@ -215,7 +215,7 @@ export class ResourceService {
               // 否则多个脚本复用同一 URL 时，删除其中一个脚本会把仍被其它脚本使用的资源一并删除。
               // 只更新 link 字段：oldResources 可能因 SRI 校验失败被改写过 content，不能整份写回。
               if (!oldResources.link[uuid]) {
-                await this.resourceDAO.update(u.url, { link: { ...oldResources.link, [uuid]: true } });
+                await this.addLink(uuid, u.url);
               }
               return;
             }
@@ -227,6 +227,23 @@ export class ResourceService {
       if (promises?.length) return Promise.allSettled(promises);
     });
     return Promise.all(promises);
+  }
+
+  // 只登记脚本对资源的引用，不改动内容
+  private addLink(uuid: string, url: string) {
+    return stackAsyncTask("resource_lock", async () => {
+      const current = await this.resourceDAO.get(url);
+      return current && this.resourceDAO.update(url, { link: { ...current.link, [uuid]: true } });
+    });
+  }
+
+  // 合并写入同一资源时保留其他脚本的引用；与删除共用同一把锁，避免并发读写互相覆盖 link
+  private saveWithLink(uuid: string, resource: Resource) {
+    return stackAsyncTask("resource_lock", async () => {
+      const current = await this.resourceDAO.get(resource.url);
+      resource.link = { ...current?.link, [uuid]: true };
+      await this.resourceDAO.save(resource);
+    });
   }
 
   async updateResource(uuid: string, u: TUrlSRIInfo, type: ResourceType, oldResources: Resource | undefined) {
@@ -241,9 +258,8 @@ export class ResourceService {
       if (resource) {
         if (!oldResources || !oldResources.contentType) {
           // 资源不存在,保存
-          resource.link = { [uuid]: true };
           result = resource;
-          await this.resourceDAO.save(result).catch(console.warn);
+          await this.saveWithLink(uuid, result).catch(console.warn);
           this.logger.info("reload new resource success", { url: u.url });
         } else {
           result = {
@@ -253,15 +269,17 @@ export class ResourceService {
             contentType: resource.contentType,
             hash: resource.hash,
             updatetime: resource.updatetime,
-            link: { ...oldResources.link, [uuid]: true },
           };
-          await this.resourceDAO.save(result).catch(console.warn);
+          await this.saveWithLink(uuid, result).catch(console.warn);
           this.logger.info("reload resource success", { url: u.url });
         }
         return result;
       } else {
         // 如果有旧资源，则使用旧资源
-        if (oldResources) return oldResources;
+        if (oldResources) {
+          if (!oldResources.link[uuid]) await this.addLink(uuid, u.url).catch(console.warn);
+          return oldResources;
+        }
         // 资源错误时（且没有旧资源）保存一个空纪录以防止再度尝试加载
         // this.resourceDAO.save 自身出错的话忽略
         const now = Date.now();
@@ -429,6 +447,11 @@ export class ResourceService {
     if (!data.source && !data.base64) {
       return undefined;
     }
+    // 多个脚本可能同时导入同一依赖，读取到写入必须在同一把锁内，否则会丢失其中一个脚本的引用
+    return stackAsyncTask("resource_lock", () => this.saveBackupResource(uuid, data, type));
+  }
+
+  private async saveBackupResource(uuid: string, data: ResourceBackup, type: ResourceType) {
     const now = Date.now();
     const ts = data.meta.ts || 0;
     const existing = await this.resourceDAO.get(data.meta.url);
@@ -436,12 +459,14 @@ export class ResourceService {
     let res = existing?.contentType ? existing : undefined;
     if (!res) {
       // 新增资源，或替换占位记录并保留它已有的脚本引用
-      const blob = data.source ? new Blob([data.source]) : base64ToBlob(data.base64);
+      // contentType 不能为空，否则会被当成下载失败；类型也要写进 blob，否则 data URL 里的 SVG 等无法显示
+      const contentType = data.meta.mimetype || "application/octet-stream";
+      const blob = data.source ? new Blob([data.source], { type: contentType }) : base64ToBlob(data.base64);
       const [hash, base64] = await Promise.all([this.calculateHash(blob), blobToBase64(blob)]);
       res = {
         url: data.meta.url,
         content: data.source || "",
-        contentType: data.meta.mimetype || "",
+        contentType,
         hash,
         base64,
         link: { ...existing?.link },

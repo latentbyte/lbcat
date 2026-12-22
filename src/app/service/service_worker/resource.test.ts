@@ -260,7 +260,7 @@ describe("ResourceService - getResource", () => {
       ...oldResource,
       link: { ...oldResource.link, "new-script": true },
     };
-    vi.spyOn(service, "getResourceModel").mockResolvedValue(oldResource);
+    await service.resourceDAO.save(oldResource);
     const resourceDAOUpdate = vi.spyOn(service.resourceDAO, "update").mockResolvedValue(updatedResource);
 
     const res = await service.getResource("new-script", url, "require");
@@ -396,6 +396,39 @@ describe("ResourceService - importResource", () => {
     const saved = await service.resourceDAO.get(imageUrl);
     expect(saved).toMatchObject({ contentType: "image/png", content: "" });
     expect(saved?.base64).toMatch(/;base64,iVBORw==$/);
+  });
+
+  it("文本资源应保留备份中的类型，让 SVG 等 data URL 仍可显示", async () => {
+    const svgUrl = "https://gone.test/a.svg";
+    const meta = { name: "a.svg", url: svgUrl, ts: 1000, mimetype: "image/svg+xml" };
+    await service.importResource("import-5", backup({ meta, source: "<svg/>" }), "resource");
+    expect((await service.resourceDAO.get(svgUrl))?.base64).toMatch(/^data:image\/svg\+xml;base64,/);
+  });
+
+  it("备份没有记录类型时，恢复的资源不应被当成下载失败", async () => {
+    const plainUrl = `${url}?6`;
+    await service.importResource("import-6", backup({ meta: { name: "lib.js", url: plainUrl, ts: 1000 } }), "require");
+    expect((await service.resourceDAO.get(plainUrl))?.contentType).toBeTruthy();
+  });
+
+  it("多个脚本同时导入同一依赖时应保留所有引用", async () => {
+    const sharedUrl = `${url}?7`;
+    const shared = () => backup({ meta: { ...backup().meta, url: sharedUrl } });
+    await Promise.all(["a", "b", "c"].map((uuid) => service.importResource(uuid, shared(), "require")));
+    expect((await service.resourceDAO.get(sharedUrl))?.link).toEqual({ a: true, b: true, c: true });
+  });
+
+  it.each(["成功", "失败"])("重新下载%s时不应丢失期间新增的引用", async (outcome) => {
+    const sharedUrl = `${url}?8${outcome}`;
+    const old = resourceModel(sharedUrl, "old", 1);
+    await service.resourceDAO.save(old);
+    vi.spyOn(service, "createResourceByUrlFetch").mockImplementation(async () => {
+      await service.importResource("b", backup({ meta: { ...backup().meta, url: sharedUrl } }), "require");
+      if (outcome === "失败") throw new Error("offline");
+      return resourceModel(sharedUrl, "new");
+    });
+    await service.updateResource("a", parseUrlSRI(sharedUrl), "require", { ...old, link: { ...old.link } });
+    expect((await service.resourceDAO.get(sharedUrl))?.link).toEqual({ "old-script": true, a: true, b: true });
   });
 
   it("已成功下载的资源不应被备份内容覆盖", async () => {
