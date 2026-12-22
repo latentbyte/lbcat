@@ -599,6 +599,99 @@ describe.each<DigestType>(["md5", "etag"])("云同步不能用旧代码覆盖新
     });
   });
 
+  it("没有同步记录的冲突脚本，其他设备删除后不应被恢复", async () => {
+    cloud.putScript(code("2.0"));
+    later();
+    await browser.save(code("1.0"));
+    expect(notify).toHaveBeenCalledTimes(1);
+    later();
+    cloud.files.delete(USER_JS);
+    cloud.put(META_JSON, TOMBSTONE);
+    await browser.sync();
+    expect(cloud.files.has(USER_JS)).toBe(false);
+    expect(await browser.code()).toBeUndefined();
+  });
+
+  it("冲突期间偶尔下载失败，不应重复通知", async () => {
+    await syncedThenCloudUpdated();
+    await browser.save(code("3.0"));
+    const open = cloud.mocks.open.getMockImplementation()!;
+    for (let i = 0; i < 2; i++) {
+      cloud.mocks.open.mockImplementation(async (file) => {
+        if (file.name === USER_JS) throw new Error("network");
+        return open(file);
+      });
+      await browser.sync();
+      cloud.mocks.open.mockImplementation(open);
+      await browser.sync();
+    }
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it("云端删除失败后重新安装同一脚本，应能继续上传", async () => {
+    await browser.save(code("1.0"));
+    await browser.sync();
+    later();
+    vi.mocked(browser.service.buildFileSystem).mockRejectedValueOnce(new Error("offline"));
+    await browser.save(code("2.0"));
+    cloud.put(USER_JS, code("1.0"));
+    cloud.mocks.delete.mockRejectedValueOnce(new Error("network"));
+    await browser.remove();
+    if (digestType === "etag") cloud.put(USER_JS, code("1.0"));
+    await browser.save(code("3.0"));
+    expect(cloud.code()).toBe(code("3.0"));
+  });
+
+  describe("更新后首次同步的下载期间", () => {
+    // 只有旧版本的摘要记录，云端较新；读取代码文件时触发本机操作
+    const duringDownload = async (act: () => Promise<unknown>) => {
+      await browser.write(code("1.0"));
+      await browser.service.storage.set("file_digest", { [USER_JS]: "etag-before-update" });
+      later();
+      cloud.putScript(code("2.0"));
+      const open = cloud.mocks.open.getMockImplementation()!;
+      let acted = false;
+      cloud.mocks.open.mockImplementation(async (file) => ({
+        read: async () => {
+          if (file.name === USER_JS && !acted) {
+            acted = true;
+            await act();
+          }
+          return (await open(file)).read();
+        },
+      }));
+      await browser.sync();
+    };
+
+    it("本机保存的修改不应丢失", async () => {
+      await duringDownload(() => browser.write(code("3.0")));
+      expect(await browser.code()).toBe(code("3.0"));
+      expect(cloud.code()).toBe(code("2.0"));
+    });
+
+    it("本机删除的脚本不应被重新安装", async () => {
+      await duringDownload(() => browser.scriptService.deleteScript(UUID));
+      expect(await browser.code()).toBeUndefined();
+    });
+  });
+
+  it("首次拉取失败的脚本，应保留云端的关闭状态", async () => {
+    cloud.putScript(code("1.0"));
+    const status = { enable: false, sort: 0, updatetime: now };
+    cloud.put("scriptcat-sync.json", JSON.stringify({ version: "1", status: { scripts: { [UUID]: status } } }));
+    const open = cloud.mocks.open.getMockImplementation()!;
+    cloud.mocks.open.mockImplementation(async (file) => {
+      if (file.name === USER_JS) throw new Error("network");
+      return open(file);
+    });
+    await browser.sync();
+    cloud.mocks.open.mockImplementation(open);
+    later();
+    await browser.sync();
+    expect(await browser.code()).toBe(code("1.0"));
+    expect(await browser.enabled()).toBe(false);
+  });
+
   describe("删除与恢复", () => {
     it("本机删除脚本后不应被恢复", async () => {
       await browser.save(code("1.0"));

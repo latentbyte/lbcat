@@ -434,9 +434,11 @@ export class SynchronizeService {
     // 本轮已处理的云端文件摘要；同步失败的脚本沿用原记录，下次同步时重试
     const syncedDigestMap: FileDigestMap = {};
     for (const file of list) syncedDigestMap[file.name] = file.digest;
+    const failedUuids = new Set<string>();
     const addTask = (uuid: string, task: Promise<FileDigestMap | void>) => {
       result.push(
         task.catch((e) => {
+          failedUuids.add(uuid);
           const name = `${uuid}.user.js`;
           if (name in fileDigestMap) {
             syncedDigestMap[name] = fileDigestMap[name];
@@ -535,7 +537,8 @@ export class SynchronizeService {
     });
     // 忽略错误
     const syncResults = await Promise.allSettled(result);
-    await this.notifyConflicts(conflictScripts, true);
+    // 因其他原因失败的脚本无法确认冲突是否已解决，保留通知记录
+    await this.notifyConflicts(conflictScripts, (uuid) => failedUuids.has(uuid));
     const pushedFileDigestMap: FileDigestMap = {};
     syncResults.forEach((ret) => {
       if (ret.status === "fulfilled" && ret.value) {
@@ -602,9 +605,10 @@ export class SynchronizeService {
         })
       );
       // 保留被跳过的 orphan uuid 的云端 status，避免覆盖另一台设备半上传的状态
-      skippedOrphanUuids.forEach((uuid) => {
+      // 首次拉取失败的脚本同样保留，否则下次安装时会丢失开关状态
+      [...skippedOrphanUuids, ...failedUuids].forEach((uuid) => {
         const status = cloudStatus[uuid];
-        if (status) {
+        if (status && !scriptcatSync.status.scripts[uuid]) {
           scriptcatSync.status.scripts[uuid] = status;
         }
       });
@@ -685,10 +689,12 @@ export class SynchronizeService {
     let synced = md5[script.uuid];
     // 云端自上次同步后没有变化（部分 WebDAV 的摘要恒为空，有代码记录时改为比较代码）
     if ((pending || justSaved) && digest === file.digest && (digest || synced === undefined)) return "push";
-    const cloudCode = (await (await fs.open(file)).read("string")) as string;
-    // 下载后再读取本机代码，下载期间保存的修改也要参与判断
     const local = await this.scriptCodeDAO.get(script.uuid);
-    if (!local) return "pull";
+    const cloudCode = (await (await fs.open(file)).read("string")) as string;
+    // 下载期间本机修改或删除了脚本，script 已过时，留给下次同步处理
+    if (!local || (await this.scriptCodeDAO.get(script.uuid))?.code !== local.code) {
+      throw new Error("local code changed while comparing");
+    }
     const localMd5 = md5OfText(local.code);
     // 旧版本不更新代码记录，但部分云端的摘要就是代码的 md5
     if (digest === localMd5) synced = digest;
@@ -711,8 +717,11 @@ export class SynchronizeService {
     throw new SyncConflictError(`both local and cloud code changed: ${script.uuid}`);
   }
 
-  // 同一脚本持续冲突时只通知一次；isFullList 表示 scripts 为当前全部冲突
-  private async notifyConflicts(scripts: Pick<Script, "uuid" | "name">[], isFullList: boolean) {
+  // 同一脚本持续冲突时只通知一次；keepNotified 决定不在 scripts 中的已通知记录是否保留
+  private async notifyConflicts(
+    scripts: Pick<Script, "uuid" | "name">[],
+    keepNotified: (uuid: string) => boolean = () => true
+  ) {
     const notified = ((await this.storage.get("notified_conflicts")) as string[] | undefined) || [];
     const added = scripts.filter(({ uuid }) => !notified.includes(uuid));
     if (added.length) {
@@ -721,9 +730,9 @@ export class SynchronizeService {
         i18n.t("notification.script_sync_conflict_desc", { scriptNames: added.map(({ name }) => name).join(", ") })
       );
     }
-    if (added.length || (isFullList && notified.length)) {
-      const uuids = scripts.map(({ uuid }) => uuid);
-      await this.storage.set("notified_conflicts", isFullList ? uuids : [...notified, ...added.map((s) => s.uuid)]);
+    const kept = notified.filter((uuid) => scripts.some((script) => script.uuid === uuid) || keepNotified(uuid));
+    if (added.length || kept.length !== notified.length) {
+      await this.storage.set("notified_conflicts", [...kept, ...added.map(({ uuid }) => uuid)]);
     }
   }
 
@@ -765,8 +774,8 @@ export class SynchronizeService {
       file: filename,
     });
     try {
-      await this.setSyncedCode(uuid, undefined);
       await fs.delete(filename);
+      await this.setSyncedCode(uuid, undefined);
       if (syncDelete) {
         // 留下一个.meta.json删除标记
         const modifiedDate = Date.now();
@@ -957,11 +966,12 @@ export class SynchronizeService {
           if (pushedFileDigestMap) {
             // 已上传，只是没能读取云端摘要
             await this.storage.set("file_digest", { ...digestMap, ...pushedFileDigestMap });
-          } else if (!isPendingPush(digest)) {
+          } else if (!isPendingPush(digest) && (digest || !(e instanceof SyncConflictError))) {
+            // 没有摘要的冲突不能只记前缀，否则其他设备删除后会被当作恢复的脚本重新上传
             digestMap[name] = PENDING_PUSH_PREFIX + digest;
             await this.storage.set("file_digest", digestMap);
           }
-          if (e instanceof SyncConflictError) await this.notifyConflicts([params.script], false);
+          if (e instanceof SyncConflictError) await this.notifyConflicts([params.script]);
           throw e;
         }
       }).catch((e) => {
