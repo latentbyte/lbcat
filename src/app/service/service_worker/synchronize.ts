@@ -447,7 +447,9 @@ export class SynchronizeService {
               const meta = await fs.open(file.meta!);
               const metaJson = (await meta.read("string")) as string;
               const metaObj = JSON.parse(metaJson) as SyncMeta;
-              if (metaObj.isDeleted) {
+              // 只有前缀的标记表示脚本在删除标记之后才恢复、尚未上传成功，不能再次删除
+              const isPendingRestore = fileDigestMap[`${uuid}.user.js`] === PENDING_PUSH_PREFIX;
+              if (metaObj.isDeleted && !isPendingRestore) {
                 // 删除脚本
                 await this.script.deleteScript(script.uuid, "sync");
                 InfoNotification(
@@ -602,6 +604,12 @@ export class SynchronizeService {
     for (const name in knownFileDigestMap) {
       if (!(name in newFileDigestMap)) {
         newFileDigestMap[name] = knownFileDigestMap[name];
+      }
+    }
+    // 云端没有脚本文件的待上传标记也要保留
+    for (const name in syncedFileDigestMap) {
+      if (!(name in newFileDigestMap) && syncedFileDigestMap[name] === PENDING_PUSH_PREFIX) {
+        newFileDigestMap[name] = PENDING_PUSH_PREFIX;
       }
     }
     await this.storage.set("file_digest", newFileDigestMap);
@@ -777,8 +785,9 @@ export class SynchronizeService {
           // 上传失败时标记为待上传，否则下次同步会认为云端无变动而跳过，本机的修改再也不会上传
           const digestMap = await this.getSavedFileDigest();
           const name = `${params.script.uuid}.user.js`;
-          const digest = digestMap[name];
-          if (digest && !digest.startsWith(PENDING_PUSH_PREFIX)) {
+          // 云端没有该脚本时只记录前缀
+          const digest = digestMap[name] || "";
+          if (!digest.startsWith(PENDING_PUSH_PREFIX)) {
             digestMap[name] = PENDING_PUSH_PREFIX + digest;
             await this.storage.set("file_digest", digestMap);
           }

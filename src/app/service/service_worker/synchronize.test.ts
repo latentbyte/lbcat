@@ -917,6 +917,25 @@ console.log("ok");`
       expect(files.get("retry-uuid.user.js")!.content).toBe(code("1.0"));
     });
 
+    it("恢复已删除的脚本时上传失败后，应补传脚本，而不是按云端删除标记再次删除", async () => {
+      const { fs, files } = createCloud("2.0", 5000);
+      files.delete("retry-uuid.user.js");
+      files.get("retry-uuid.meta.json")!.content = JSON.stringify({ uuid: "retry-uuid", isDeleted: true });
+      const { service } = createService(local, code("1.0"));
+      const deleteScript = vi.fn();
+      (service as any).script.deleteScript = deleteScript;
+      vi.spyOn(service, "buildFileSystem").mockRejectedValueOnce(new Error("offline"));
+      await service.scriptInstall({ script: local, upsertBy: "user" } as any);
+      await stackAsyncTask("cloud_sync_queue", async () => "barrier");
+      // 其他脚本更新摘要、补传再次失败都不能忘记
+      await service.updateFileDigest(fs, {}, ((await service.storage.get("file_digest")) || {}) as any);
+      vi.mocked(fs.create).mockRejectedValueOnce(new Error("network"));
+      await service.syncOnce(config, fs);
+      await service.syncOnce(config, fs);
+      expect(deleteScript).not.toHaveBeenCalled();
+      expect(files.get("retry-uuid.user.js")!.content).toBe(code("1.0"));
+    });
+
     it("上传失败后云端又有更新的版本时，仍应拉取云端版本", async () => {
       const { fs } = createCloud("3.0", 5000);
       const { service, installScript } = createService(local, code("1.0"));
