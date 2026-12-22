@@ -362,7 +362,7 @@ export class SynchronizeService {
     // 根据文件名生成一个map
     const uuidMap = new Map<string, Partial<SyncFiles>>();
     // 储存文件摘要,用于检测文件是否有变化
-    const fileDigestMap = ((await this.storage.get("file_digest")) as FileDigestMap) || {};
+    const fileDigestMap = await this.getSavedFileDigest();
 
     for (const file of list) {
       if (file.name.endsWith(".user.js")) {
@@ -409,6 +409,17 @@ export class SynchronizeService {
 
     // 对比脚本列表和文件列表,进行同步
     const result: Promise<FileDigestMap | void>[] = [];
+    // 本轮已处理的云端文件摘要；同步失败的脚本会移除，下次同步时重试
+    const syncedDigestMap: FileDigestMap = {};
+    for (const file of list) syncedDigestMap[file.name] = file.digest;
+    const addTask = (uuid: string, task: Promise<FileDigestMap | void>) => {
+      result.push(
+        task.catch((e) => {
+          delete syncedDigestMap[`${uuid}.user.js`];
+          throw e;
+        })
+      );
+    };
     const updateScript: Map<string, boolean> = new Map();
     // 记录被跳过的孤儿云端脚本（仅 .user.js 无 .meta.json）
     // 避免本机回写 scriptcat-sync.json 时丢失对应 uuid 的云端 status
@@ -421,7 +432,8 @@ export class SynchronizeService {
         scriptMap.delete(uuid);
         // 脚本存在但是文件不存在,则读取.meta.json内容判断是否需要删除脚本
         if (!file.script) {
-          result.push(
+          addTask(
+            uuid,
             (async () => {
               // 读取meta文件
               const meta = await fs.open(file.meta!);
@@ -454,11 +466,11 @@ export class SynchronizeService {
         if (updatetime > file.script!.updatetime || !file.meta) {
           // 如果脚本更新时间大于文件更新时间
           // 或者不存在.meta文件,则上传文件
-          result.push(this.pushScript(fs, script));
+          addTask(uuid, this.pushScript(fs, script));
         } else {
           // 如果脚本更新时间小于文件更新时间,则更新脚本
           updateScript.set(uuid, true);
-          result.push(this.pullScript(fs, file as SyncFiles, cloudStatus[uuid], script));
+          addTask(uuid, this.pullScript(fs, file as SyncFiles, cloudStatus[uuid], script));
         }
         return;
       }
@@ -474,12 +486,12 @@ export class SynchronizeService {
           return;
         }
         updateScript.set(uuid, true);
-        result.push(this.pullScript(fs, file as SyncFiles, cloudStatus[uuid]));
+        addTask(uuid, this.pullScript(fs, file as SyncFiles, cloudStatus[uuid]));
       }
     });
     // 上传剩下的脚本
     scriptMap.forEach((script) => {
-      result.push(this.pushScript(fs, script));
+      addTask(script.uuid, this.pushScript(fs, script));
     });
     // 忽略错误
     const syncResults = await Promise.allSettled(result);
@@ -553,16 +565,26 @@ export class SynchronizeService {
     }
     // 重新获取文件列表,保存文件摘要
     this.logger.info("update file digest");
-    await this.updateFileDigest(fs, pushedFileDigestMap);
+    await this.updateFileDigest(fs, pushedFileDigestMap, syncedDigestMap);
     this.logger.info("sync complete");
     return;
   }
 
-  async updateFileDigest(fs: FileSystem, knownFileDigestMap: FileDigestMap = {}) {
+  private async getSavedFileDigest(): Promise<FileDigestMap> {
+    return ((await this.storage.get("file_digest")) as FileDigestMap) || {};
+  }
+
+  // knownFileDigestMap 为本机刚上传的文件，syncedFileDigestMap 为本机已处理过的云端文件摘要
+  async updateFileDigest(fs: FileSystem, knownFileDigestMap: FileDigestMap, syncedFileDigestMap: FileDigestMap) {
     const newList = await fs.list();
     const newFileDigestMap: FileDigestMap = {};
     for (const file of newList) {
-      newFileDigestMap[file.name] = file.digest;
+      // 其他设备改动过而本机尚未处理的文件不能记为已同步，否则该改动再也不会被拉取
+      if (file.name in knownFileDigestMap) {
+        newFileDigestMap[file.name] = file.digest;
+      } else if (file.name in syncedFileDigestMap) {
+        newFileDigestMap[file.name] = syncedFileDigestMap[file.name];
+      }
     }
     // 各后端 digest 格式不一（WebDAV/OneDrive/S3 是 etag、Dropbox 是 content_hash、Zip 为空，
     // 仅 GoogleDrive/Baidu 是 md5），只在云端列表暂时漏掉刚上传的文件时用本地 md5 兜底，
@@ -685,6 +707,7 @@ export class SynchronizeService {
       logger.info("pull script success");
     } catch (e) {
       logger.error("pull script error", Logger.E(e));
+      throw e;
     }
   }
 
@@ -736,9 +759,17 @@ export class SynchronizeService {
     const config = await this.systemConfig.getCloudSync();
     if (config.enable) {
       stackAsyncTask(SYNC_SERVICE_TASK_KEY, async () => {
-        const fs = await this.buildFileSystem(config);
-        const pushedFileDigestMap = await this.pushScript(fs, params.script);
-        await this.updateFileDigest(fs, pushedFileDigestMap);
+        try {
+          const fs = await this.buildFileSystem(config);
+          const pushedFileDigestMap = await this.pushScript(fs, params.script);
+          await this.updateFileDigest(fs, pushedFileDigestMap, await this.getSavedFileDigest());
+        } catch (e) {
+          // 上传失败时清除摘要，否则下次同步会认为云端无变动而跳过，本机的修改再也不会上传
+          const digestMap = await this.getSavedFileDigest();
+          delete digestMap[`${params.script.uuid}.user.js`];
+          await this.storage.set("file_digest", digestMap);
+          throw e;
+        }
       }).catch((e) => {
         this.logger.error("push script on install error", Logger.E(e));
       });
@@ -760,7 +791,7 @@ export class SynchronizeService {
         for (const { uuid } of items) {
           await this.deleteCloudScript(fs, uuid, config.syncDelete);
         }
-        await this.updateFileDigest(fs);
+        await this.updateFileDigest(fs, {}, await this.getSavedFileDigest());
       }).catch((e) => {
         this.logger.error("delete cloud script error", Logger.E(e));
       });

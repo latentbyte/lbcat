@@ -649,7 +649,7 @@ console.log("ok");`
         order.push("install:digest");
         return;
       }
-      await realUpdateDigest(fs);
+      await realUpdateDigest(fs, {}, {});
     });
 
     const syncPromise = service.syncOnce(syncConfig, syncFs);
@@ -722,7 +722,7 @@ console.log("ok");`
         order.push("delete:digest");
         return;
       }
-      await realUpdateDigest(fs);
+      await realUpdateDigest(fs, {}, {});
     });
 
     const syncPromise = service.syncOnce(syncConfig, syncFs);
@@ -805,6 +805,119 @@ console.log("ok");`
     } finally {
       process.off("unhandledRejection", unhandled);
     }
+  });
+
+  describe("同步失败后的重试", () => {
+    const code = (version: string) =>
+      `// ==UserScript==\n// @name Retry\n// @namespace sync-test\n// @version ${version}\n// @match https://example.com/*\n// ==/UserScript==\n`;
+    const local = {
+      uuid: "retry-uuid",
+      name: "Retry",
+      namespace: "sync-test",
+      type: 1,
+      status: 1,
+      sort: 0,
+      createtime: 1,
+      updatetime: 1000,
+      metadata: {},
+    };
+
+    // 内存中的云端目录，digest 随写入内容变化
+    const createCloud = (version: string, updatetime: number) => {
+      const files = new Map([
+        ["retry-uuid.user.js", { content: code(version), updatetime }],
+        ["retry-uuid.meta.json", { content: JSON.stringify({ uuid: "retry-uuid" }), updatetime }],
+      ]);
+      const fs = createFs({
+        list: vi.fn(async () =>
+          [...files].map(([name, { content, updatetime }]) => ({
+            name,
+            path: name,
+            size: content.length,
+            digest: md5OfText(content),
+            createtime: updatetime,
+            updatetime,
+          }))
+        ),
+        open: vi.fn(async ({ name }) => ({ read: async () => files.get(name)!.content }) as never),
+        create: vi.fn(async (name, opts) => ({
+          write: async (content: string) => {
+            files.set(name, { content, updatetime: opts?.modifiedDate ?? Date.now() });
+          },
+        })) as never,
+      });
+      return { fs, files };
+    };
+
+    const createService = (script: Record<string, unknown>, localCode: string) => {
+      const installScript = vi.fn().mockResolvedValue({});
+      const service = new SynchronizeService(
+        {} as any,
+        {} as any,
+        { installScript } as any,
+        {} as any,
+        {} as any,
+        {} as any,
+        { getCloudSync: vi.fn().mockResolvedValue(config) } as any,
+        {
+          scriptCodeDAO: { get: vi.fn().mockResolvedValue({ code: localCode }) },
+          all: vi.fn().mockResolvedValue([script]),
+        } as any
+      );
+      return { service, installScript };
+    };
+    const config = { ...syncConfig, syncStatus: false };
+
+    it("下载更新失败后，下次同步应重试", async () => {
+      const { fs } = createCloud("2.0", 2000);
+      const { service, installScript } = createService(local, code("1.0"));
+      vi.mocked(fs.open).mockRejectedValueOnce(new Error("network"));
+      await service.syncOnce(config, fs);
+      expect(installScript).not.toHaveBeenCalled();
+      await service.syncOnce(config, fs);
+      expect(installScript).toHaveBeenCalledTimes(1);
+      await service.syncOnce(config, fs);
+      expect(installScript).toHaveBeenCalledTimes(1);
+    });
+
+    it("同步时上传失败后，下次同步应重试", async () => {
+      const { fs, files } = createCloud("1.0", 500);
+      const { service } = createService(local, code("2.0"));
+      vi.mocked(fs.create).mockRejectedValueOnce(new Error("network"));
+      await service.syncOnce(config, fs);
+      expect(files.get("retry-uuid.user.js")!.content).toBe(code("1.0"));
+      await service.syncOnce(config, fs);
+      expect(files.get("retry-uuid.user.js")!.content).toBe(code("2.0"));
+    });
+
+    it("保存脚本时上传失败后，下次同步应补传", async () => {
+      const { fs, files } = createCloud("1.0", 500);
+      const { service } = createService(local, code("2.0"));
+      await service.storage.set("file_digest", { "retry-uuid.user.js": md5OfText(code("1.0")) });
+      vi.spyOn(service, "buildFileSystem").mockRejectedValueOnce(new Error("offline"));
+      await service.scriptInstall({ script: local, upsertBy: "user" } as any);
+      await stackAsyncTask("cloud_sync_queue", async () => "barrier");
+      await service.syncOnce(config, fs);
+      expect(files.get("retry-uuid.user.js")!.content).toBe(code("2.0"));
+    });
+
+    it.each([
+      {
+        name: "保存",
+        act: (service: SynchronizeService) =>
+          service.scriptInstall({ script: { ...local, uuid: "other" }, upsertBy: "user" } as any),
+      },
+      { name: "删除", act: (service: SynchronizeService) => service.scriptsDelete([{ uuid: "other" }] as any) },
+    ])("$name其他脚本后，仍应拉取别的设备上传的更新", async ({ act }) => {
+      const { fs } = createCloud("2.0", 2000);
+      const { service, installScript } = createService(local, code("1.0"));
+      await service.storage.set("file_digest", { "retry-uuid.user.js": md5OfText(code("1.0")) });
+      vi.spyOn(service, "buildFileSystem").mockResolvedValue(fs);
+      await act(service);
+      await stackAsyncTask("cloud_sync_queue", async () => "barrier");
+      await service.syncOnce(config, fs);
+      expect(installScript.mock.calls.map(([param]) => param.script.uuid)).toContain("retry-uuid");
+    });
   });
 
   it("脚本有读取失败的依赖时仍应能导出备份，并保留其余依赖", async () => {
