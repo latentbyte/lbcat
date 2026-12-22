@@ -83,7 +83,7 @@ const createBrowser = (cloud: ReturnType<typeof createCloud>) => {
     syncDelete: true,
     syncStatus: true,
     filesystem: "webdav",
-    params: { webdav: { url: "https://a.test" } },
+    params: { webdav: { url: "https://a.test", username: "me", password: "old" } },
   };
   const scriptService = {
     installScript: vi.fn(async ({ script, code }: { script: Script; code: string }) => {
@@ -478,6 +478,65 @@ describe.each<DigestType>(["md5", "etag"])("云同步不能用旧代码覆盖新
       await browser.sync();
       expect(cloud.code()).toBe(code("3.0"));
       expect(await browser.code()).toBe(code("3.0"));
+    });
+  });
+
+  describe("上传已生效但响应丢失", () => {
+    // 文件已写入云端，本机却收到错误
+    const loseResponse = () => {
+      const create = cloud.mocks.create.getMockImplementation()!;
+      cloud.mocks.create.mockImplementation(async (name, opts) => {
+        const file = await create(name, opts);
+        return {
+          write: async (content: string) => {
+            await file.write(content);
+            throw new Error("timeout");
+          },
+        };
+      });
+      return () => cloud.mocks.create.mockImplementation(create);
+    };
+
+    it.each([1, 2])("之后再次修改应能继续上传（丢失 %i 次）", async (times) => {
+      await browser.save(code("1.0"));
+      await browser.sync();
+      for (let i = 0; i < times; i++) {
+        later();
+        const recover = loseResponse();
+        await browser.save(code(`2.${i}`));
+        recover();
+      }
+      vi.mocked(browser.service.buildFileSystem).mockRejectedValueOnce(new Error("offline"));
+      await browser.save(code("3.0"));
+      browser.restart();
+      later();
+      await browser.sync();
+      expect(cloud.code()).toBe(code("3.0"));
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    it("首次上传时丢失响应，之后再次修改应能继续上传", async () => {
+      const recover = loseResponse();
+      await browser.save(code("1.0"));
+      recover();
+      later();
+      await browser.save(code("2.0"));
+      expect(cloud.code()).toBe(code("2.0"));
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    it("之后改回原代码，不应被自己上传的版本覆盖", async () => {
+      await browser.save(code("1.0"));
+      await browser.sync();
+      later();
+      const recover = loseResponse();
+      await browser.save(code("2.0"));
+      recover();
+      later();
+      await browser.save(code("1.0"));
+      await browser.sync();
+      expect(await browser.code()).toBe(code("1.0"));
+      expect(cloud.code()).toBe(code("1.0"));
     });
   });
 

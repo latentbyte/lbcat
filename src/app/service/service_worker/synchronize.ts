@@ -77,6 +77,7 @@ type FileDigestMap = {
 type SyncedCode = {
   cloud?: string; // 所属云端，换用其他云端后记录作废
   md5: { [uuid: string]: string | undefined }; // 空字符串表示两边不同且没有共同版本
+  uploading: { [uuid: string]: string | undefined }; // 正在上传的代码，上传已生效但响应丢失时据此认出是本机的版本
 };
 
 // 本机与云端都改过代码，不能自动决定保留哪一个
@@ -625,12 +626,13 @@ export class SynchronizeService {
   }
 
   private getSyncedCode(): Promise<SyncedCode> {
-    return (this.syncedCode ??= this.storage.get("synced_code").then((saved) => saved || { md5: {} }));
+    return (this.syncedCode ??= this.storage.get("synced_code").then((saved) => saved || { md5: {}, uploading: {} }));
   }
 
   // code 为 undefined 时删除记录
   private async setSyncedCode(uuid: string, code: string | undefined) {
     const synced = await this.getSyncedCode();
+    delete synced.uploading[uuid];
     if (code === undefined) {
       delete synced.md5[uuid];
     } else {
@@ -665,7 +667,8 @@ export class SynchronizeService {
   ): Promise<"push" | "pull" | "same"> {
     const pending = isPendingPush(recordedDigest);
     const digest = pending ? recordedDigest.slice(PENDING_PUSH_PREFIX.length) : recordedDigest;
-    let synced = (await this.getSyncedCode()).md5[script.uuid];
+    const { md5, uploading } = await this.getSyncedCode();
+    let synced = md5[script.uuid];
     // 云端自上次同步后没有变化（部分 WebDAV 的摘要恒为空，有代码记录时改为比较代码）
     if ((pending || justSaved) && digest === file.digest && (digest || synced === undefined)) return "push";
     const cloudCode = (await (await fs.open(file)).read("string")) as string;
@@ -679,6 +682,10 @@ export class SynchronizeService {
     if (cloudMd5 === localMd5) {
       await this.setSyncedCode(script.uuid, cloudCode);
       return "same";
+    }
+    if (cloudMd5 === uploading[script.uuid]) {
+      await this.setSyncedCode(script.uuid, cloudCode);
+      return "push";
     }
     if (synced === localMd5) return "pull";
     if (cloudMd5 === synced) return "push";
@@ -785,6 +792,9 @@ export class SynchronizeService {
       // 获取脚本代码
       const code = await this.scriptCodeDAO.get(script.uuid);
       const scriptCode = code!.code;
+      const synced = await this.getSyncedCode();
+      synced.uploading[script.uuid] = md5OfText(scriptCode);
+      await this.storage.set("synced_code", synced);
       await w.write(scriptCode);
       await this.setSyncedCode(script.uuid, scriptCode);
       const meta = await fs.create(metaFilename, { modifiedDate });
