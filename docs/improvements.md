@@ -26,7 +26,7 @@ and restore, the copy picker and `bctl`. Starting state measured first: `just ch
 | 13 | The copy picker kept tabs checked that were not among the selected web tabs | new `tab-share.test.ts` case failed first | medium | s | done 2ae63ff9 |
 | 14 | `GM_xmlhttpRequest` lost response headers when the reply had no content type | upstream a1bc6b7b | medium | s | done 87a486af |
 | 15 | `GM_download` with an empty URL never reported an error | upstream 125d58b5 | low | s | done 6c8bc29b |
-| 16 | A failed cloud transfer was recorded as synced, so the change was never sent or fetched | 5 new cases failed first; a restored older version, or a restored deleted script, is also uploaded rather than replaced or removed | high: silent data loss | s | done 9a748ae3, ea222e29, d4cc7bf8 |
+| 16 | A failed cloud transfer was recorded as synced, so the change was never sent or fetched | 5 new cases failed first; a restored older version, or a restored deleted script, is also uploaded rather than replaced or removed | high: silent data loss | s | done 9a748ae3, ea222e29, d4cc7bf8, 969dd8b2 |
 | 17 | `bctl` saved every script with a non-Latin name as `unnamed.user.js`, overwriting the previous one | new Go test failed first | high for those names | s | done bc1a2809 |
 | 18 | `bctl script push-all --parallel` failed without a reason | new Go test failed first | low-medium | s | done 36009005 |
 | 19 | Pushing a script with `bctl` replaced its source and update address, which stopped updates | 7 new cases failed first | high | s | done d23b42c5 |
@@ -36,7 +36,7 @@ and restore, the copy picker and `bctl`. Starting state measured first: `just ch
 | 23 | Every successful cloud restore also showed "Import Error undefined"; a failed local export left its button loading | 3 new `Tools.test.tsx` cases failed first | medium | s | done 7cf12769 |
 | 24 | Batch export failures showed nothing, and the batch update check could finish without a message | 2 new `ScriptTable.test.tsx` cases failed first | low-medium | s | done ebfb631e |
 
-Version bump 4.35.131.
+Version bump 4.35.132.
 
 Checked and not findings: clearing every page rule in the script settings falls back to the script's own rules on purpose.
 
