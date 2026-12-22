@@ -225,8 +225,7 @@ export class SubscribeService {
       const code = await fetchScriptBody(url); // user.sub.js 的 代码
       const metadata = parseMetadata(code); // user.sub.js 的 metadata = 代码内容分析; metadata.usersubscribe 是 空阵列
       if (!metadata || !metadata.usersubscribe) {
-        logger.error("parse metadata failed");
-        return false;
+        throw new Error("parse metadata failed");
       }
       const newVersion = metadata.version?.[0] || "0.0";
       const oldVersion = subscribe.metadata.version?.[0] || "0.0";
@@ -237,7 +236,8 @@ export class SubscribeService {
       return { updateAvailable: true, code, metadata };
     } catch (e) {
       logger.error("check update failed", Logger.E(e));
-      return false;
+      // 失败要与「已是最新」区分开，手动检查据此提示失败
+      throw e;
     }
   }
 
@@ -317,7 +317,9 @@ export class SubscribeService {
         // 旧代码一直写反了这个 enable disable
         continue;
       }
-      this.checkUpdate(subscribe.url, "system");
+      this.checkUpdate(subscribe.url, "system").catch(() => {
+        // 已在 _checkUpdateAvailable 记录日志，自动检查等下个周期重试
+      });
     }
   }
 

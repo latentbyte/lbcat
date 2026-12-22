@@ -1,4 +1,4 @@
-import { fetchScriptBody, parseMetadata, prepareScriptByCode } from "@App/pkg/utils/script";
+import { deriveMetaUrl, fetchScriptBody, parseMetadata, prepareScriptByCode } from "@App/pkg/utils/script";
 import { uuidv4 } from "@App/pkg/utils/uuid";
 import type { Group } from "@Packages/message/server";
 import Logger from "@App/app/logger/logger";
@@ -881,12 +881,13 @@ export class ScriptService {
       uuid: string;
       name: string;
       checkUpdateUrl?: string;
+      downloadUrl?: string;
       metadata: Partial<Record<string, any>>;
     },
     delayFn?: () => Promise<any>,
     signal?: AbortSignal
   ): Promise<false | { updateAvailable: true; code: string; metadata: SCMetadata }> {
-    const { uuid, name, checkUpdateUrl } = script;
+    const { uuid, name, checkUpdateUrl, downloadUrl } = script;
 
     if (!checkUpdateUrl) {
       return false;
@@ -895,18 +896,24 @@ export class ScriptService {
       uuid,
       name,
     });
+    const fetchMetadata = async (url: string) => {
+      const code = await fetchScriptBody(url, signal);
+      const metadata = parseMetadata(code);
+      if (!metadata) throw new Error("parse metadata failed");
+      return { code, metadata };
+    };
+    // 推算出的 meta.js 托管方不一定提供（如 GitHub raw），此时改查安装地址；作者声明的检查地址不回退
+    const isDerived = !!downloadUrl && downloadUrl !== checkUpdateUrl && deriveMetaUrl(downloadUrl) === checkUpdateUrl;
     try {
       if (delayFn) {
         if (signal?.aborted) return false;
         await delayFn();
       }
       if (signal?.aborted) return false;
-      const code = await fetchScriptBody(checkUpdateUrl, signal);
-      const metadata = parseMetadata(code);
-      if (!metadata) {
-        logger.error("parse metadata failed");
-        return false;
-      }
+      const { code, metadata } = await fetchMetadata(checkUpdateUrl).catch((e) => {
+        if (!isDerived || signal?.aborted) throw e;
+        return fetchMetadata(downloadUrl);
+      });
       const newVersion = metadata.version?.[0] || "0.0";
       const oldVersion = script.metadata.version?.[0] || "0.0";
       // 对比版本大小
@@ -916,7 +923,8 @@ export class ScriptService {
       return { updateAvailable: true, code, metadata };
     } catch (e) {
       logger.error("check update failed", Logger.E(e));
-      return false;
+      // 失败要与「已是最新」区分开：手动检查据此提示失败，批量检查由 allSettled 当作无更新
+      throw e;
     }
   }
 

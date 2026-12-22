@@ -350,3 +350,84 @@ describe("静默更新的域名规则检查", () => {
     expect(install).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("检查更新", () => {
+  const code = (version: string, name = "update-check") =>
+    `// ==UserScript==\n// @name ${name}\n// @namespace tests\n// @version ${version}\n// @match https://example.com/*\n// ==/UserScript==`;
+
+  // 未列出的地址一律 404
+  const serve = (files: Record<string, string>) =>
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const body = files[String(input)];
+      return new Response(body ?? "Not Found", {
+        status: body === undefined ? 404 : 200,
+        headers: { "content-type": "text/plain" },
+      });
+    });
+
+  async function setup(urls: { checkUpdateUrl: string; downloadUrl: string }) {
+    const { service, script, dao } = createServices();
+    await dao.save({ ...script, ...urls, metadata: { ...script.metadata, version: ["1.0"] } });
+    const openPage = vi.spyOn(service, "openUpdatePage").mockResolvedValue(undefined as never);
+    return { check: () => service.requestCheckUpdate(script.uuid), openPage };
+  }
+
+  const derived = {
+    checkUpdateUrl: "https://raw.test/a.meta.js",
+    downloadUrl: "https://raw.test/a.user.js",
+  };
+
+  beforeEach(async () => {
+    messageListenerCount = chromeMock.runtime.messageListener.length;
+    await chrome.storage.local.clear();
+  });
+
+  afterEach(() => {
+    chromeMock.runtime.messageListener.splice(messageListenerCount);
+    vi.restoreAllMocks();
+  });
+
+  it("推算的 meta.js 不存在时应改查安装地址并发现新版本", async () => {
+    const { check, openPage } = await setup(derived);
+    serve({ [derived.downloadUrl]: code("2.0") });
+    expect(await check()).toBe(true);
+    expect(openPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("安装地址的版本未变时应报告没有更新", async () => {
+    const { check } = await setup(derived);
+    serve({ [derived.downloadUrl]: code("1.0") });
+    expect(await check()).toBe(false);
+  });
+
+  it("检查地址无法访问时应报错，而不是当作已是最新", async () => {
+    const { check } = await setup(derived);
+    serve({});
+    await expect(check()).rejects.toThrow("fetch script info failed");
+  });
+
+  it("作者声明的检查地址失败时不应改查其他地址", async () => {
+    const { check } = await setup({ ...derived, checkUpdateUrl: "https://author.test/version.js" });
+    const fetch = serve({ [derived.downloadUrl]: code("2.0") });
+    fetch.mockClear();
+    await expect(check()).rejects.toThrow("fetch script info failed");
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["https://author.test/version.js"]);
+  });
+
+  it("批量检查时单个脚本失败不影响其他脚本的结果", async () => {
+    const { service, script, dao } = createServices();
+    const save = (uuid: string, host: string) =>
+      dao.save({
+        ...script,
+        uuid,
+        checkUpdateUrl: `https://${host}/a.meta.js`,
+        downloadUrl: `https://${host}/a.user.js`,
+        metadata: { ...script.metadata, version: ["1.0"] },
+      });
+    await save("broken", "broken.test");
+    await save("good", "good.test");
+    serve({ "https://good.test/a.meta.js": code("2.0") });
+    const results = await service.checkUpdatesAvailable(["broken", "good"], { MIN_DELAY: 0, MAX_DELAY: 0 });
+    expect(results).toEqual([false, expect.objectContaining({ updateAvailable: true })]);
+  });
+});

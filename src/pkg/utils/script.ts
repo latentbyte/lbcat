@@ -63,6 +63,9 @@ export async function fetchScriptBody(url: string, signal?: AbortSignal): Promis
   return body;
 }
 
+// 未声明 @updateURL/@downloadURL 时，由安装地址推算检查更新用的 meta.js 地址
+export const deriveMetaUrl = (url: string) => url.replace("user.js", "meta.js");
+
 // 通过代码解析出脚本基本信息 (不含数据库查询)
 export function parseScriptFromCode(code: string, origin: string, uuid?: string): Script {
   const metadata = parseMetadata(code);
@@ -96,7 +99,7 @@ export function parseScriptFromCode(code: string, origin: string, uuid?: string)
     [checkUpdateUrl] = metadata.updateurl;
     [downloadUrl] = metadata.downloadurl;
   } else {
-    checkUpdateUrl = origin.replace("user.js", "meta.js");
+    checkUpdateUrl = deriveMetaUrl(origin);
   }
   if (origin.startsWith("http://") || origin.startsWith("https://")) {
     const u = new URL(origin);
