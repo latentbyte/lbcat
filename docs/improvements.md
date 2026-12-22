@@ -3,6 +3,55 @@
 Ranked findings from bounded review-and-improve rounds, newest first. Done items carry their commit; items below
 the cutline carry a recommended action. Read this before a new round so it does not repeat work.
 
+## 2026-12-23: bug round over scripts, sync, backups and the options page
+
+Lens: reproducible user-visible bugs in installing, updating and running scripts, then the options page, sync, backup
+and restore, the copy picker and `bctl`. Starting state measured first: `just check` passed with 0 errors (27 warnings),
+`just test` passed (2778 tests), `just bctl-check` and `just bctl-test` were green.
+
+| # | Finding | Evidence | Impact | Effort | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Changing a script's run-at and re-registering it dropped the override | upstream afe97d81; new runtime cases failed first | medium | s | done 0b3859b5 |
+| 2 | A script with a rule for a browser-internal address (`@exclude chrome://*`) never registered, so it ran nowhere | upstream 80854540; Chromium rejects the pattern with "Invalid scheme"; rules cached by earlier versions are rebuilt | high | s | done 2e5d25bf, dcb0dadf |
+| 3 | Restoring a backup dropped `@require` and `@resource` contents, so scripts whose dependency is offline stayed broken; scripts sharing a dependency also lost each other's claim on it | upstream 9455976f and 7b9c3a42; the link race was found in review and reproduced | high | s | done 7612f18f, 9414627e |
+| 4 | Backup import could attach a dependency to the wrong file | new `backup.test.ts` cases failed first; also present upstream | high | s | done d9b739ca |
+| 5 | Same-named scripts and dependencies overwrote each other inside a backup | new `backup.test.ts` cases failed first; also present upstream | high: silent data loss | s | done d7ab694a |
+| 6 | One unreadable dependency made the whole backup export fail | upstream 89bdb641 | high | s | done 9f9f3c6e |
+| 7 | A failed update check said "latest version", and failure messages read "undefined" | upstream 919ea1ff; the message layer throws plain strings | medium | s | done 69b47872, 38d4be0b |
+| 8 | One failed download stopped the remaining silent updates | new `script.test.ts` case failed first | medium | s | done ce1dcb1d |
+| 9 | A script that lost its last page rule kept running on the old pages | 2 new runtime cases failed first | medium | s | done 000d9b96 |
+| 10 | Removing a script's own exclude, tag or early-start in its settings did not stick | upstream 550c0b17; 3 new cases failed first | medium | s | done 82a2f462 |
+| 11 | The path of an S3 endpoint was dropped, so services such as Supabase could not sync | upstream 44095fee; endpoints that already end with the bucket still work | medium | s | done 03ce650a, d8320ef5 |
+| 12 | Old logs were never cleaned up on the configured schedule | new `log-cleanup.test.ts` case failed first | low | s | done 8ebbe41e |
+| 13 | The copy picker kept tabs checked that were not among the selected web tabs | new `tab-share.test.ts` case failed first | medium | s | done 2ae63ff9 |
+| 14 | `GM_xmlhttpRequest` lost response headers when the reply had no content type | upstream a1bc6b7b | medium | s | done 87a486af |
+| 15 | `GM_download` with an empty URL never reported an error | upstream 125d58b5 | low | s | done 6c8bc29b |
+| 16 | A failed cloud transfer was recorded as synced, so the change was never sent or fetched | 5 new cases failed first; a restored older version is also uploaded rather than replaced | high: silent data loss | s | done 9a748ae3, ea222e29 |
+| 17 | `bctl` saved every script with a non-Latin name as `unnamed.user.js`, overwriting the previous one | new Go test failed first | high for those names | s | done bc1a2809 |
+| 18 | `bctl script push-all --parallel` failed without a reason | new Go test failed first | low-medium | s | done 36009005 |
+| 19 | Pushing a script with `bctl` replaced its source and update address, which stopped updates | 7 new cases failed first | high | s | done d23b42c5 |
+| 20 | The import page reported success for scripts that failed, and could not retry them | new `import/App.test.tsx` cases failed first | medium | s | done a5695a84, d71e48f1 |
+| 21 | An install address with a stray percent sign or non-UTF-8 escape blanked the options page | 4 new cases failed first with "URI malformed" | high | s | done 565afd6e, 19153b7b |
+| 22 | Toggling a subscription in a sorted or filtered list changed another row's switch | new `SubscribeList.test.tsx` case failed first | medium | s | done 19153b7b |
+| 23 | Every successful cloud restore also showed "Import Error undefined"; a failed local export left its button loading | 3 new `Tools.test.tsx` cases failed first | medium | s | done 7cf12769 |
+| 24 | Batch export failures showed nothing, and the batch update check could finish without a message | 2 new `ScriptTable.test.tsx` cases failed first | low-medium | s | done ebfb631e |
+
+Version bump 4.35.130.
+
+Checked and not findings: clearing every page rule in the script settings falls back to the script's own rules on purpose.
+
+Below the cutline (numbering continues from the table, items 25-33):
+
+25. **Permission-adjacent, not fixed here:** upstream afe97d81 also changes a permission check in `gm_api.ts`. Recommended: review that part on its own. Item 4 of 2026-12-14 (batch updates skip the domain rules) is still open too.
+26. Import matches scripts by name and namespace, so restoring a different script with the same name and namespace replaces the installed one. Recommended: decide whether the backup's uuid should win.
+27. `deleteCloudScript` swallows a failed delete, so the script comes back at the next sync. By reading. Recommended: remember pending deletes the way pending uploads are remembered now.
+28. A menu shortcut (`accessKey`) also fires while typing in a text field in the popup, because the listener does not check the target. By reading. Recommended: ignore key presses from input fields.
+29. A subscription script that fails to download is not retried until the subscription's version changes. By reading. Recommended: retry at the next check.
+30. `bctl` saved copies of scripts with the same name but different namespaces still share one file. Recommended: add the namespace when two names collide.
+31. `bctl script get` always prints the source, so `--source` changes nothing. Recommended: print metadata by default, or drop the flag.
+32. The `cleanupTempStorage` alarm is recreated at every service worker start, which resets its 30-minute countdown. By reading. Recommended: create it only when missing.
+33. Upstream changes not taken: 3cb56004, 3f540486 and fc9ae99b (large sync rewrites), 95e64a8e and 4e02a3e4 (`GM_xmlhttpRequest` cookies), 3a584125 (Firefox http requests blocked by CSP). Recommended: merge upstream as its own task.
+
 ## 2026-12-15: fourth improve round over the in-extension agent tools
 
 Lens: bugs and broken functionality in the agent tools and the agent `open_tab` navigation wait. Starting state
