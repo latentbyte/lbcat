@@ -404,3 +404,67 @@ func TestArchiveScriptKeepsNonLatinNamesApart(t *testing.T) {
 		}
 	})
 }
+
+func TestPushAllParallelReportsFailureReason(t *testing.T) {
+	state := testhelper.TempStateDir(t, "push-all-")
+	t.Setenv("XDG_STATE_HOME", state)
+	if err := os.MkdirAll(protocol.StateDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("unix", protocol.SocketPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+				if _, err := protocol.ReadFrame(conn); err != nil {
+					return
+				}
+				if err := protocol.WriteJSON(conn, &protocol.HandshakeAck{Type: protocol.MsgHandshakeAck, ConnID: "cli-qa", Peers: []string{"browser-a", "browser-b"}}); err != nil {
+					return
+				}
+				env, err := protocol.ReadEnvelope(conn)
+				if err != nil {
+					return
+				}
+				_ = protocol.WriteEnvelope(conn, &protocol.Envelope{ID: env.ID, Type: protocol.MsgResponse, Payload: json.RawMessage(`{"error":{"code":"QA","message":"synthetic refusal"}}`)})
+			}()
+		}
+	}()
+	path := filepath.Join(t.TempDir(), "qa.user.js")
+	if err := os.WriteFile(path, []byte("synthetic"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	child := exec.Command(os.Args[0], "-test.run=^TestPushAllParallelProcess$")
+	child.Env = append(os.Environ(), "BROWSER_CONTROL_PUSH_ALL_TEST_FILE="+path)
+	output, _ := child.CombinedOutput()
+	for _, browser := range []string{"browser-a", "browser-b"} {
+		if want := "qa.user.js -> failed on " + browser + ": "; !strings.Contains(string(output), want) {
+			t.Fatalf("missing %q in output:\n%s", want, output)
+		}
+	}
+	if !strings.Contains(string(output), "synthetic refusal") {
+		t.Fatalf("missing failure reason in output:\n%s", output)
+	}
+}
+
+func TestPushAllParallelProcess(t *testing.T) {
+	path := os.Getenv("BROWSER_CONTROL_PUSH_ALL_TEST_FILE")
+	if path == "" {
+		return
+	}
+	if err := scriptPushAllCmd.Flags().Set("parallel", "true"); err != nil {
+		t.Fatal(err)
+	}
+	if err := scriptPushAllCmd.RunE(scriptPushAllCmd, []string{path}); err != nil {
+		t.Fatal(err)
+	}
+}

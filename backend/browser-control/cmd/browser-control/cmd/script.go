@@ -799,6 +799,9 @@ Examples:
 					defer wg.Done()
 					browserClient, err := cli.Connect()
 					if err != nil {
+						if !quiet {
+							fmt.Fprintf(os.Stderr, "%s: connecting failed: %v\n", b, err)
+						}
 						mu.Lock()
 						for _, script := range scripts {
 							results = append(results, pushResult{
@@ -818,6 +821,9 @@ Examples:
 						mu.Lock()
 						results = append(results, result)
 						mu.Unlock()
+						if !result.Success && !quiet {
+							fmt.Fprintf(os.Stderr, "%s -> failed on %s: %s\n", filepath.Base(script), b, result.Error)
+						}
 					}
 				}(browser)
 			}
