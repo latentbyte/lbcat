@@ -14,20 +14,36 @@ export default class BackupExport {
 
   // 导出备份数据
   export(data: BackupData): Promise<void> {
+    const scriptNames = this.uniqueFilenames(data.script.map((item) => item.options!.meta.name));
+    const subscribeNames = this.uniqueFilenames(data.subscribe.map((item) => item.options!.meta.name));
     // 写入脚本备份
     return Promise.all([
-      ...data.script.flatMap((item) => this.writeScript(item)),
-      ...data.subscribe.flatMap((item) => this.writeSubscribe(item)),
+      ...data.script.flatMap((item, i) => this.writeScript(item, scriptNames[i])),
+      ...data.subscribe.flatMap((item, i) => this.writeSubscribe(item, subscribeNames[i])),
     ]).then(() => {
       return;
     });
   }
 
-  writeScript(script: ScriptBackupData): Promise<void>[] {
-    const { name } = script.options!.meta;
-    // 将脚本名中的特殊字符替换为下划线
-    const filename = name.replace(/[\\/\\:*?"<>|]/g, "_");
+  // 将名称中的特殊字符替换为下划线。重名时追加序号，否则后写入的会覆盖先写入的；
+  // 比较时忽略大小写，因为部分网盘与系统的文件名不区分大小写
+  uniqueFilenames(names: string[]): string[] {
+    const filenames = names.map((name) => name.replace(/[\\/\\:*?"<>|]/g, "_"));
+    const originals = new Set(filenames.map((filename) => filename.toLowerCase()));
+    const used = new Set<string>();
+    return filenames.map((filename) => {
+      let unique = filename;
+      for (let i = 2; used.has(unique.toLowerCase()); i += 1) {
+        const candidate = `${filename} (${i})`;
+        // 序号不能占用其他脚本的原名
+        if (!originals.has(candidate.toLowerCase())) unique = candidate;
+      }
+      used.add(unique.toLowerCase());
+      return unique;
+    });
+  }
 
+  writeScript(script: ScriptBackupData, filename: string): Promise<void>[] {
     // 写脚本文件
     const writeCode = script.code;
 
@@ -67,7 +83,7 @@ export default class BackupExport {
   ): Promise<void>[] {
     return resources.flatMap((item) => {
       // md5是tm的导出规则
-      const md5 = md5OfText(`${type}{val.meta.url}`);
+      const md5 = md5OfText(`${type}${item.meta.url}`);
       const writeSource = item.source || base64ToBlob(item.base64);
       const writeMeta = JSON.stringify(item.meta);
       return [
@@ -81,10 +97,7 @@ export default class BackupExport {
     });
   }
 
-  writeSubscribe(subscribe: SubscribeBackupData): Promise<void>[] {
-    const { name } = subscribe.options!.meta;
-    // 将订阅名中的特殊字符替换为下划线
-    const filename = name.replace(/[\\/\\:*?"<>|]/g, "_");
+  writeSubscribe(subscribe: SubscribeBackupData, filename: string): Promise<void>[] {
     const writeSource = subscribe.source;
     const writeOptions = JSON.stringify(subscribe.options);
     return [
