@@ -430,4 +430,34 @@ describe("检查更新", () => {
     const results = await service.checkUpdatesAvailable(["broken", "good"], { MIN_DELAY: 0, MAX_DELAY: 0 });
     expect(results).toEqual([false, expect.objectContaining({ updateAvailable: true })]);
   });
+
+  it("自动静默更新时单个脚本下载失败不应中断其他脚本的更新", { timeout: 10_000 }, async () => {
+    const { service, script, dao, config } = createServices();
+    config.setSilenceUpdateScript(true);
+    config.setCheckScriptUpdateCycle(3600);
+    const files: Record<string, string> = {};
+    for (const [sort, uuid] of ["broken", "good"].entries()) {
+      await dao.save({
+        ...script,
+        uuid,
+        name: uuid,
+        sort,
+        checkUpdateUrl: `https://${uuid}.test/a.meta.js`,
+        downloadUrl: `https://${uuid}.test/a.user.js`,
+        metadata: { ...script.metadata, version: ["1.0"] },
+      });
+      await service.scriptCodeDAO.save({ uuid, code: code("1.0", uuid) });
+      files[`https://${uuid}.test/a.meta.js`] = code("2.0", uuid);
+    }
+    files["https://good.test/a.user.js"] = code("2.0", "good");
+    serve(files);
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms?: number) => {
+      if ((ms ?? 0) < 10_000) queueMicrotask(fn);
+      return 0;
+    }) as never);
+    const install = vi.spyOn(service, "installScript").mockResolvedValue({ update: true } as never);
+    const res = await service.checkScriptUpdate({ checkType: "system" });
+    expect(install.mock.calls.map(([param]) => param.script.name)).toEqual(["good"]);
+    expect(res).toMatchObject({ ok: true });
+  });
 });

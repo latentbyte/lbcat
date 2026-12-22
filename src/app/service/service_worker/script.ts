@@ -1172,13 +1172,18 @@ export class ScriptService {
       const url = entry.script.downloadUrl || entry.script.checkUpdateUrl || "";
       const code = slienceUpdatesNewCode[i];
       const uuid = entry.uuid;
-      const { script } = await prepareScriptByCode(code, url, uuid);
-      console.log("slienceUpdate", script.name);
-      await this.installScript({
-        script,
-        code,
-        upsertBy: "system",
-      });
+      try {
+        const { script } = await prepareScriptByCode(code, url, uuid);
+        console.log("slienceUpdate", script.name);
+        await this.installScript({
+          script,
+          code,
+          upsertBy: "system",
+        });
+      } catch (e) {
+        // 单个脚本下载或安装失败时跳过，不能中断其他脚本的更新，下个周期会再试
+        this.logger.error("silence update failed", { uuid, name: entry.script.name }, Logger.E(e));
+      }
     }
 
     const checkScriptsScores = await Promise.all(
