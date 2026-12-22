@@ -5,7 +5,8 @@ import { randomUUID } from "crypto";
 import type { Script, ScriptRunResource } from "@App/app/repo/scripts";
 import type { CompiledResource } from "@App/app/repo/resource";
 import { SCRIPT_STATUS_DISABLE, SCRIPT_STATUS_ENABLE, SCRIPT_TYPE_NORMAL } from "@App/app/repo/scripts";
-import { getCombinedMeta } from "./utils";
+import type { ValueUpdateDataEncoded } from "../content/types";
+import { buildScriptRunResourceBasic, getCombinedMeta } from "./utils";
 import type { SystemConfig } from "@App/pkg/config/config";
 import type { Group } from "@Packages/message/server";
 import type { ServiceWorkerMessageSend, WindowMessageBody } from "@Packages/message/window_message";
@@ -685,5 +686,64 @@ describe("正则 @include 收不窄的脚本随 pageLoad 下发", () => {
     const list = await runtime.getParticularScriptList({ excludeMatches: [], excludeGlobs: [] });
 
     expect(list).toHaveLength(count);
+  });
+});
+
+describe("设置面板覆写运行时机", () => {
+  beforeEach(async () => {
+    await chrome.storage.local.clear();
+  });
+
+  const createContext = (metadata: Script["metadata"], selfMetadata: Script["selfMetadata"]) => {
+    const script: Script = {
+      uuid: randomUUID(),
+      name: "run-at-override",
+      namespace: "test-namespace",
+      type: SCRIPT_TYPE_NORMAL,
+      status: SCRIPT_STATUS_ENABLE,
+      sort: 0,
+      runStatus: "running",
+      createtime: Date.now(),
+      checktime: Date.now(),
+      metadata: { match: ["https://example.com/*"], ...metadata },
+      selfMetadata,
+    };
+    const scriptService = {
+      buildScriptRunResource: vi.fn(async (s: Script) => ({ ...buildScriptRunResourceBasic(s), code: "// body" })),
+      scriptCodeDAO: { get: vi.fn().mockResolvedValue({ uuid: script.uuid, code: "// body" }) },
+    };
+    const runtime = new RuntimeService(
+      { getBlacklist: vi.fn().mockReturnValue("") } as unknown as SystemConfig,
+      { use: vi.fn().mockReturnThis() } as unknown as Group,
+      {} as ServiceWorkerMessageSend,
+      { group: vi.fn() } as unknown as IMessageQueue,
+      {} as ValueService,
+      scriptService as unknown as ScriptService,
+      { getScriptResourceValue: vi.fn().mockResolvedValue({}) } as unknown as ResourceService,
+      { all: vi.fn().mockResolvedValue([script]) } as unknown as ScriptDAO,
+      new LocalStorageDAO()
+    );
+    return { runtime, script };
+  };
+
+  it.each([
+    ["改为 early-start", {}, { "early-start": [""], "run-at": ["document-start"] }],
+    ["context-menu 改为 document-end", { "run-at": ["context-menu"] }, { "run-at": ["document-end"] }],
+  ])("%s 后，重新注册的代码应与保存设置时一致", async (_name, metadata, selfMetadata) => {
+    const { runtime, script } = createContext(metadata, selfMetadata);
+    const saved = await runtime.buildAndSaveCompiledResourceFromScript(script, true);
+
+    const [registered] = await runtime.getParticularScriptList({ excludeMatches: [], excludeGlobs: [] });
+
+    expect(registered.js).toEqual([{ code: saved!.jsCode }]);
+  });
+
+  it("覆写为 early-start 的脚本在值更新后应重新编译注册", async () => {
+    const { runtime, script } = createContext({}, { "early-start": [""], "run-at": ["document-start"] });
+    const update = vi.spyOn(runtime, "updateResourceOnScriptChange").mockResolvedValue(undefined);
+
+    await runtime.pushValueUpdate(script, { storageName: script.uuid, valueUpdated: true } as ValueUpdateDataEncoded);
+
+    expect(update).toHaveBeenCalledWith(script);
   });
 });
