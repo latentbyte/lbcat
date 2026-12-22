@@ -520,6 +520,8 @@ export class SynchronizeService {
             file: file.script.name,
           });
           skippedOrphanUuids.add(uuid);
+          // 尚未拉取，不能记为已同步，否则之后在本机安装同一脚本会直接覆盖云端
+          delete syncedDigestMap[file.script.name];
           return;
         }
         updateScript.set(uuid, true);

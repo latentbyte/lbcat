@@ -330,6 +330,15 @@ describe.each<DigestType>(["md5", "etag"])("云同步不能用旧代码覆盖新
     });
   });
 
+  it("跳过缺少元数据的云端脚本后，本机恢复同一脚本不应覆盖云端", async () => {
+    cloud.put(USER_JS, code("2.0"));
+    await browser.sync();
+    later();
+    await browser.save(code("1.0"));
+    expect(cloud.code()).toBe(code("2.0"));
+    expect(await browser.code()).toBe(code("1.0"));
+  });
+
   describe("更新后首次同步", () => {
     // 旧版本只留下 file_digest
     const upgradeFromOldVersion = async () => {
