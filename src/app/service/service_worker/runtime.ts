@@ -381,9 +381,8 @@ export class RuntimeService {
     }
     // 安装，启用，或earlyStartScript的value更新
     const ret = await this.buildAndSaveCompiledResourceFromScript(script, true);
-    if (!ret) return;
-    if (ret.compiledResource.deliverOnPageLoad) {
-      // 规则改成收不窄的正则后，之前的预注册必须撤掉，否则代码仍挂在所有页面
+    if (!ret || ret.compiledResource.deliverOnPageLoad) {
+      // 不再有可注册的规则，或规则改成收不窄的正则后，之前的预注册必须撤掉，否则代码仍挂在原来的页面
       await this.unregistryPageScripts([script.uuid]);
       return;
     }
@@ -507,10 +506,7 @@ export class RuntimeService {
       const unregisteyUuids = [] as string[];
       for (const { uuid } of data) {
         unregisteyUuids.push(uuid);
-        this.scriptMatchEnable.clearRules(uuid);
-        this.scriptMatchEnable.clearRules(`${uuid}${ORIGINAL_URLMATCH_SUFFIX}`);
-        this.scriptMatchDisable.clearRules(uuid);
-        this.scriptMatchDisable.clearRules(`${uuid}${ORIGINAL_URLMATCH_SUFFIX}`);
+        this.clearScriptMatchRules(uuid);
       }
       await this.unregistryPageScripts(unregisteyUuids);
     });
@@ -803,10 +799,18 @@ export class RuntimeService {
     const resources = withCode ? scriptRes.resource : await this.resource.getScriptResourceValue(scriptRes);
     const resourceUrls = (script.metadata["require"] || []).map((res) => resources[res]?.url).filter((res) => res);
     const scriptMatchInfo = await this.applyScriptMatchInfo(scriptRes);
-    if (!scriptMatchInfo) return undefined;
+    if (!scriptMatchInfo) {
+      // 已没有任何页面规则：清掉旧规则与旧编译结果，否则 Popup 仍列出它，重启后还会按旧结果注册
+      this.clearScriptMatchRules(script.uuid);
+      await this.compiledResourceDAO.delete(script.uuid);
+      return undefined;
+    }
     // 生效规则一条 inclusion 都不剩（用户把当前站点从匹配中移除后可能如此）时不能注册：
     // 这种规则集转换不出任何 matches，提前返回，免得后面把它当成「matches 为空」记错误。
-    if (!scriptMatchInfo.scriptUrlPatterns.some((rule) => rule.ruleType & RuleTypeBit.INCLUSION)) return undefined;
+    if (!scriptMatchInfo.scriptUrlPatterns.some((rule) => rule.ruleType & RuleTypeBit.INCLUSION)) {
+      await this.compiledResourceDAO.delete(script.uuid);
+      return undefined;
+    }
 
     const { registerScript, deliverOnPageLoad } = getUserScriptRegister(scriptMatchInfo);
 
@@ -822,6 +826,7 @@ export class RuntimeService {
         script: script.name,
         uuid: script.uuid,
       });
+      await this.compiledResourceDAO.delete(script.uuid);
       return undefined;
     }
 
@@ -1555,6 +1560,13 @@ export class RuntimeService {
     return await runScript(this.msgSender, res);
   }
 
+  private clearScriptMatchRules(uuid: string) {
+    for (const scriptMatch of [this.scriptMatchEnable, this.scriptMatchDisable]) {
+      scriptMatch.clearRules(uuid);
+      scriptMatch.clearRules(`${uuid}${ORIGINAL_URLMATCH_SUFFIX}`);
+    }
+  }
+
   scriptMatchEntry(
     scriptRes: ScriptRunResource,
     o: {
@@ -1571,10 +1583,7 @@ export class RuntimeService {
     });
     const uuidOri = `${uuid}${ORIGINAL_URLMATCH_SUFFIX}`;
     // 清理一下老数据
-    this.scriptMatchEnable.clearRules(uuid);
-    this.scriptMatchEnable.clearRules(uuidOri);
-    this.scriptMatchDisable.clearRules(uuid);
-    this.scriptMatchDisable.clearRules(uuidOri);
+    this.clearScriptMatchRules(uuid);
     const scriptMatch = scriptRes.status === SCRIPT_STATUS_ENABLE ? this.scriptMatchEnable : this.scriptMatchDisable;
     // 添加新的数据
     scriptMatch.addRules(uuid, scriptUrlPatterns);

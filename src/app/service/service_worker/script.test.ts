@@ -234,6 +234,24 @@ describe("脚本安装就绪", () => {
     expect(register.mock.calls[0][0][0]).toMatchObject({ matches: ["https://example.com/*"], excludeMatches: [] });
   });
 
+  it.each([
+    { name: "删光 @match", metadata: { grant: ["none"] } },
+    { name: "只剩浏览器不支持的 @match", metadata: { match: ["chrome://extensions/*"], grant: ["none"] } },
+  ])("编辑脚本$name后应撤掉原来的注册与编译结果", async ({ metadata }) => {
+    const { service, runtime, script } = createServices();
+    await runtime.initReady;
+    runtime.isUserScriptsAvailable = true;
+    const url = "https://example.com/page";
+    await service.installScript({ script, code: "console.log('v1')" });
+    expect(await chrome.userScripts.getScripts({ ids: [script.uuid] })).toHaveLength(1);
+    expect(runtime.getPageScriptMatchingResultByUrl(url, true, true).has(script.uuid)).toBe(true);
+
+    await service.installScript({ script: { ...script, metadata }, code: "console.log('v2')" });
+    expect(await chrome.userScripts.getScripts({ ids: [script.uuid] })).toHaveLength(0);
+    expect(runtime.getPageScriptMatchingResultByUrl(url, true, true).has(script.uuid)).toBe(false);
+    expect(await runtime.compiledResourceDAO.get(script.uuid)).toBeUndefined();
+  });
+
   it("后台脚本安装无需注册页面脚本", async () => {
     const { service, runtime, publish, script } = createServices();
     await runtime.initReady;
