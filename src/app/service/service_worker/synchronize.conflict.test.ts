@@ -599,6 +599,23 @@ describe.each<DigestType>(["md5", "etag"])("云同步不能用旧代码覆盖新
     });
   });
 
+  it.each(["同步", "再次保存"])("离线安装的脚本%s时发现冲突，其他设备删除后不应被恢复", async (route) => {
+    cloud.putScript(code("2.0"));
+    later();
+    vi.mocked(browser.service.buildFileSystem).mockRejectedValueOnce(new Error("offline"));
+    await browser.save(code("1.0"));
+    later();
+    if (route === "同步") await browser.sync();
+    else await browser.save(code("1.1"));
+    expect(notify).toHaveBeenCalledTimes(1);
+    later();
+    cloud.files.delete(USER_JS);
+    cloud.put(META_JSON, TOMBSTONE);
+    await browser.sync();
+    expect(cloud.files.has(USER_JS)).toBe(false);
+    expect(await browser.code()).toBeUndefined();
+  });
+
   it("没有同步记录的冲突脚本，其他设备删除后不应被恢复", async () => {
     cloud.putScript(code("2.0"));
     later();

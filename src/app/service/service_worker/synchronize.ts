@@ -499,7 +499,11 @@ export class SynchronizeService {
           (async () => {
             const recordedDigest = fileDigestMap[file.script!.name];
             const action = await this.decideAction(fs, file.script!, script, recordedDigest).catch((e) => {
-              if (e instanceof SyncConflictError) conflictScripts.push(script);
+              if (e instanceof SyncConflictError) {
+                conflictScripts.push(script);
+                // 云端已有该脚本，不再是等待恢复的脚本，否则会撤销其他设备之后的删除
+                if (recordedDigest === PENDING_PUSH_PREFIX) delete fileDigestMap[file.script!.name];
+              }
               throw e;
             });
             if (action === "pull") {
@@ -963,11 +967,14 @@ export class SynchronizeService {
           const name = `${params.script.uuid}.user.js`;
           // 云端没有该脚本时只记录前缀
           const digest = digestMap[name] || "";
-          if (pushedFileDigestMap) {
+          if (e instanceof SyncConflictError && (!digest || digest === PENDING_PUSH_PREFIX)) {
+            // 没有摘要的冲突不能只记前缀，否则其他设备删除后会被当作恢复的脚本重新上传
+            delete digestMap[name];
+            await this.storage.set("file_digest", digestMap);
+          } else if (pushedFileDigestMap) {
             // 已上传，只是没能读取云端摘要
             await this.storage.set("file_digest", { ...digestMap, ...pushedFileDigestMap });
-          } else if (!isPendingPush(digest) && (digest || !(e instanceof SyncConflictError))) {
-            // 没有摘要的冲突不能只记前缀，否则其他设备删除后会被当作恢复的脚本重新上传
+          } else if (!isPendingPush(digest)) {
             digestMap[name] = PENDING_PUSH_PREFIX + digest;
             await this.storage.set("file_digest", digestMap);
           }
