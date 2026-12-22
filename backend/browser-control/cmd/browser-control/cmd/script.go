@@ -32,13 +32,17 @@ func scriptArchiveDir() string {
 	return filepath.Join(data, "browser-control", "user-scripts")
 }
 
-var nonAlphaNum = regexp.MustCompile(`[^a-z0-9]+`)
+var (
+	nonAlphaNum      = regexp.MustCompile(`[^\p{L}\p{M}\p{N}]+`)
+	nonASCIIAlphaNum = regexp.MustCompile(`[^a-z0-9]+`)
+)
 
-// scriptFileName transforms a script name into a filesystem-friendly filename.
+// scriptFileName transforms a script name into a filesystem-friendly filename,
+// replacing each run of separator characters with a dash.
 // "My Cool Script!" -> "my-cool-script.user.js"
-func scriptFileName(name string) string {
+func scriptFileName(name string, separators *regexp.Regexp) string {
 	s := strings.ToLower(strings.TrimSpace(name))
-	s = nonAlphaNum.ReplaceAllString(s, "-")
+	s = separators.ReplaceAllString(s, "-")
 	s = strings.Trim(s, "-")
 	if s == "" {
 		s = "unnamed"
@@ -71,8 +75,12 @@ func saveScriptToArchive(code []byte, name string) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("creating script archive dir: %w", err)
 	}
-	filename := scriptFileName(name)
-	path := filepath.Join(dir, filename)
+	path := filepath.Join(dir, scriptFileName(name, nonAlphaNum))
+	// older versions dropped non-ASCII letters; keep using that file while it still holds this script
+	oldPath := filepath.Join(dir, scriptFileName(name, nonASCIIAlphaNum))
+	if existing, err := os.ReadFile(oldPath); err == nil && parseScriptName(existing) == name {
+		path = oldPath
+	}
 	if existing, err := os.ReadFile(path); err == nil && bytes.Equal(existing, code) {
 		return path, nil
 	}

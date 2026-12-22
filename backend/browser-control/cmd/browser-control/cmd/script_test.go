@@ -357,3 +357,50 @@ func TestFormatScriptStatusFallback(t *testing.T) {
 		t.Fatalf("output = %q", got)
 	}
 }
+
+func TestArchiveScriptKeepsNonLatinNamesApart(t *testing.T) {
+	script := func(name, body string) []byte {
+		return []byte("// ==UserScript==\n// @name " + name + "\n// @namespace test\n// ==/UserScript==\n" + body)
+	}
+	archived := func(t *testing.T, dir string) map[string]string {
+		t.Helper()
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files := map[string]string{}
+		for _, entry := range entries {
+			data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			files[entry.Name()] = string(data)
+		}
+		return files
+	}
+
+	t.Run("非拉丁名称的脚本互不覆盖", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv("BROWSER_CONTROL_SCRIPTS_DIR", dir)
+		first, second := script("百度 助手", "first"), script("谷歌 助手", "second")
+		archiveScript(first)
+		archiveScript(second)
+		want := map[string]string{"百度-助手.user.js": string(first), "谷歌-助手.user.js": string(second)}
+		if got := archived(t, dir); !reflect.DeepEqual(got, want) {
+			t.Fatalf("archive = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("同一脚本继续使用旧文件名", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv("BROWSER_CONTROL_SCRIPTS_DIR", dir)
+		if err := os.WriteFile(filepath.Join(dir, "helper.user.js"), script("百度 Helper", "old"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		updated := script("百度 Helper", "new")
+		archiveScript(updated)
+		if got, want := archived(t, dir), map[string]string{"helper.user.js": string(updated)}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("archive = %q, want %q", got, want)
+		}
+	})
+}
