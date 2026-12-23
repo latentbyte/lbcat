@@ -45,6 +45,7 @@ import { checkScriptHosts, loadDomainRules } from "@App/pkg/browser-control/doma
 import {
   BatchUpdateListActionCode,
   type TBatchUpdateListAction,
+  type TBatchUpdateResult,
   UpdateStatusCode,
   type TBatchUpdateRecord,
 } from "./types";
@@ -958,6 +959,12 @@ export class ScriptService {
     return check.allowed;
   }
 
+  // 批量更新不逐个询问，新版本越过域名规则的脚本必须跳过，留给用户在确认页单独更新
+  private async codeHitsDomainRules(uuid: string, code: string): Promise<boolean> {
+    const { oldScript, script } = await prepareScriptByCode(code, "", uuid);
+    return !(await this.updatedHostsAllowed(oldScript ?? script, script));
+  }
+
   async openUpdateOrInstallPage(
     uuid: string,
     url: string,
@@ -1141,24 +1148,6 @@ export class ScriptService {
       }
     }
 
-    const checkScriptsOldCode = await this.scriptCodeDAO.gets(checkResults.map((entry) => entry.uuid));
-
-    const checkScriptsNewCode = await Promise.all(
-      checkResults.map(async (entry) => {
-        const script = entry.script;
-        const url = script.downloadUrl || script.checkUpdateUrl;
-        try {
-          return url
-            ? url === script.checkUpdateUrl
-              ? (entry.result.code as string)
-              : await fetchScriptBody(url)
-            : "";
-        } catch (_e) {
-          return "";
-        }
-      })
-    );
-
     const slienceUpdatesNewCode = await Promise.all(
       slienceUpdates.map(async (entry) => {
         const script = entry.script;
@@ -1181,7 +1170,13 @@ export class ScriptService {
       const code = slienceUpdatesNewCode[i];
       const uuid = entry.uuid;
       try {
-        const { script } = await prepareScriptByCode(code, url, uuid);
+        const { oldScript, script } = await prepareScriptByCode(code, url, uuid);
+        if (!(await this.updatedHostsAllowed(oldScript ?? entry.script, script))) {
+          // 留在更新列表中，由用户决定；没有下载地址的脚本不会出现在列表中
+          this.logger.info("updated script hits domain rules, skip silence update", { uuid, name: script.name });
+          if (entry.script.downloadUrl) checkResults.push(entry);
+          continue;
+        }
         console.log("slienceUpdate", script.name);
         await this.installScript({
           script,
@@ -1194,6 +1189,24 @@ export class ScriptService {
       }
     }
 
+    const checkScriptsOldCode = await this.scriptCodeDAO.gets(checkResults.map((entry) => entry.uuid));
+
+    const checkScriptsNewCode = await Promise.all(
+      checkResults.map(async (entry) => {
+        const script = entry.script;
+        const url = script.downloadUrl || script.checkUpdateUrl;
+        try {
+          return url
+            ? url === script.checkUpdateUrl
+              ? (entry.result.code as string)
+              : await fetchScriptBody(url)
+            : "";
+        } catch (_e) {
+          return "";
+        }
+      })
+    );
+
     const checkScriptsScores = await Promise.all(
       checkResults.map(async (entry, i) => {
         let oldCode: any = checkScriptsOldCode[i];
@@ -1201,6 +1214,13 @@ export class ScriptService {
         const score = await getSimilarityScore(oldCode, checkScriptsNewCode[i]);
         return +(Math.floor(score * 1000) / 1000);
       })
+    );
+
+    const hitsDomainRules = await Promise.all(
+      checkResults.map(({ uuid }, i) =>
+        // 下载失败或无法解析的代码不会被安装
+        this.codeHitsDomainRules(uuid, checkScriptsNewCode[i]).catch(() => false)
+      )
     );
 
     const currentSites: ScriptSite = (await this.localStorageDAO.getValue<ScriptSite>("sites")) || ({} as ScriptSite);
@@ -1230,6 +1250,7 @@ export class ScriptService {
         script: script,
         sites: currentSites[script.uuid] || ([] as string[]),
         withNewConnect: entry.withNewConnect,
+        hitsDomainRules: hitsDomainRules[i],
       } as TBatchUpdateRecord;
     });
 
@@ -1454,7 +1475,7 @@ export class ScriptService {
     this.mq.publish<any>("msgUpdatePageOpened", {});
   }
 
-  async batchUpdateListAction(action: TBatchUpdateListAction) {
+  async batchUpdateListAction(action: TBatchUpdateListAction): Promise<TBatchUpdateResult[] | undefined> {
     if (action.actionCode === BatchUpdateListActionCode.IGNORE) {
       const map = new Map();
       await Promise.allSettled(
@@ -1488,11 +1509,17 @@ export class ScriptService {
           data.set(entry.uuid, entry);
         }
       }
-      const res = [];
+      const res: TBatchUpdateResult[] = [];
       const updated = new Set();
       for (const uuid of set) {
         const entry = data.get(uuid);
         try {
+          // 检查更新后规则可能已改变，以更新时的规则为准
+          if (entry?.checkUpdate && (await this.codeHitsDomainRules(uuid, entry.newCode))) {
+            entry.hitsDomainRules = true;
+            res.push({ uuid, success: false, hitsDomainRules: true });
+            continue;
+          }
           await this.installByCode({ uuid, code: entry?.newCode, upsertBy: "user" });
           res.push({
             uuid,

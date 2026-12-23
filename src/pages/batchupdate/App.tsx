@@ -7,7 +7,7 @@ import {
 } from "../store/features/script";
 
 import type { CollapseProps } from "@arco-design/web-react";
-import { Collapse, Card, Link, Divider, Grid, Tooltip, Typography, Tag, Space } from "@arco-design/web-react";
+import { Collapse, Card, Link, Message, Divider, Grid, Tooltip, Typography, Tag, Space } from "@arco-design/web-react";
 import { useTranslation } from "react-i18next";
 import {
   BatchUpdateListActionCode,
@@ -150,10 +150,12 @@ function App() {
     if (!uuid) return;
     setTimeClose(-1); // 用户操作，不再倒数，等用户按完用户自行关
     setIsDoingTask(true);
-    await requestBatchUpdateListAction({
+    const results = await requestBatchUpdateListAction({
       actionCode: BatchUpdateListActionCode.UPDATE,
       actionPayload: [{ uuid }],
     });
+    // 单独更新被域名规则跳过的脚本时，打开确认页由用户决定
+    if (results?.[0]?.hitsDomainRules) await requestOpenUpdatePageByUUID(uuid);
     setIsDoingTask(false);
   };
 
@@ -182,10 +184,12 @@ function App() {
     const targetUUIDs = targets.map((entry) => entry.uuid);
     setTimeClose(-1); // 用户操作，不再倒数，等用户按完用户自行关
     setIsDoingTask(true);
-    await requestBatchUpdateListAction({
+    const results = await requestBatchUpdateListAction({
       actionCode: BatchUpdateListActionCode.UPDATE,
       actionPayload: targetUUIDs.map((uuid) => ({ uuid })),
     });
+    const skipped = results?.filter((result) => result.hitsDomainRules).length;
+    if (skipped) Message.warning(t("updatepage.domain_rules_skipped", { skipped }));
     setIsDoingTask(false);
   };
 
@@ -341,6 +345,11 @@ function App() {
                       </Tooltip>
                     ) : (
                       <></>
+                    )}
+                    {item.hitsDomainRules && (
+                      <Tooltip mini content={t("updatepage.tooltip_domain_rules")}>
+                        <Tag color="red">{t("updatepage.tag_domain_rules")}</Tag>
+                      </Tooltip>
                     )}
                   </Space>
                 </Card>

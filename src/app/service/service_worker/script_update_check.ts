@@ -80,6 +80,7 @@ class ScriptUpdateCheck {
                 script: entry.script,
                 sites: entry.sites,
                 withNewConnect: entry.withNewConnect,
+                hitsDomainRules: entry.hitsDomainRules,
               };
             }
             return {

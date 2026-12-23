@@ -2,7 +2,7 @@ import type { Script, ScriptCode, ScriptRunResource, TClientPageLoadInfo } from 
 import { type Resource } from "@App/app/repo/resource";
 import { type Subscribe } from "@App/app/repo/subscribe";
 import { type Permission } from "@App/app/repo/permission";
-import type { InstallSource, ScriptMenu, ScriptMenuItem, TBatchUpdateListAction } from "./types";
+import type { InstallSource, ScriptMenu, ScriptMenuItem, TBatchUpdateListAction, TBatchUpdateResult } from "./types";
 import { Client } from "@Packages/message/client";
 import type { MessageSend } from "@Packages/message/types";
 import type PermissionVerify from "./permission_verify";
@@ -135,8 +135,8 @@ export class ScriptClient extends Client {
     return this.do<void>("sendUpdatePageOpened");
   }
 
-  async batchUpdateListAction(action: TBatchUpdateListAction): Promise<any> {
-    return this.do<any>("batchUpdateListAction", action);
+  async batchUpdateListAction(action: TBatchUpdateListAction): Promise<TBatchUpdateResult[] | undefined> {
+    return this.do<TBatchUpdateResult[]>("batchUpdateListAction", action);
   }
 
   async openUpdatePageByUUID(uuid: string) {

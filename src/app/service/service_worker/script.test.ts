@@ -17,6 +17,7 @@ import { Server } from "@Packages/message/server";
 import chromeMock from "@Packages/chrome-extension-mock";
 import { saveDomainRules } from "@App/pkg/browser-control/domain-policy";
 import { ScriptService } from "./script";
+import { BatchUpdateListActionCode } from "./types";
 import { getCombinedMeta } from "./utils";
 import { RuntimeService } from "./runtime";
 import { ResourceService } from "./resource";
@@ -521,5 +522,84 @@ describe("检查更新", () => {
     const res = await service.checkScriptUpdate({ checkType: "system" });
     expect(install.mock.calls.map(([param]) => param.script.name)).toEqual(["good"]);
     expect(res).toMatchObject({ ok: true });
+  });
+
+  describe("批量更新的域名规则检查", { timeout: 10_000 }, () => {
+    const newCode = (uuid: string, host: string) =>
+      `// ==UserScript==\n// @name ${uuid}\n// @namespace tests\n// @version 2.0\n// @match https://${host}/*\n// ==/UserScript==`;
+    const hosts = { blocked: "blocked.test", allowed: "other.test" };
+
+    async function setupBatch(silent: boolean) {
+      const { service, script, dao, config } = createServices();
+      config.setSilenceUpdateScript(silent);
+      config.setCheckScriptUpdateCycle(3600);
+      await saveDomainRules({ mode: "blocklist", rules: ["blocked.test"] });
+      const files: Record<string, string> = {};
+      for (const [sort, [uuid, host]] of Object.entries(hosts).entries()) {
+        const url = `https://${uuid}.scripts.test/a.user.js`;
+        await dao.save({
+          ...script,
+          uuid,
+          name: uuid,
+          sort,
+          checkUpdateUrl: url,
+          downloadUrl: url,
+          metadata: { ...script.metadata, version: ["1.0"] },
+        });
+        await service.scriptCodeDAO.save({ uuid, code: code("1.0", uuid) });
+        files[url] = newCode(uuid, host);
+      }
+      serve(files);
+      vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms?: number) => {
+        if ((ms ?? 0) < 10_000) queueMicrotask(fn);
+        return 0;
+      }) as never);
+      const install = vi.spyOn(service, "installScript").mockResolvedValue({ update: true } as never);
+      const listed = async () => {
+        const { chunk } = await service.getBatchUpdateRecordLite(0);
+        return JSON.parse(chunk).list.map((entry: { uuid: string; hitsDomainRules: boolean }) => [
+          entry.uuid,
+          entry.hitsDomainRules,
+        ]);
+      };
+      return { service, install, listed, installed: () => install.mock.calls.map(([param]) => param.script.name) };
+    }
+
+    it("自动静默更新应跳过新版本越过规则的脚本，并留在更新列表中", async () => {
+      const { service, installed, listed } = await setupBatch(true);
+      await service.checkScriptUpdate({ checkType: "system" });
+      expect(installed()).toEqual(["allowed"]);
+      expect(await listed()).toEqual([["blocked", true]]);
+    });
+
+    it("全部更新应跳过越过规则的脚本并报告原因", async () => {
+      const { service, installed, listed } = await setupBatch(false);
+      await service.checkScriptUpdate({ checkType: "user" });
+      expect(await listed()).toEqual([
+        ["blocked", true],
+        ["allowed", false],
+      ]);
+      const res = await service.batchUpdateListAction({
+        actionCode: BatchUpdateListActionCode.UPDATE,
+        actionPayload: [{ uuid: "blocked" }, { uuid: "allowed" }],
+      });
+      expect(res).toEqual([
+        { uuid: "blocked", success: false, hitsDomainRules: true },
+        { uuid: "allowed", success: true },
+      ]);
+      expect(installed()).toEqual(["allowed"]);
+      expect(await listed()).toEqual([["blocked", true]]);
+    });
+
+    it("检查更新后才加入的规则也应生效", async () => {
+      const { service, installed } = await setupBatch(false);
+      await service.checkScriptUpdate({ checkType: "user" });
+      await saveDomainRules({ mode: "blocklist", rules: ["other.test"] });
+      await service.batchUpdateListAction({
+        actionCode: BatchUpdateListActionCode.UPDATE,
+        actionPayload: [{ uuid: "blocked" }, { uuid: "allowed" }],
+      });
+      expect(installed()).toEqual(["blocked"]);
+    });
   });
 });

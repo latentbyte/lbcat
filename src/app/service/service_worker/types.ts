@@ -213,6 +213,7 @@ export type TBatchUpdateRecord =
       codeSimilarity?: undefined;
       sites?: undefined;
       withNewConnect?: undefined;
+      hitsDomainRules?: undefined;
     }
   | {
       uuid: string;
@@ -227,6 +228,7 @@ export type TBatchUpdateRecord =
       codeSimilarity: number;
       sites: string[];
       withNewConnect: boolean;
+      hitsDomainRules: boolean; // 新版本可访问域名规则不允许的网站
     };
 
 /** 批量更新记录对象 */
@@ -262,5 +264,8 @@ export type TBatchUpdateListAction =
         ignoreVersion: string;
       }[];
     };
+
+/** 批量更新单个脚本的结果；hitsDomainRules 表示因域名规则而跳过 */
+export type TBatchUpdateResult = { uuid: string; success: boolean; hitsDomainRules?: boolean };
 
 export type TPopupScript = { tabId: number; uuids: string[] };
