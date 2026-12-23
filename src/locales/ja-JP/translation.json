@@ -814,7 +814,7 @@
     "reset_done": "リセットしました",
     "retry": "再試行",
     "install_hint": "macOS で次のコマンドを実行し、ブラウザーを再起動してください:",
-    "install_hint_linux": "Linux では Homebrew で次のコマンドを実行し、ブラウザーを再起動してください。デスクトップ通知は macOS のみ対応です:",
+    "install_hint_linux": "デスクトップ通知は macOS と Linux に対応しています（Linux では notify-send が必要です）。Linux では Homebrew で次のコマンドを実行し、ブラウザーを再起動してください:",
     "cli_outdated": "LBcat CLI {{version}} は、この拡張機能に必要なバージョンより古いです。次のコマンドで更新してください:",
     "cli_version_unknown": "LBcat CLI がバージョンを報告しませんでした。この拡張機能に必要なバージョンより古い可能性があります。次のコマンドで更新してください:",
     "domain_rules": {

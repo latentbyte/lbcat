@@ -50,7 +50,8 @@ class Lbcat < Formula
       s += <<~EOS
 
         browser-control install registers the native host for the Chromium and Firefox
-        browsers it finds. Desktop notifications are macOS only for now.
+        browsers it finds. Desktop notifications need notify-send (on Debian or Ubuntu,
+        the libnotify-bin package).
       EOS
     end
     s

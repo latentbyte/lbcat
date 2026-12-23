@@ -814,7 +814,7 @@
     "reset_done": "Zurückgesetzt",
     "retry": "Erneut versuchen",
     "install_hint": "Unter macOS ausführen, dann den Browser neu starten:",
-    "install_hint_linux": "Unter Linux mit Homebrew ausführen, dann den Browser neu starten. Desktop-Benachrichtigungen gibt es nur unter macOS:",
+    "install_hint_linux": "Desktop-Benachrichtigungen funktionieren unter macOS und Linux; Linux benötigt notify-send. Unter Linux mit Homebrew ausführen, dann den Browser neu starten:",
     "cli_outdated": "LBcat CLI {{version}} ist älter, als diese Erweiterung benötigt. Zum Aktualisieren ausführen:",
     "cli_version_unknown": "Die LBcat CLI hat keine Version gemeldet und ist wahrscheinlich älter, als diese Erweiterung benötigt. Zum Aktualisieren ausführen:",
     "domain_rules": {

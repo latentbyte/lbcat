@@ -17,7 +17,7 @@ LBcat 是一個瀏覽器擴充功能,加上一個名為 `bctl` 的本機命令�
 
 LBcat 是 [ScriptCat](https://github.com/scriptscat/scriptcat) 的分支,因此它同時是一個完整的、相容 Tampermonkey 的使用者腳本管理器。這三件事都需要本機程式與擴充功能之間的原生橋接,上游 ScriptCat 並未包含這部分,所以我們自行加入,並發布自己簽署的建置。
 
-狀態:免費開源。已在 macOS 上測試。Linux 理論上可用:工具可以從原始碼建置與安裝,但我們尚未在 Linux 上測試過,桌面通知目前僅支援 macOS。暫不支援 Windows。
+狀態:免費開源。已在 macOS 上測試。Linux 理論上可用:工具可以從原始碼建置與安裝,桌面通知透過 `notify-send` 傳送,但我們尚未在 Linux 桌面上測試過。暫不支援 Windows。
 
 ## 為什麼用它
 
@@ -54,7 +54,7 @@ brew install latentbyte/tap/lbcat
 browser-control install
 ```
 
-第一個指令安裝 `browser-control`(也連結為 `bctl`)、`browser-control-daemon` 和 `lbcat-shim`。第二個指令為它找到的每個瀏覽器註冊 Native Messaging 宿主。完成後請重新啟動瀏覽器。桌面通知(包括點擊核准代理視窗請求)僅支援 macOS。
+第一個指令安裝 `browser-control`(也連結為 `bctl`)、`browser-control-daemon` 和 `lbcat-shim`。第二個指令為它找到的每個瀏覽器註冊 Native Messaging 宿主。完成後請重新啟動瀏覽器。桌面通知(包括點擊核准代理視窗請求)支援 macOS 和 Linux。在 Linux 上需要 `notify-send`,點擊操作需要 0.7.9 或更新版本。
 
 Chromium 瀏覽器信任 LBcat 的 Chrome 線上應用程式商店 ID。使用未封裝的建置時,請傳入 `chrome://extensions` 中顯示的 ID:`browser-control install --extension-id <id>`。
 
@@ -64,7 +64,8 @@ Chromium 瀏覽器信任 LBcat 的 Chrome 線上應用程式商店 ID。使用�
 git clone https://github.com/latentbyte/lbcat
 cd lbcat
 just browser-control-install
-brew install terminal-notifier   # 僅限 macOS:點擊即可核准的通知
+brew install terminal-notifier       # macOS:桌面通知
+sudo apt install libnotify-bin       # Debian 或 Ubuntu:桌面通知(notify-send)
 ```
 
 ## 快速開始

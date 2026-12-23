@@ -57,7 +57,7 @@ describe("设置页浏览器控制状态卡片", () => {
     render(<BrowserControlStatusCard />);
 
     expect(await screen.findByText(/On Linux with Homebrew/)).toBeInTheDocument();
-    expect(screen.getByText(/notifications are macOS only/)).toBeInTheDocument();
+    expect(screen.getByText(/notifications work on macOS and Linux/)).toBeInTheDocument();
     expect(screen.getByText(INSTALL_COMMAND)).toBeInTheDocument();
   });
 

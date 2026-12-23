@@ -17,7 +17,7 @@ LBcat は、ブラウザー拡張機能と、`bctl` という小さなローカ�
 
 LBcat は [ScriptCat](https://github.com/scriptscat/scriptcat) のフォークで、Tampermonkey 互換のユーザースクリプトマネージャーとしてもそのまま使えます。この 3 つにはローカルプログラムと拡張機能をつなぐネイティブブリッジが必要ですが、上流の ScriptCat には含まれていません。そのため私たちが追加し、署名済みビルドを独自に配布しています。
 
-状況：無料のオープンソースです。macOS で動作確認しています。Linux でも動くはずで、ソースからビルドとインストールはできますが、まだ Linux では検証しておらず、デスクトップ通知は今のところ macOS のみです。Windows は未対応です。
+状況：無料のオープンソースです。macOS で動作確認しています。Linux でも動くはずで、ソースからビルドとインストールができ、デスクトップ通知は `notify-send` で送信しますが、Linux デスクトップではまだ検証していません。Windows は未対応です。
 
 ## 特長
 
@@ -54,7 +54,7 @@ brew install latentbyte/tap/lbcat
 browser-control install
 ```
 
-1 つ目のコマンドで `browser-control`（`bctl` としてもリンクされます）、`browser-control-daemon`、`lbcat-shim` をインストールします。2 つ目のコマンドは、見つかったすべてのブラウザーに Native Messaging ホストを登録します。その後、ブラウザーを再起動してください。デスクトップ通知（クリックで承認するエージェントウィンドウの要求を含む）は macOS のみ対応です。
+1 つ目のコマンドで `browser-control`（`bctl` としてもリンクされます）、`browser-control-daemon`、`lbcat-shim` をインストールします。2 つ目のコマンドは、見つかったすべてのブラウザーに Native Messaging ホストを登録します。その後、ブラウザーを再起動してください。デスクトップ通知（クリックで承認するエージェントウィンドウの要求を含む）は macOS と Linux に対応しています。Linux では `notify-send` が必要で、クリック操作にはバージョン 0.7.9 以降が必要です。
 
 Chromium 系ブラウザーは LBcat の Chrome ウェブストア ID を信頼します。パッケージ化されていないビルドでは、`chrome://extensions` に表示される ID を渡します：`browser-control install --extension-id <id>`。
 
@@ -64,7 +64,8 @@ Linux または macOS でソースからビルドする場合は、Go 1.25 以�
 git clone https://github.com/latentbyte/lbcat
 cd lbcat
 just browser-control-install
-brew install terminal-notifier   # macOS のみ：クリックで承認する通知
+brew install terminal-notifier       # macOS：デスクトップ通知
+sudo apt install libnotify-bin       # Debian / Ubuntu：デスクトップ通知（notify-send）
 ```
 
 ## クイックスタート

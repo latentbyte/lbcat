@@ -22,8 +22,8 @@ userscript manager. All three jobs need a native bridge between a local program 
 ScriptCat does not include, so we added it and ship our own signed build.
 
 Status: free and open source. Tested on macOS. Linux should work: the tools install with Homebrew or build from
-source there, but we have not tested them on Linux yet, and desktop notifications are macOS-only for now. There is no
-Windows support yet.
+source there, and desktop notifications work through `notify-send`, but we have not tested any of this on a Linux
+desktop yet. There is no Windows support yet.
 
 ## Why use it
 
@@ -68,7 +68,7 @@ browser-control install
 The first command installs `browser-control` (also linked as `bctl`), `browser-control-daemon`, and `lbcat-shim`. The
 second registers the Native Messaging host for every browser it finds. Restart the browser afterwards, then run
 `browser-control doctor` to check each piece of the setup. Desktop notifications, including click-to-approve agent
-window requests, are macOS only.
+window requests, work on macOS and Linux. On Linux they need `notify-send`, and clicks need version 0.7.9 or newer.
 
 Chromium browsers trust the LBcat Chrome Web Store ID. For an unpacked build, pass its ID from `chrome://extensions`:
 `browser-control install --extension-id <id>`.
@@ -80,7 +80,8 @@ This puts the tools in `~/.local/bin` (add it to your `PATH`) and registers the 
 git clone https://github.com/latentbyte/lbcat
 cd lbcat
 just browser-control-install
-brew install terminal-notifier   # macOS only: click-to-approve notifications
+brew install terminal-notifier       # macOS: desktop notifications
+sudo apt install libnotify-bin       # Debian or Ubuntu: desktop notifications (notify-send)
 ```
 
 ## Allow user scripts
