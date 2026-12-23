@@ -416,6 +416,84 @@ describe.each<DigestType>(["md5", "etag"])("云同步不能用旧代码覆盖新
       expect(await browser.enabled()).toBe(false);
     });
 
+    // 冲突期间另一台设备删除了脚本
+    const deletedElsewhere = async () => {
+      await conflicted();
+      cloud.files.delete(USER_JS);
+      cloud.put(META_JSON, TOMBSTONE);
+      for (let i = 0; i < 2; i++) {
+        await browser.sync();
+        browser.restart();
+      }
+      expect(await browser.code()).toBe(code("3.0"));
+      expect(cloud.files.has(USER_JS)).toBe(false);
+      expect(notify).toHaveBeenCalledTimes(1);
+      const conflicts = await browser.service.getConflicts();
+      expect(conflicts).toEqual([{ uuid: UUID, name: "Conflict", localCode: code("3.0") }]);
+      return conflicts[0];
+    };
+
+    it("冲突期间其他设备删除脚本，保留本机时应重新上传", async () => {
+      const conflict = await deletedElsewhere();
+      expect(await browser.service.resolveConflict({ ...conflict, keep: "local" })).toBe("resolved");
+      await browser.sync();
+      expect(cloud.code()).toBe(code("3.0"));
+      expect(await browser.code()).toBe(code("3.0"));
+    });
+
+    it("冲突期间其他设备删除脚本，保留云端时才删除本机脚本", async () => {
+      const conflict = await deletedElsewhere();
+      expect(await browser.service.resolveConflict({ ...conflict, keep: "cloud" })).toBe("resolved");
+      await browser.sync();
+      expect(await browser.code()).toBeUndefined();
+      expect(cloud.files.has(USER_JS)).toBe(false);
+    });
+
+    it("冲突期间在本机删除脚本，不应删除云端的修改", async () => {
+      await conflicted();
+      await browser.remove();
+      expect(cloud.code()).toBe(code("2.0"));
+      await browser.sync();
+      expect(await browser.code()).toBe(code("2.0"));
+      await browser.remove();
+      expect(cloud.files.has(USER_JS)).toBe(false);
+    });
+
+    it("手动改为一致后冲突应结束，之后的删除照常同步", async () => {
+      await conflicted();
+      await browser.save(code("2.0"));
+      await browser.remove();
+      expect(cloud.files.has(USER_JS)).toBe(false);
+    });
+
+    it("一个云端脚本读取失败时，仍应列出其他冲突", async () => {
+      await conflicted();
+      cloud.put("other.user.js", "cloud");
+      await browser.write(code("1.0"), now, "other");
+      await (browser.service as any).storage.set("notified_conflicts", [UUID, "other"]);
+      const open = cloud.mocks.open.getMockImplementation()!;
+      cloud.mocks.open.mockImplementation(async (file) => {
+        if (file.name === "other.user.js") throw new Error("network");
+        return open(file);
+      });
+      expect(await browser.service.getConflicts()).toEqual([
+        expect.objectContaining({ uuid: UUID, cloudCode: code("2.0") }),
+        expect.objectContaining({ uuid: "other", error: expect.stringContaining("network") }),
+      ]);
+    });
+
+    it("首次拉取期间本机装上同一脚本，不应被云端覆盖", async () => {
+      cloud.putScript(code("2.0"));
+      const open = cloud.mocks.open.getMockImplementation()!;
+      cloud.mocks.open.mockImplementation(async (file) => {
+        if (file.name === META_JSON) await browser.write(code("9.0"));
+        return open(file);
+      });
+      await browser.sync();
+      expect(await browser.code()).toBe(code("9.0"));
+      expect(cloud.code()).toBe(code("2.0"));
+    });
+
     it("点击冲突通知应打开设置页", async () => {
       await conflicted();
       expect(await cacheInstance.get("notification:id:options")).toEqual({ url: "/src/options.html#/setting" });
@@ -817,7 +895,7 @@ describe.each<DigestType>(["md5", "etag"])("云同步不能用旧代码覆盖新
     expect(cloud.code()).toBe(code("1.0"));
   });
 
-  it.each(["同步", "再次保存"])("离线安装的脚本%s时发现冲突，其他设备删除后不应被恢复", async (route) => {
+  it.each(["同步", "再次保存"])("离线安装的脚本%s时发现冲突，其他设备删除后不应自动恢复到云端", async (route) => {
     cloud.putScript(code("2.0"));
     later();
     vi.mocked(browser.service.buildFileSystem).mockRejectedValueOnce(new Error("offline"));
@@ -831,10 +909,10 @@ describe.each<DigestType>(["md5", "etag"])("云同步不能用旧代码覆盖新
     cloud.put(META_JSON, TOMBSTONE);
     await browser.sync();
     expect(cloud.files.has(USER_JS)).toBe(false);
-    expect(await browser.code()).toBeUndefined();
+    expect(await browser.code()).toBe(code(route === "同步" ? "1.0" : "1.1"));
   });
 
-  it("没有同步记录的冲突脚本，其他设备删除后不应被恢复", async () => {
+  it("没有同步记录的冲突脚本，其他设备删除后不应自动恢复到云端", async () => {
     cloud.putScript(code("2.0"));
     later();
     await browser.save(code("1.0"));
@@ -844,7 +922,7 @@ describe.each<DigestType>(["md5", "etag"])("云同步不能用旧代码覆盖新
     cloud.put(META_JSON, TOMBSTONE);
     await browser.sync();
     expect(cloud.files.has(USER_JS)).toBe(false);
-    expect(await browser.code()).toBeUndefined();
+    expect(await browser.code()).toBe(code("1.0"));
   });
 
   it("冲突期间偶尔下载失败，不应重复通知", async () => {

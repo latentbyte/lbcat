@@ -595,6 +595,9 @@
   "error_grant_conflict": "@grant に 'none' と GM API の両方が指定されています",
   "error_metadata_line_duplicated": "メタデータ内に重複した宣言があります。",
   "sync_conflicts": {
+    "cloud_deleted": "クラウド版は別のデバイスで削除されました。",
+    "delete_local": "ローカルでも削除",
+    "confirm_delete": "ローカルのスクリプトを削除します。元に戻せません。",
     "title": "スクリプト同期の競合",
     "description": "次のスクリプトはローカルとクラウドの両方で変更されています。どちらを残すか選択するまで、どちらも上書きされません。",
     "cloud_updated": "クラウド版の保存日時：{{time}}",

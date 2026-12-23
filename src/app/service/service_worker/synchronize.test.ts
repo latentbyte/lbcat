@@ -219,6 +219,7 @@ console.log("ok");`
       {} as any,
       {
         scriptCodeDAO: {},
+        get: vi.fn().mockResolvedValue(undefined),
       } as any
     );
 

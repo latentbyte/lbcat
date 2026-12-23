@@ -595,6 +595,9 @@
   "error_grant_conflict": "@grant 同时声明了 none 和 GM API",
   "error_metadata_line_duplicated": "Metadata 中有重复的声明。",
   "sync_conflicts": {
+    "cloud_deleted": "云端版本已在其他设备上删除。",
+    "delete_local": "同时删除本地脚本",
+    "confirm_delete": "这将删除本地脚本，且无法恢复。",
     "title": "脚本同步冲突",
     "description": "以下脚本在本地和云端都有修改。在你选择保留哪一份之前，两份都不会被覆盖。",
     "cloud_updated": "云端版本保存于 {{time}}",

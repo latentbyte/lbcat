@@ -86,8 +86,9 @@ export type SyncConflict = {
   uuid: string;
   name: string;
   localCode: string;
-  cloudCode: string;
-  cloudUpdatetime: number;
+  cloudCode?: string; // 其他设备已删除云端脚本时没有
+  cloudUpdatetime?: number;
+  error?: string; // 云端代码读取失败，暂时不能选择
 };
 
 export type ResolveSyncConflictParams = Pick<SyncConflict, "uuid" | "localCode" | "cloudCode"> & {
@@ -461,6 +462,7 @@ export class SynchronizeService {
     };
     const updateScript: Map<string, boolean> = new Map();
     const conflictScripts: Script[] = [];
+    const conflictUuids = await this.getNotifiedConflicts();
     // 记录被跳过的孤儿云端脚本（仅 .user.js 无 .meta.json）
     // 避免本机回写 scriptcat-sync.json 时丢失对应 uuid 的云端 status
     const skippedOrphanUuids = new Set<string>();
@@ -482,6 +484,11 @@ export class SynchronizeService {
               // 只有前缀的标记表示脚本在删除标记之后才恢复、尚未上传成功，不能再次删除
               const isPendingRestore = fileDigestMap[`${uuid}.user.js`] === PENDING_PUSH_PREFIX;
               if (metaObj.isDeleted && !isPendingRestore) {
+                // 冲突尚未解决，删除本机代码前也要由用户选择
+                if (conflictUuids.includes(uuid)) {
+                  conflictScripts.push(script);
+                  throw new SyncConflictError(`cloud script deleted during conflict: ${uuid}`);
+                }
                 // 删除脚本
                 await this.script.deleteScript(script.uuid, "sync");
                 await this.setSyncedCode(script.uuid, undefined);
@@ -758,6 +765,15 @@ export class SynchronizeService {
     return ((await this.storage.get("notified_conflicts")) as string[] | undefined) || [];
   }
 
+  private async clearConflict(uuid: string) {
+    const notified = await this.getNotifiedConflicts();
+    if (!notified.includes(uuid)) return;
+    await this.storage.set(
+      "notified_conflicts",
+      notified.filter((item) => item !== uuid)
+    );
+  }
+
   // 读取冲突脚本在本机与云端的两份代码，供用户比较；没有冲突时不访问云端
   async getConflicts(): Promise<SyncConflict[]> {
     const config = await this.systemConfig.getCloudSync();
@@ -772,11 +788,18 @@ export class SynchronizeService {
           const file = list.find((file) => file.name === `${uuid}.user.js`);
           const script = await this.scriptDAO.get(uuid);
           const local = await this.scriptCodeDAO.get(uuid);
-          // 其中一边已删除，留给下次同步处理
-          if (!file || !script || !local) return undefined;
-          const cloudCode = (await (await fs.open(file)).read("string")) as string;
-          if (cloudCode === local.code) return undefined;
-          return { uuid, name: i18nName(script), localCode: local.code, cloudCode, cloudUpdatetime: file.updatetime };
+          if (!script || !local) return undefined;
+          const conflict = { uuid, name: i18nName(script), localCode: local.code };
+          if (!file) return conflict;
+          try {
+            const cloudCode = (await (await fs.open(file)).read("string")) as string;
+            if (cloudCode === local.code) return undefined;
+            return { ...conflict, cloudCode, cloudUpdatetime: file.updatetime };
+          } catch (e) {
+            // 一个脚本读取失败时，其他冲突仍可处理
+            this.logger.error("read conflict script error", Logger.E(e), { uuid });
+            return { ...conflict, error: String(e) };
+          }
         })
       );
       return conflicts.filter((conflict) => conflict !== undefined);
@@ -799,23 +822,24 @@ export class SynchronizeService {
       await this.checkCloudChanged(config);
       const file = list.find((file) => file.name === `${uuid}.user.js`);
       const meta = list.find((file) => file.name === `${uuid}.meta.json`);
-      if (!file || (await (await fs.open(file)).read("string")) !== cloudCode) return "changed";
+      const currentCloudCode = file && (await (await fs.open(file)).read("string"));
+      if (currentCloudCode !== cloudCode) return "changed";
       const status = (await this.readCloudStatus(fs, list))[uuid];
       const script = await this.scriptDAO.get(uuid);
       if (!script || (await this.scriptCodeDAO.get(uuid))?.code !== localCode) return "changed";
       if (keep === "local") {
         const pushed = await this.pushScript(fs, script);
         await this.updateFileDigest(fs, pushed, await this.getSavedFileDigest());
+      } else if (!file || cloudCode === undefined) {
+        // 其他设备已删除，保留云端即删除本机脚本
+        await this.script.deleteScript(uuid, "sync");
+        await this.setSyncedCode(uuid, undefined);
       } else {
         await this.pullScript(fs, { script: file, meta }, status, script, { localCode, cloudCode });
         const synced = { ...(await this.getSavedFileDigest()), [file.name]: file.digest };
         await this.updateFileDigest(fs, {}, synced);
       }
-      const notified = await this.getNotifiedConflicts();
-      await this.storage.set(
-        "notified_conflicts",
-        notified.filter((item) => item !== uuid)
-      );
+      await this.clearConflict(uuid);
       return "resolved";
     });
   }
@@ -948,7 +972,7 @@ export class SynchronizeService {
     file: Pick<SyncFiles, "script"> & Partial<SyncFiles>,
     status: ScriptcatSyncStatus | undefined,
     existingScript?: Script,
-    confirmed?: Pick<SyncConflict, "localCode" | "cloudCode"> // 用户比较过的两份代码，本机代码不再是 localCode 时中止
+    confirmed?: Required<Pick<SyncConflict, "localCode" | "cloudCode">> // 用户比较过的两份代码，本机代码不再是 localCode 时中止
   ) {
     const logger = this.logger.with({
       uuid: existingScript?.uuid || "",
@@ -985,7 +1009,12 @@ export class SynchronizeService {
           script.status = status.enable ? SCRIPT_STATUS_ENABLE : SCRIPT_STATUS_DISABLE;
         }
       }
-      if (existingScript && (await this.scriptCodeDAO.get(existingScript.uuid))?.code !== localCode) {
+      // 下载期间本机可能修改了脚本，或恢复备份装上了同一脚本
+      if (
+        existingScript
+          ? (await this.scriptCodeDAO.get(existingScript.uuid))?.code !== localCode
+          : await this.scriptDAO.get(script.uuid)
+      ) {
         throw new Error("local code changed while pulling");
       }
       await this.script.installScript({
@@ -1062,6 +1091,7 @@ export class SynchronizeService {
           }
           pushedFileDigestMap = await this.pushScript(fs, params.script);
           await this.updateFileDigest(fs, pushedFileDigestMap, await this.getSavedFileDigest());
+          await this.clearConflict(params.script.uuid);
         } catch (e) {
           // 上传失败时标记为待上传，否则下次同步会认为云端无变动而跳过，本机的修改再也不会上传
           const digestMap = await this.getSavedFileDigest();
@@ -1100,7 +1130,14 @@ export class SynchronizeService {
     if (config.enable) {
       stackAsyncTask(SYNC_SERVICE_TASK_KEY, async () => {
         const fs = await this.buildFileSystem(config);
+        const conflictUuids = await this.getNotifiedConflicts();
         for (const { uuid } of items) {
+          if (conflictUuids.includes(uuid)) {
+            // 用户只删除了本机代码；云端还有未合并的修改，下次同步时装回
+            await this.setSyncedCode(uuid, undefined);
+            await this.clearConflict(uuid);
+            continue;
+          }
           await this.deleteCloudScript(fs, uuid, config.syncDelete);
         }
         await this.updateFileDigest(fs, {}, await this.getSavedFileDigest());

@@ -595,6 +595,9 @@
   "error_grant_conflict": "@grant 同時宣告了 none 與 GM API",
   "error_metadata_line_duplicated": "Metadata 裡有重複的宣告。",
   "sync_conflicts": {
+    "cloud_deleted": "雲端版本已在其他裝置上刪除。",
+    "delete_local": "同時刪除本機腳本",
+    "confirm_delete": "這將刪除本機腳本，且無法復原。",
     "title": "腳本同步衝突",
     "description": "以下腳本在本機與雲端都有修改。在你選擇保留哪一份之前，兩份都不會被覆蓋。",
     "cloud_updated": "雲端版本儲存於 {{time}}",

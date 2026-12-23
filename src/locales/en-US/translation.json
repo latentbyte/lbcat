@@ -595,6 +595,9 @@
   "error_grant_conflict": "@grant declares both 'none' and GM API",
   "error_metadata_line_duplicated": "There are duplicate declarations in the metadata.",
   "sync_conflicts": {
+    "cloud_deleted": "The cloud copy was deleted on another device.",
+    "delete_local": "Delete it here too",
+    "confirm_delete": "This deletes the script from this device. It cannot be recovered.",
     "title": "Script Sync Conflicts",
     "description": "These scripts were changed both on this device and in the cloud. Neither copy is replaced until you choose which one to keep.",
     "cloud_updated": "Cloud copy saved {{time}}",

@@ -595,6 +595,9 @@
   "error_grant_conflict": "@grant deklariert sowohl 'none' als auch GM API",
   "error_metadata_line_duplicated": "In den Metadaten befinden sich doppelte Deklarationen.",
   "sync_conflicts": {
+    "cloud_deleted": "Die Cloud-Version wurde auf einem anderen Gerät gelöscht.",
+    "delete_local": "Auch lokal löschen",
+    "confirm_delete": "Das lokale Skript wird gelöscht und kann nicht wiederhergestellt werden.",
     "title": "Konflikte bei der Skript-Synchronisation",
     "description": "Diese Skripte wurden sowohl lokal als auch in der Cloud geändert. Keine Version wird ersetzt, bis Sie auswählen, welche Sie behalten möchten.",
     "cloud_updated": "Cloud-Version gespeichert: {{time}}",

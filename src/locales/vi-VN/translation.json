@@ -595,6 +595,9 @@
   "error_grant_conflict": "@grant khai báo đồng thời 'none' và GM API",
   "error_metadata_line_duplicated": "Có các khai báo trùng lặp trong metadata.",
   "sync_conflicts": {
+    "cloud_deleted": "Bản trên đám mây đã bị xóa trên một thiết bị khác.",
+    "delete_local": "Xóa cả ở đây",
+    "confirm_delete": "Thao tác này xóa script khỏi thiết bị này và không thể khôi phục.",
     "title": "Xung đột đồng bộ script",
     "description": "Các script này đã được sửa cả trên thiết bị này và trên đám mây. Không bản nào bị thay thế cho đến khi bạn chọn bản muốn giữ.",
     "cloud_updated": "Bản trên đám mây được lưu lúc {{time}}",

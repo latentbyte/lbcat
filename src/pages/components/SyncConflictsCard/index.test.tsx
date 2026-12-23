@@ -57,6 +57,32 @@ describe("设置页同步冲突卡片", () => {
     });
   });
 
+  it("云端已删除时可以选择删除本机脚本", async () => {
+    vi.mocked(synchronizeClient.getConflicts).mockResolvedValue([
+      { uuid: "u1", name: "Demo", localCode: "local code" },
+    ]);
+    const { findByRole, queryByRole } = render(<SyncConflictsCard />);
+    fireEvent.click(await findByRole("button", { name: "Delete it here too" }));
+    expect(queryByRole("button", { name: "Compare" })).toBeNull();
+    fireEvent.click(await findByRole("button", { name: "确定" }));
+    await waitFor(() =>
+      expect(synchronizeClient.resolveConflict).toHaveBeenCalledWith({
+        uuid: "u1",
+        keep: "cloud",
+        localCode: "local code",
+      })
+    );
+  });
+
+  it("读取失败的冲突不提供选择", async () => {
+    vi.mocked(synchronizeClient.getConflicts).mockResolvedValue([
+      { uuid: "u1", name: "Demo", localCode: "local code", error: "network" },
+    ]);
+    const { findByText, queryByRole } = render(<SyncConflictsCard />);
+    expect(await findByText(/network/)).toBeInTheDocument();
+    expect(queryByRole("button")).toBeNull();
+  });
+
   it("查看后又有变化时提示并重新读取两份代码", async () => {
     vi.mocked(synchronizeClient.resolveConflict).mockResolvedValue("changed");
     const { findByRole, findByText } = render(<SyncConflictsCard />);
