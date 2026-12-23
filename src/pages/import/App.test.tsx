@@ -6,6 +6,8 @@ import { cacheInstance } from "@App/app/cache";
 import { parseBackupZipFile } from "@App/pkg/backup/utils";
 import type { ScriptData } from "@App/pkg/backup/struct";
 import { scriptClient, synchronizeClient } from "../store/features/script";
+import { prepareScriptByCode } from "@App/pkg/utils/script";
+import { ScriptCodeDAO, ScriptDAO } from "@App/app/repo/scripts";
 import App from "./App";
 
 vi.mock("@App/pkg/utils/jszip-x", () => ({ loadAsyncJSZip: vi.fn() }));
@@ -14,8 +16,11 @@ vi.mock("@App/pkg/backup/utils", () => ({ parseBackupZipFile: vi.fn() }));
 const validCode =
   "// ==UserScript==\n// @name restored\n// @namespace t\n// @version 1\n// @match https://a.test/*\n// @require https://gone.test/lib.js\n// ==/UserScript==";
 
-const importBackup = async (...codes: string[]) => {
-  const script = (codes.length ? codes : [validCode]).map((code) => ({
+const importBackup = async (...codes: string[]) =>
+  importEntries((codes.length ? codes : [validCode]).map((code) => ({ code })));
+
+const importEntries = async (entries: { code: string; uuid?: string }[]) => {
+  const script = entries.map(({ code, uuid }) => ({
     code,
     requires: [
       {
@@ -27,7 +32,11 @@ const importBackup = async (...codes: string[]) => {
     requiresCss: [],
     resources: [],
     storage: { ts: 1, data: {} },
-    options: { options: {}, settings: { enabled: true, position: 1 }, meta: { name: "restored", modified: 1 } },
+    options: {
+      options: {},
+      settings: { enabled: true, position: 1 },
+      meta: { name: "restored", modified: 1, sc_uuid: uuid },
+    },
   })) as unknown as ScriptData[];
   vi.mocked(parseBackupZipFile).mockResolvedValue({ script, subscribe: [] });
   vi.spyOn(cacheInstance, "get").mockResolvedValue({ filename: "backup.zip", url: "blob:backup" });
@@ -124,5 +133,46 @@ describe("导入备份", { timeout: 10_000 }, () => {
     await importBackup();
     await waitFor(() => expect(success).toHaveBeenCalledWith("Import Successful"));
     expect(error).not.toHaveBeenCalled();
+  });
+
+  describe("匹配已安装的脚本", () => {
+    // 导入页使用缓存读取，需写入同一缓存
+    const dao = new ScriptDAO();
+    dao.enableCache();
+    const install = async (uuid: string) => {
+      const { script } = await prepareScriptByCode(validCode, "", uuid);
+      await dao.save(script);
+      await new ScriptCodeDAO().save({ uuid, code: validCode });
+    };
+    afterEach(() => dao.delete("a"));
+    const restore = async (...uuids: (string | undefined)[]) => {
+      vi.spyOn(synchronizeClient, "importResources").mockResolvedValue(undefined as never);
+      const install = vi.spyOn(scriptClient, "install").mockResolvedValue({} as never);
+      await importEntries(uuids.map((uuid) => ({ code: validCode, uuid })));
+      await waitFor(() => expect(install).toHaveBeenCalledTimes(uuids.length));
+      return install.mock.calls.map(([param]) => param.script.uuid);
+    };
+
+    it("备份中的同名脚本应各自按备份 ID 匹配，未安装的不应覆盖已安装的", async () => {
+      await install("a");
+      expect((await restore("a", "b")).sort()).toEqual(["a", "b"]);
+    });
+
+    it("备份 ID 未安装的脚本排在前面时，也不应占用其他脚本的 ID", async () => {
+      await install("a");
+      expect((await restore("b", "a")).sort()).toEqual(["a", "b"]);
+    });
+
+    it("备份 ID 未安装时，应按名称更新已安装的脚本", async () => {
+      await install("a");
+      expect(await restore("b")).toEqual(["a"]);
+    });
+
+    it("没有备份 ID 的同名脚本不应写入同一个已安装的脚本", async () => {
+      await install("a");
+      const uuids = await restore(undefined, undefined);
+      expect(uuids).toContain("a");
+      expect(new Set(uuids).size).toBe(2);
+    });
   });
 });

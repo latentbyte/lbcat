@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"; // 导入react-i18next的useTran
 import { loadAsyncJSZip } from "@App/pkg/utils/jszip-x";
 import type { ScriptOptions, ScriptData, SubscribeData } from "@App/pkg/backup/struct";
 import { prepareScriptByCode } from "@App/pkg/utils/script";
+import { matchInstalledScripts } from "./match";
 import { SCRIPT_STATUS_DISABLE, SCRIPT_STATUS_ENABLE, ScriptDAO } from "@App/app/repo/scripts";
 import { cacheInstance } from "@App/app/cache";
 import { CACHE_KEY_IMPORT_FILE } from "@App/app/cache_key";
@@ -109,16 +110,18 @@ function App() {
       const scriptDAO = new ScriptDAO();
       scriptDAO.enableCache();
 
+      const uuids = matchInstalledScripts(backDataScript, await scriptDAO.all());
+
       // setScripts(backDataScript);
       // 获取各个脚本现在已经存在的信息
       await Promise.all(
-        backDataScript.map(async (item) => {
+        backDataScript.map(async (item, index) => {
           try {
             const prepareScript = await prepareScriptByCode(
               item.code,
               item.options?.meta.file_url || "",
-              item.options?.meta.sc_uuid || undefined,
-              true,
+              uuids[index],
+              false,
               scriptDAO
             );
             item.script = prepareScript;
