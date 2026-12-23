@@ -594,11 +594,26 @@
   "error_subscribe_name_required": "Subscription name is required",
   "error_grant_conflict": "@grant declares both 'none' and GM API",
   "error_metadata_line_duplicated": "There are duplicate declarations in the metadata.",
+  "sync_conflicts": {
+    "title": "Script Sync Conflicts",
+    "description": "These scripts were changed both on this device and in the cloud. Neither copy is replaced until you choose which one to keep.",
+    "cloud_updated": "Cloud copy saved {{time}}",
+    "compare": "Compare",
+    "hide": "Hide comparison",
+    "legend": "Removed lines are only in the cloud copy. Added lines are only on this device.",
+    "keep_local": "Keep this device's copy",
+    "keep_cloud": "Keep the cloud copy",
+    "confirm_local": "This replaces the cloud copy, and your other devices will receive this one. The cloud copy cannot be recovered.",
+    "confirm_cloud": "This replaces the copy on this device. It cannot be recovered.",
+    "resolved": "Saved your choice for {{name}}",
+    "changed": "One of the copies changed after you opened this page. Nothing was replaced. Compare them again.",
+    "load_failed": "Could not read the script sync conflicts"
+  },
   "notification": {
     "script_sync_delete": "Sync Script Delete",
     "script_sync_delete_desc": "Script {{scriptName}} has been deleted",
     "script_sync_conflict": "Script sync conflict",
-    "script_sync_conflict_desc": "These scripts were changed both here and in the cloud: {{scriptNames}}. Both versions were kept and their code is not syncing. Make the code the same on each device to resume.",
+    "script_sync_conflict_desc": "These scripts were changed both here and in the cloud: {{scriptNames}}. Both versions were kept and their code is not syncing. Choose which copy to keep in Settings.",
     "subscribe_update": "Subscribe {{subscribeName}} has been updated",
     "subscribe_update_desc": "New scripts: {{newScripts}}\nDeleted scripts: {{deletedScripts}}"
   },

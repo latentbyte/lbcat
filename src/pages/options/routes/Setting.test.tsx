@@ -37,6 +37,7 @@ vi.mock("@Packages/filesystem/factory", () => ({ default: {} }));
 vi.mock("@App/pages/components/RuntimeSetting", () => ({ default: () => null }));
 vi.mock("@App/pages/components/BrowserControlStatusCard", () => ({ default: () => null }));
 vi.mock("@App/pages/components/DomainRulesCard", () => ({ default: () => null }));
+vi.mock("@App/pages/components/SyncConflictsCard", () => ({ default: () => null }));
 vi.mock("@App/pages/components/FileSystemParams", () => ({
   default: ({ children }: { children?: unknown }) => children ?? null,
 }));

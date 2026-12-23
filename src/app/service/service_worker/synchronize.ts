@@ -81,6 +81,21 @@ type SyncedCode = {
   uploading: { [uuid: string]: string | undefined }; // 本机同步过或正在上传的代码（可有多个，逗号分隔），云端仍是它时可以继续上传
 };
 
+// 等待用户选择的冲突；code 用于比较，选择时一并传回以确认两份代码都没有再变化
+export type SyncConflict = {
+  uuid: string;
+  name: string;
+  localCode: string;
+  cloudCode: string;
+  cloudUpdatetime: number;
+};
+
+export type ResolveSyncConflictParams = Pick<SyncConflict, "uuid" | "localCode" | "cloudCode"> & {
+  keep: "local" | "cloud";
+};
+
+export type ResolveSyncConflictResult = "resolved" | "changed";
+
 // 本机与云端都改过代码，不能自动决定保留哪一个
 class SyncConflictError extends Error {}
 
@@ -416,20 +431,13 @@ export class SynchronizeService {
 
     const localScripts = new Map(scriptMap);
 
-    // 判断文件系统是否有脚本猫同步文件
-    const file = list.find((file) => file.name === "scriptcat-sync.json");
     const scriptcatSync = {
       version: ExtVersion,
       status: {
         scripts: {},
       },
     } as ScriptcatSync;
-    let cloudStatus: ScriptcatSync["status"]["scripts"] = {};
-    if (file) {
-      // 如果有,则读取文件内容
-      const cloudScriptCatSync = JSON.parse(await fs.open(file).then((f) => f.read("string"))) as ScriptcatSync;
-      cloudStatus = cloudScriptCatSync.status.scripts;
-    }
+    const cloudStatus = await this.readCloudStatus(fs, list);
 
     // 对比脚本列表和文件列表,进行同步
     const result: Promise<FileDigestMap | void>[] = [];
@@ -631,6 +639,14 @@ export class SynchronizeService {
     return;
   }
 
+  // 读取脚本猫同步文件中各脚本的状态，没有该文件时为空
+  private async readCloudStatus(fs: FileSystem, list: FileInfo[]): Promise<ScriptcatSync["status"]["scripts"]> {
+    const file = list.find((file) => file.name === "scriptcat-sync.json");
+    if (!file) return {};
+    const cloudScriptCatSync = JSON.parse(await fs.open(file).then((f) => f.read("string"))) as ScriptcatSync;
+    return cloudScriptCatSync.status.scripts;
+  }
+
   private async getSavedFileDigest(): Promise<FileDigestMap> {
     return ((await this.storage.get("file_digest")) as FileDigestMap) || {};
   }
@@ -737,17 +753,85 @@ export class SynchronizeService {
     throw new SyncConflictError(`both local and cloud code changed: ${script.uuid}`);
   }
 
+  // 已通知过的冲突，解决前一直保留
+  private async getNotifiedConflicts(): Promise<string[]> {
+    return ((await this.storage.get("notified_conflicts")) as string[] | undefined) || [];
+  }
+
+  // 读取冲突脚本在本机与云端的两份代码，供用户比较；没有冲突时不访问云端
+  async getConflicts(): Promise<SyncConflict[]> {
+    const config = await this.systemConfig.getCloudSync();
+    if (!config.enable) return [];
+    return stackAsyncTask(SYNC_SERVICE_TASK_KEY, async () => {
+      const uuids = await this.getNotifiedConflicts();
+      if (!uuids.length) return [];
+      const fs = await this.buildFileSystem(config);
+      const list = await fs.list();
+      const conflicts = await Promise.all(
+        uuids.map(async (uuid): Promise<SyncConflict | undefined> => {
+          const file = list.find((file) => file.name === `${uuid}.user.js`);
+          const script = await this.scriptDAO.get(uuid);
+          const local = await this.scriptCodeDAO.get(uuid);
+          // 其中一边已删除，留给下次同步处理
+          if (!file || !script || !local) return undefined;
+          const cloudCode = (await (await fs.open(file)).read("string")) as string;
+          if (cloudCode === local.code) return undefined;
+          return { uuid, name: i18nName(script), localCode: local.code, cloudCode, cloudUpdatetime: file.updatetime };
+        })
+      );
+      return conflicts.filter((conflict) => conflict !== undefined);
+    });
+  }
+
+  // 按用户的选择保留一份代码并覆盖另一份
+  // 任意一份在用户查看之后又有变化时不做任何修改并返回 changed，由用户重新比较
+  async resolveConflict({
+    uuid,
+    keep,
+    localCode,
+    cloudCode,
+  }: ResolveSyncConflictParams): Promise<ResolveSyncConflictResult> {
+    const config = await this.systemConfig.getCloudSync();
+    if (!config.enable) return "changed";
+    return stackAsyncTask(SYNC_SERVICE_TASK_KEY, async () => {
+      const fs = await this.buildFileSystem(config);
+      const list = await fs.list();
+      await this.checkCloudChanged(config);
+      const file = list.find((file) => file.name === `${uuid}.user.js`);
+      const meta = list.find((file) => file.name === `${uuid}.meta.json`);
+      if (!file || (await (await fs.open(file)).read("string")) !== cloudCode) return "changed";
+      const status = (await this.readCloudStatus(fs, list))[uuid];
+      const script = await this.scriptDAO.get(uuid);
+      if (!script || (await this.scriptCodeDAO.get(uuid))?.code !== localCode) return "changed";
+      if (keep === "local") {
+        const pushed = await this.pushScript(fs, script);
+        await this.updateFileDigest(fs, pushed, await this.getSavedFileDigest());
+      } else {
+        await this.pullScript(fs, { script: file, meta }, status, script, { localCode, cloudCode });
+        const synced = { ...(await this.getSavedFileDigest()), [file.name]: file.digest };
+        await this.updateFileDigest(fs, {}, synced);
+      }
+      const notified = await this.getNotifiedConflicts();
+      await this.storage.set(
+        "notified_conflicts",
+        notified.filter((item) => item !== uuid)
+      );
+      return "resolved";
+    });
+  }
+
   // 同一脚本持续冲突时只通知一次；keepNotified 决定不在 scripts 中的已通知记录是否保留
   private async notifyConflicts(
     scripts: Pick<Script, "uuid" | "name">[],
     keepNotified: (uuid: string) => boolean = () => true
   ) {
-    const notified = ((await this.storage.get("notified_conflicts")) as string[] | undefined) || [];
+    const notified = await this.getNotifiedConflicts();
     const added = scripts.filter(({ uuid }) => !notified.includes(uuid));
     if (added.length) {
       InfoNotification(
         i18n.t("notification.script_sync_conflict"),
-        i18n.t("notification.script_sync_conflict_desc", { scriptNames: added.map(({ name }) => name).join(", ") })
+        i18n.t("notification.script_sync_conflict_desc", { scriptNames: added.map(({ name }) => name).join(", ") }),
+        { url: "/src/options.html#/setting" }
       );
     }
     const kept = notified.filter((uuid) => scripts.some((script) => script.uuid === uuid) || keepNotified(uuid));
@@ -863,7 +947,8 @@ export class SynchronizeService {
     fs: FileSystem,
     file: Pick<SyncFiles, "script"> & Partial<SyncFiles>,
     status: ScriptcatSyncStatus | undefined,
-    existingScript?: Script
+    existingScript?: Script,
+    confirmed?: Pick<SyncConflict, "localCode" | "cloudCode"> // 用户比较过的两份代码，本机代码不再是 localCode 时中止
   ) {
     const logger = this.logger.with({
       uuid: existingScript?.uuid || "",
@@ -871,10 +956,10 @@ export class SynchronizeService {
       file: file.script.name,
     });
     try {
-      const localCode = existingScript && (await this.scriptCodeDAO.get(existingScript.uuid))?.code;
+      const localCode =
+        confirmed?.localCode ?? (existingScript && (await this.scriptCodeDAO.get(existingScript.uuid))?.code);
       // 读取代码文件
-      const r = await fs.open(file.script);
-      const code = (await r.read("string")) as string;
+      const code = confirmed?.cloudCode ?? ((await (await fs.open(file.script)).read("string")) as string);
       // 读取meta文件，本机已有脚本时允许缺失（其他设备可能尚未上传完成）
       let metaObj: Partial<SyncMeta> = {};
       if (file.meta) {
@@ -1029,6 +1114,8 @@ export class SynchronizeService {
     this.group.on("export", this.requestExport.bind(this));
     this.group.on("backupToCloud", this.backupToCloud.bind(this));
     this.group.on("importResources", this.importResources.bind(this));
+    this.group.on("getConflicts", this.getConflicts.bind(this));
+    this.group.on("resolveConflict", this.resolveConflict.bind(this));
     // this.group.on("import", this.openImportWindow.bind(this));
     // 监听脚本变化, 进行同步
     this.mq.subscribe<TInstallScript>("installScript", this.scriptInstall.bind(this));

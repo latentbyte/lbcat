@@ -5,6 +5,7 @@ import { type Permission } from "@App/app/repo/permission";
 import type { InstallSource, ScriptMenu, ScriptMenuItem, TBatchUpdateListAction, TBatchUpdateResult } from "./types";
 import { Client } from "@Packages/message/client";
 import type { MessageSend } from "@Packages/message/types";
+import type { ResolveSyncConflictParams, ResolveSyncConflictResult, SyncConflict } from "./synchronize";
 import type PermissionVerify from "./permission_verify";
 import { type UserConfirm } from "./permission_verify";
 import { type FileSystemType } from "@Packages/filesystem/factory";
@@ -297,6 +298,14 @@ export class SynchronizeClient extends Client {
     requiresCss: ResourceBackup[]
   ) {
     return this.do("importResources", { uuid, requires, resources, requiresCss });
+  }
+
+  getConflicts() {
+    return this.doThrow<SyncConflict[]>("getConflicts");
+  }
+
+  resolveConflict(params: ResolveSyncConflictParams) {
+    return this.doThrow<ResolveSyncConflictResult>("resolveConflict", params);
   }
 }
 

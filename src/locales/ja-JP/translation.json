@@ -594,11 +594,26 @@
   "error_subscribe_name_required": "サブスクライブ名は必須です",
   "error_grant_conflict": "@grant に 'none' と GM API の両方が指定されています",
   "error_metadata_line_duplicated": "メタデータ内に重複した宣言があります。",
+  "sync_conflicts": {
+    "title": "スクリプト同期の競合",
+    "description": "次のスクリプトはローカルとクラウドの両方で変更されています。どちらを残すか選択するまで、どちらも上書きされません。",
+    "cloud_updated": "クラウド版の保存日時：{{time}}",
+    "compare": "比較",
+    "hide": "比較を閉じる",
+    "legend": "削除された行はクラウド版のみ、追加された行はローカル版のみにあります。",
+    "keep_local": "ローカル版を残す",
+    "keep_cloud": "クラウド版を残す",
+    "confirm_local": "クラウド版を上書きし、他のデバイスにもローカル版が反映されます。クラウド版は元に戻せません。",
+    "confirm_cloud": "ローカル版を上書きします。元に戻せません。",
+    "resolved": "{{name}} の選択を保存しました",
+    "changed": "このページを開いた後に一方が変更されました。何も上書きしていません。もう一度比較してください。",
+    "load_failed": "スクリプト同期の競合を読み込めませんでした"
+  },
   "notification": {
     "script_sync_delete": "スクリプトの削除状態を同期",
     "script_sync_delete_desc": "スクリプト {{scriptName}} が削除されました",
     "script_sync_conflict": "スクリプト同期の競合",
-    "script_sync_conflict_desc": "次のスクリプトはローカルとクラウドの両方で変更されています：{{scriptNames}}。両方のバージョンを保持し、コードの同期を停止しました。再開するには、各デバイスのコードを同じ内容にしてください。",
+    "script_sync_conflict_desc": "次のスクリプトはローカルとクラウドの両方で変更されています：{{scriptNames}}。両方のバージョンを保持し、コードの同期を停止しました。設定で残すバージョンを選択してください。",
     "subscribe_update": "サブスクリプション {{subscribeName}} が更新されました",
     "subscribe_update_desc": "新しいスクリプト: {{newScripts}}\n削除されたスクリプト: {{deletedScripts}}"
   },

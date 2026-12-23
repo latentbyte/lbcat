@@ -594,11 +594,26 @@
   "error_subscribe_name_required": "Tên đăng ký là bắt buộc",
   "error_grant_conflict": "@grant khai báo đồng thời 'none' và GM API",
   "error_metadata_line_duplicated": "Có các khai báo trùng lặp trong metadata.",
+  "sync_conflicts": {
+    "title": "Xung đột đồng bộ script",
+    "description": "Các script này đã được sửa cả trên thiết bị này và trên đám mây. Không bản nào bị thay thế cho đến khi bạn chọn bản muốn giữ.",
+    "cloud_updated": "Bản trên đám mây được lưu lúc {{time}}",
+    "compare": "So sánh",
+    "hide": "Ẩn so sánh",
+    "legend": "Các dòng bị xóa chỉ có trong bản trên đám mây. Các dòng được thêm chỉ có trên thiết bị này.",
+    "keep_local": "Giữ bản trên thiết bị này",
+    "keep_cloud": "Giữ bản trên đám mây",
+    "confirm_local": "Thao tác này thay thế bản trên đám mây và các thiết bị khác của bạn sẽ nhận bản này. Không thể khôi phục bản trên đám mây.",
+    "confirm_cloud": "Thao tác này thay thế bản trên thiết bị này và không thể khôi phục.",
+    "resolved": "Đã lưu lựa chọn cho {{name}}",
+    "changed": "Một trong hai bản đã thay đổi sau khi bạn mở trang này. Chưa có gì bị thay thế. Hãy so sánh lại.",
+    "load_failed": "Không thể đọc các xung đột đồng bộ script"
+  },
   "notification": {
     "script_sync_delete": "Đồng bộ xóa script",
     "script_sync_delete_desc": "Script {{scriptName}} đã bị xóa",
     "script_sync_conflict": "Xung đột đồng bộ script",
-    "script_sync_conflict_desc": "Các script sau đã được sửa cả trên thiết bị này và trên đám mây: {{scriptNames}}. Cả hai phiên bản đều được giữ lại và việc đồng bộ mã tạm dừng. Hãy làm cho mã giống nhau trên các thiết bị để tiếp tục đồng bộ.",
+    "script_sync_conflict_desc": "Các script sau đã được sửa cả trên thiết bị này và trên đám mây: {{scriptNames}}. Cả hai phiên bản đều được giữ lại và việc đồng bộ mã tạm dừng. Hãy chọn bản muốn giữ trong Cài đặt.",
     "subscribe_update": "Đăng ký {{subscribeName}} đã được cập nhật",
     "subscribe_update_desc": "Script mới: {{newScripts}}\nScript đã xóa: {{deletedScripts}}"
   },

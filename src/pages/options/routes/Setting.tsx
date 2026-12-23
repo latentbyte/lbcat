@@ -6,6 +6,7 @@ import prettierPluginEstree from "prettier/plugins/estree";
 import RuntimeSetting from "@App/pages/components/RuntimeSetting";
 import BrowserControlStatusCard from "@App/pages/components/BrowserControlStatusCard";
 import DomainRulesCard from "@App/pages/components/DomainRulesCard";
+import SyncConflictsCard from "@App/pages/components/SyncConflictsCard";
 import UsageCard from "@App/pages/components/UsageCard";
 import i18n from "i18next";
 import { useTranslation } from "react-i18next";
@@ -142,6 +143,8 @@ function Setting() {
           <span className="tw-text-xs tw-ml-6 tw-flex-shrink-0">{t("select_interface_language")}</span>
         </div>
       </Card>
+
+      <SyncConflictsCard />
 
       {/* 脚本同步 */}
       <Card className="sync" title={t("script_sync")} bordered={false}>

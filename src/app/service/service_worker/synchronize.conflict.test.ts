@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { initTestEnv } from "@Tests/utils";
 import type FileSystem from "@Packages/filesystem/filesystem";
 import type { CloudSyncConfig } from "@App/pkg/config/config";
+import { cacheInstance } from "@App/app/cache";
 import { type Script, ScriptDAO } from "@App/app/repo/scripts";
 import { LocalStorageDAO } from "@App/app/repo/localStorage";
 import { stackAsyncTask } from "@App/pkg/utils/async_queue";
@@ -328,6 +329,96 @@ describe.each<DigestType>(["md5", "etag"])("云同步不能用旧代码覆盖新
       await browser.sync();
       expect(cloud.code()).toBe(code("2.0"));
       expect(await browser.code()).toBe(code("3.0"));
+    });
+  });
+
+  describe("用户选择保留哪一份", () => {
+    // 两边都改过代码并已发现冲突
+    const conflicted = async () => {
+      await syncedThenCloudUpdated();
+      await browser.save(code("3.0"));
+      later();
+    };
+
+    it("应列出两边的代码，选择前两份都不变", async () => {
+      await conflicted();
+      expect(await browser.service.getConflicts()).toEqual([
+        expect.objectContaining({ uuid: UUID, name: "Conflict", localCode: code("3.0"), cloudCode: code("2.0") }),
+      ]);
+      expect(cloud.code()).toBe(code("2.0"));
+      expect(await browser.code()).toBe(code("3.0"));
+    });
+
+    it("没有冲突时不应访问云端", async () => {
+      await browser.save(code("1.0"));
+      cloud.mocks.list.mockClear();
+      expect(await browser.service.getConflicts()).toEqual([]);
+      expect(cloud.mocks.list).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["local", "3.0"],
+      ["cloud", "2.0"],
+    ] as const)("保留 %s 后两边应一致，并能继续同步", async (keep, kept) => {
+      await conflicted();
+      const [conflict] = await browser.service.getConflicts();
+      expect(await browser.service.resolveConflict({ ...conflict, keep })).toBe("resolved");
+      expect(cloud.code()).toBe(code(kept));
+      expect(await browser.code()).toBe(code(kept));
+      expect(await browser.service.getConflicts()).toEqual([]);
+      browser.restart();
+      later();
+      cloud.putScript(code("4.0"));
+      await browser.sync();
+      expect(await browser.code()).toBe(code("4.0"));
+      later();
+      await browser.save(code("5.0"));
+      expect(cloud.code()).toBe(code("5.0"));
+      expect(notify).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(["local", "cloud"] as const)("查看后云端又有变化时，选择 %s 不应覆盖任何一份", async (keep) => {
+      await conflicted();
+      const [conflict] = await browser.service.getConflicts();
+      cloud.putScript(code("2.1"));
+      expect(await browser.service.resolveConflict({ ...conflict, keep })).toBe("changed");
+      expect(cloud.code()).toBe(code("2.1"));
+      expect(await browser.code()).toBe(code("3.0"));
+    });
+
+    it.each(["local", "cloud"] as const)("查看后本机又有变化时，选择 %s 不应覆盖任何一份", async (keep) => {
+      await conflicted();
+      const [conflict] = await browser.service.getConflicts();
+      await browser.write(code("3.1"));
+      expect(await browser.service.resolveConflict({ ...conflict, keep })).toBe("changed");
+      expect(cloud.code()).toBe(code("2.0"));
+      expect(await browser.code()).toBe(code("3.1"));
+    });
+
+    it("上传失败时应保留冲突，可以重新选择", async () => {
+      await conflicted();
+      const [conflict] = await browser.service.getConflicts();
+      cloud.mocks.create.mockRejectedValueOnce(new Error("network"));
+      await expect(browser.service.resolveConflict({ ...conflict, keep: "local" })).rejects.toThrow("network");
+      await browser.sync();
+      expect(cloud.code()).toBe(code("2.0"));
+      expect(await browser.code()).toBe(code("3.0"));
+      expect(await browser.service.getConflicts()).toHaveLength(1);
+    });
+
+    it("保留云端时应采用云端较新的开关状态", async () => {
+      await conflicted();
+      await browser.sync();
+      const status = { enable: false, sort: 0, updatetime: now + 1 };
+      cloud.put("scriptcat-sync.json", JSON.stringify({ version: "1", status: { scripts: { [UUID]: status } } }));
+      const [conflict] = await browser.service.getConflicts();
+      await browser.service.resolveConflict({ ...conflict, keep: "cloud" });
+      expect(await browser.enabled()).toBe(false);
+    });
+
+    it("点击冲突通知应打开设置页", async () => {
+      await conflicted();
+      expect(await cacheInstance.get("notification:id:options")).toEqual({ url: "/src/options.html#/setting" });
     });
   });
 

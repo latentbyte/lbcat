@@ -594,11 +594,26 @@
   "error_subscribe_name_required": "Abonnementname ist erforderlich",
   "error_grant_conflict": "@grant deklariert sowohl 'none' als auch GM API",
   "error_metadata_line_duplicated": "In den Metadaten befinden sich doppelte Deklarationen.",
+  "sync_conflicts": {
+    "title": "Konflikte bei der Skript-Synchronisation",
+    "description": "Diese Skripte wurden sowohl lokal als auch in der Cloud geändert. Keine Version wird ersetzt, bis Sie auswählen, welche Sie behalten möchten.",
+    "cloud_updated": "Cloud-Version gespeichert: {{time}}",
+    "compare": "Vergleichen",
+    "hide": "Vergleich ausblenden",
+    "legend": "Entfernte Zeilen stehen nur in der Cloud-Version, hinzugefügte Zeilen nur in der lokalen Version.",
+    "keep_local": "Lokale Version behalten",
+    "keep_cloud": "Cloud-Version behalten",
+    "confirm_local": "Die Cloud-Version wird ersetzt und Ihre anderen Geräte erhalten die lokale Version. Die Cloud-Version kann nicht wiederhergestellt werden.",
+    "confirm_cloud": "Die lokale Version wird ersetzt und kann nicht wiederhergestellt werden.",
+    "resolved": "Auswahl für {{name}} gespeichert",
+    "changed": "Eine der Versionen wurde nach dem Öffnen dieser Seite geändert. Es wurde nichts ersetzt. Vergleichen Sie erneut.",
+    "load_failed": "Konflikte bei der Skript-Synchronisation konnten nicht gelesen werden"
+  },
   "notification": {
     "script_sync_delete": "Skriptlöschung synchronisieren",
     "script_sync_delete_desc": "Skript {{scriptName}} wurde gelöscht",
     "script_sync_conflict": "Konflikt bei der Skript-Synchronisation",
-    "script_sync_conflict_desc": "Diese Skripte wurden sowohl lokal als auch in der Cloud geändert: {{scriptNames}}. Beide Versionen bleiben erhalten, der Code wird vorerst nicht synchronisiert. Gleichen Sie den Code auf allen Geräten an, um fortzufahren.",
+    "script_sync_conflict_desc": "Diese Skripte wurden sowohl lokal als auch in der Cloud geändert: {{scriptNames}}. Beide Versionen bleiben erhalten, der Code wird vorerst nicht synchronisiert. Wählen Sie in den Einstellungen, welche Version Sie behalten möchten.",
     "subscribe_update": "Abonnement {{subscribeName}} wurde aktualisiert",
     "subscribe_update_desc": "Neue Skripte: {{newScripts}}\nGelöschte Skripte: {{deletedScripts}}"
   },

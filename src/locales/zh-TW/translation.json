@@ -594,11 +594,26 @@
   "error_subscribe_name_required": "訂閱名稱不可為空",
   "error_grant_conflict": "@grant 同時宣告了 none 與 GM API",
   "error_metadata_line_duplicated": "Metadata 裡有重複的宣告。",
+  "sync_conflicts": {
+    "title": "腳本同步衝突",
+    "description": "以下腳本在本機與雲端都有修改。在你選擇保留哪一份之前，兩份都不會被覆蓋。",
+    "cloud_updated": "雲端版本儲存於 {{time}}",
+    "compare": "比較",
+    "hide": "收合比較",
+    "legend": "刪除的行只在雲端版本中，新增的行只在本機版本中。",
+    "keep_local": "保留本機版本",
+    "keep_cloud": "保留雲端版本",
+    "confirm_local": "這將覆蓋雲端版本，其他裝置也會收到本機版本。雲端版本無法復原。",
+    "confirm_cloud": "這將覆蓋本機版本，且無法復原。",
+    "resolved": "已依你的選擇處理 {{name}}",
+    "changed": "開啟此頁面後其中一份又有變更，未覆蓋任何版本，請重新比較。",
+    "load_failed": "無法讀取腳本同步衝突"
+  },
   "notification": {
     "script_sync_delete": "同步腳本刪除",
     "script_sync_delete_desc": "腳本 {{scriptName}} 已被刪除",
     "script_sync_conflict": "腳本同步衝突",
-    "script_sync_conflict_desc": "以下腳本在本機與雲端都有修改，兩個版本均已保留，程式碼暫停同步：{{scriptNames}}。請將各裝置上的程式碼改為一致以恢復同步。",
+    "script_sync_conflict_desc": "以下腳本在本機與雲端都有修改，兩個版本均已保留，程式碼暫停同步：{{scriptNames}}。請在設定中選擇要保留的版本。",
     "subscribe_update": "訂閱 {{subscribeName}} 已更新",
     "subscribe_update_desc": "新增腳本：{{newScripts}}\n刪除腳本：{{deletedScripts}}"
   },

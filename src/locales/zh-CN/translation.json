@@ -594,11 +594,26 @@
   "error_subscribe_name_required": "订阅名不能为空",
   "error_grant_conflict": "@grant 同时声明了 none 和 GM API",
   "error_metadata_line_duplicated": "Metadata 中有重复的声明。",
+  "sync_conflicts": {
+    "title": "脚本同步冲突",
+    "description": "以下脚本在本地和云端都有修改。在你选择保留哪一份之前，两份都不会被覆盖。",
+    "cloud_updated": "云端版本保存于 {{time}}",
+    "compare": "比较",
+    "hide": "收起比较",
+    "legend": "删除的行只在云端版本中，新增的行只在本地版本中。",
+    "keep_local": "保留本地版本",
+    "keep_cloud": "保留云端版本",
+    "confirm_local": "这将覆盖云端版本，其他设备也会收到本地版本。云端版本无法恢复。",
+    "confirm_cloud": "这将覆盖本地版本，且无法恢复。",
+    "resolved": "已按你的选择处理 {{name}}",
+    "changed": "打开此页面后其中一份又有变化，未覆盖任何版本，请重新比较。",
+    "load_failed": "无法读取脚本同步冲突"
+  },
   "notification": {
     "script_sync_delete": "同步脚本删除",
     "script_sync_delete_desc": "脚本 {{scriptName}} 已被删除",
     "script_sync_conflict": "脚本同步冲突",
-    "script_sync_conflict_desc": "以下脚本在本地和云端都有修改，两个版本均已保留，代码暂停同步：{{scriptNames}}。请将各设备上的代码改为一致以恢复同步。",
+    "script_sync_conflict_desc": "以下脚本在本地和云端都有修改，两个版本均已保留，代码暂停同步：{{scriptNames}}。请在设置中选择要保留的版本。",
     "subscribe_update": "订阅 {{subscribeName}} 已更新",
     "subscribe_update_desc": "新增脚本：{{newScripts}}\n删除脚本：{{deletedScripts}}"
   },
