@@ -168,6 +168,12 @@ describe("导入备份", { timeout: 10_000 }, () => {
       expect(await restore("b")).toEqual(["a"]);
     });
 
+    it("备份中 ID 重复的脚本不应写入同一个脚本", async () => {
+      const uuids = await restore("b", "b");
+      expect(uuids).toContain("b");
+      expect(new Set(uuids).size).toBe(2);
+    });
+
     it("没有备份 ID 的同名脚本不应写入同一个已安装的脚本", async () => {
       await install("a");
       const uuids = await restore(undefined, undefined);
