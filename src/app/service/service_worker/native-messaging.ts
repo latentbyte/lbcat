@@ -40,6 +40,7 @@ import {
   navigateTab,
   waitForTabComplete,
   waitForTabUrl,
+  watchLoadFailures,
   type TabWaitMode,
 } from "@App/pkg/browser-control/tab-navigation";
 import { readViewport, resetViewport, setViewport } from "@App/pkg/browser-control/viewport";
@@ -354,6 +355,19 @@ async function assertNativeTab(args: Record<string, unknown>, tabId: number): Pr
 async function assertUrlAllowed(url: string, scope?: DomainScope): Promise<void> {
   const blocked = await domainBlockedError([url], scope);
   if (blocked) throw blocked;
+}
+
+// 没有协议的地址会被浏览器解析为扩展内的页面；localhost:3000 的“localhost:”不是协议，
+// 浏览器虽会补全，但域名规则认不出它的主机，一并拒绝
+function requireFullUrl(value: unknown): string {
+  if (typeof value !== "string" || !value) throw new Error("url is required");
+  if (/^\s*[a-z][a-z\d+.-]*:(?!\d{1,5}(?:[/?#]|$))/i.test(value)) return value;
+  const address = value.trim().replace(/^\/+/, "");
+  const scheme = /^(?:localhost|127\.\d+\.\d+\.\d+|\[::1\])(?:[:/?#]|$)/i.test(address) ? "http" : "https";
+  throw new BrowserControlError(
+    "INVALID_ARGUMENT",
+    `"${value}" is not a full address; include the scheme, for example "${scheme}://${address}"`
+  );
 }
 
 // 解析失败（如标签没有地址时的相对地址）原样返回：checkUrl 放行，与 assertNativeTab 对无地址标签的处理一致
@@ -720,7 +734,7 @@ async function nativePageAction(args: Record<string, unknown>, request: PageActi
     async () => {
       await assertNativeTab(args, tabId);
       let value: Awaited<ReturnType<typeof injectPageAction>> | undefined;
-      const { navigated, tab } = await navigateTab(
+      const { navigated, tab, failure } = await navigateTab(
         tabId,
         async () => {
           value = await injectPageAction(tabId, { ...request, ...(observe === "diff" ? { observe: true } : {}) });
@@ -731,6 +745,7 @@ async function nativePageAction(args: Record<string, unknown>, request: PageActi
           settleMs: typeof args.settleMs === "number" ? args.settleMs : DEFAULT_ACTION_SETTLE_MS,
         }
       );
+      if (failure) throw failure;
       // 动作已生效，快照失败只随结果报告，避免调用方重复执行动作；导航到被拦截站点时不读取新页面
       const blocked = observe ? await domainBlockedError([tab.url, tab.pendingUrl], { args, tabId }) : undefined;
       const observed = blocked
@@ -765,8 +780,12 @@ async function nativeNavigate(
     async () => {
       await assertNativeTab(args, tabId);
       if (targetUrl) await assertUrlAllowed(targetUrl, { args, tabId });
-      const { navigated, tab } = await navigateTab(tabId, () => trigger(tabId), { wait: waitMode(args), timeoutMs });
+      const { navigated, tab, failure } = await navigateTab(tabId, () => trigger(tabId), {
+        wait: waitMode(args),
+        timeoutMs,
+      });
       await assertLandedAllowed(args, { ...tab, id: tabId });
+      if (failure) throw failure;
       return {
         data: { tabId, navigated, url: tab.url || tab.pendingUrl || "", title: tab.title || "", status: tab.status },
       };
@@ -814,7 +833,12 @@ async function reloadScriptTabs(args: Record<string, unknown>, script: Script): 
     .map((tab) => tab.id!);
   await Promise.all(
     tabIds.map((tabId) =>
-      nativeNavigate({ ...args, tabId }, "page.reload", (id) => chrome.tabs.reload(id, { bypassCache: false }))
+      nativeNavigate({ ...args, tabId }, "page.reload", (id) => chrome.tabs.reload(id, { bypassCache: false })).catch(
+        (error: unknown) => {
+          // 脚本已安装；标签的站点无法连接不算推送失败
+          if (!(error instanceof BrowserControlError && error.code === "LOAD_FAILED")) throw error;
+        }
+      )
     )
   );
   return tabIds;
@@ -919,31 +943,37 @@ const handlers: Record<string, Handler> = {
   },
 
   async "tabs.create"(args) {
-    const url = args["url"] as string | undefined;
+    const url = requireFullUrl(args["url"]);
     const active = Boolean(args["active"]);
-    if (!url) throw new Error("url is required");
     if (active && !args.allowFocus)
       throw new BrowserControlScopeError(
         "FOREGROUND_PERMISSION_REQUIRED",
         "Foreground tab creation requires explicit permission"
       );
     await assertUrlAllowed(url);
-    let tab = await agentWindowService.createTab(sessionId(args), url);
-    if (active && tab.id !== undefined) {
-      const tabId = tab.id;
-      await focusNativeTab(
-        tabId,
-        undefined,
-        async () => {
-          await assertNativeTab(args, tabId);
-        },
-        "agent"
-      );
+    const failures = watchLoadFailures();
+    try {
+      let tab = await agentWindowService.createTab(sessionId(args), url);
+      if (active && tab.id !== undefined) {
+        const tabId = tab.id;
+        await focusNativeTab(
+          tabId,
+          undefined,
+          async () => {
+            await assertNativeTab(args, tabId);
+          },
+          "agent"
+        );
+      }
+      if (waitMode(args) === "load" && tab.id !== undefined)
+        tab = await waitForTabComplete(tab.id, timeoutArg(args, DEFAULT_LOAD_TIMEOUT_MS));
+      await assertLandedAllowed(args, tab);
+      const failure = tab.id === undefined ? undefined : failures.get(tab.id);
+      if (failure) throw failure;
+      return { data: tabToBrowserControlTab(tab, await resolveBrowserControlIdentity()) };
+    } finally {
+      failures.stop();
     }
-    if (waitMode(args) === "load" && tab.id !== undefined)
-      tab = await waitForTabComplete(tab.id, timeoutArg(args, DEFAULT_LOAD_TIMEOUT_MS));
-    await assertLandedAllowed(args, tab);
-    return { data: tabToBrowserControlTab(tab, await resolveBrowserControlIdentity()) };
   },
 
   async "tabs.focus"(args) {
@@ -1074,8 +1104,7 @@ const handlers: Record<string, Handler> = {
   },
 
   async "page.goto"(args) {
-    const url = args.url;
-    if (typeof url !== "string" || !url) throw new Error("url is required");
+    const url = requireFullUrl(args.url);
     return nativeNavigate(args, "page.goto", (id) => chrome.tabs.update(id, { url }), url);
   },
 

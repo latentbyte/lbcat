@@ -300,6 +300,7 @@ describe("原生消息并发控制", () => {
   const tabsReload = vi.fn();
   const tabsRemove = vi.fn();
   const commits = new Set<(info: { tabId: number; frameId: number }) => void>();
+  const loadErrors = new Set<(info: { tabId: number; frameId: number; url: string; error: string }) => void>();
   const requestEvents = {
     onCompleted: new Set<(details: object) => void>(),
     onErrorOccurred: new Set<(details: object) => void>(),
@@ -334,6 +335,7 @@ describe("原生消息并发控制", () => {
     windowFocuses.clear();
     windowsGet.mockImplementation(async (id: number) => ({ id, focused: true }));
     commits.clear();
+    loadErrors.clear();
     tabUpdates.clear();
     clearTabActivations();
     tabsCreate.mockImplementation(async ({ active }: { active: boolean }) => {
@@ -450,6 +452,10 @@ describe("原生消息并发控制", () => {
         onCommitted: {
           addListener: (listener: (info: { tabId: number; frameId: number }) => void) => commits.add(listener),
           removeListener: (listener: (info: { tabId: number; frameId: number }) => void) => commits.delete(listener),
+        },
+        onErrorOccurred: {
+          addListener: (listener: Parameters<typeof loadErrors.add>[0]) => loadErrors.add(listener),
+          removeListener: (listener: Parameters<typeof loadErrors.add>[0]) => loadErrors.delete(listener),
         },
       },
     });
@@ -1658,6 +1664,65 @@ ${meta.map((line) => `// ${line}`).join("\n")}
         title: "B",
         status: "complete",
       });
+    });
+
+    it.each([
+      ["example.com", "https://example.com"],
+      ["//example.com/a", "https://example.com/a"],
+      ["example.com:8443/a", "https://example.com:8443/a"],
+      ["localhost:3000", "http://localhost:3000"],
+      ["127.0.0.1:3000/x", "http://127.0.0.1:3000/x"],
+    ])("缺少协议的地址 %s 被拒绝并给出完整写法", async (url, full) => {
+      tabsGet.mockResolvedValue({ id: 101, windowId: 7, url: "https://a.test/", status: "complete" });
+      tabsCreate.mockClear();
+      await request("goto-bare", "page.goto", { tabId: 101, url, wait: "load" });
+      await request("create-bare", "tabs.create", { url, wait: "load" });
+      for (const id of ["goto-bare", "create-bare"]) {
+        expect(responseOf(id).error.code).toBe("INVALID_ARGUMENT");
+        expect(responseOf(id).error.message).toContain(`"${full}"`);
+      }
+      expect(tabsUpdate).not.toHaveBeenCalled();
+      expect(tabsCreate).not.toHaveBeenCalled();
+    });
+
+    it.each(["about:blank", "data:text/html,hi", "HTTPS://b.test/", "file:///tmp/a.html"])(
+      "带协议的地址 %s 照常打开",
+      async (url) => {
+        tabsGet.mockResolvedValue({ id: 101, windowId: 7, url: "https://a.test/", status: "complete" });
+        await request("goto-full", "page.goto", { tabId: 101, url });
+        expect(responseOf("goto-full").error).toBeUndefined();
+        expect(tabsUpdate).toHaveBeenCalledWith(101, { url });
+      }
+    );
+
+    it("跳转与新建标签遇到无法连接的站点时报告失败", async () => {
+      const tab = { windowId: 7, url: "https://a.test/", title: "A", status: "complete" };
+      tabsGet.mockImplementation(async (id: number) => ({ id, ...tab }));
+      const fail = async (tabId: number) => {
+        await vi.advanceTimersByTimeAsync(50);
+        Object.assign(tab, { status: "loading", url: "https://b.test/" });
+        tabUpdated(tabId, { status: "loading", url: "https://b.test/" });
+        for (const listener of [...loadErrors])
+          listener({ tabId, frameId: 0, url: "https://b.test/", error: "net::ERR_NAME_NOT_RESOLVED" });
+        await vi.advanceTimersByTimeAsync(50);
+        tab.status = "complete";
+        tabUpdated(tabId, { status: "complete" });
+      };
+      const goto = request("goto-down", "page.goto", { tabId: 101, url: "https://b.test/", wait: "load" });
+      await fail(101);
+      await goto;
+      tab.status = "loading";
+      const create = request("create-down", "tabs.create", { url: "https://b.test/", wait: "load" });
+      await fail(103);
+      await create;
+      for (const [id, tabId] of [
+        ["goto-down", 101],
+        ["create-down", 103],
+      ] as const) {
+        expect(responseOf(id).error.code).toBe("LOAD_FAILED");
+        expect(responseOf(id).error.message).toContain(`tab ${tabId} `);
+        expect(responseOf(id).error.message).toContain("net::ERR_NAME_NOT_RESOLVED");
+      }
     });
 
     it("后台标签等待超时时提示浏览器暂停了渲染，已选中的标签不提示", async () => {

@@ -7,10 +7,46 @@ export type NavigateOptions = {
   // 动作可能不导航：在此时间内未开始导航则直接返回
   settleMs?: number;
 };
-export type NavigateResult = { navigated: boolean; tab: chrome.tabs.Tab };
+// failure：主框架加载失败，标签停在浏览器错误页；由调用方复查落地地址后抛出
+export type NavigateResult = { navigated: boolean; tab: chrome.tabs.Tab; failure?: BrowserControlError };
 
 // 等待导航时 URL 不变的同文档跳转可能没有 loading 事件，给它一个短窗口
 const SAME_DOCUMENT_GRACE_MS = 1000;
+
+// 下载、204 响应与被新导航取代都以“已取消”结束，标签留在原页面，不算失败；
+// Firefox 用 nsresult 数字表示：BINDING_ABORTED、BINDING_RETARGETED、PARSED_DATA_CACHED、WONT_HANDLE_CONTENT
+const CANCELLED_ERRORS = new Set([
+  "net::ERR_ABORTED",
+  "Error code 2152398850",
+  "Error code 2152398852",
+  "Error code 2152398881",
+  "Error code 2153578497",
+]);
+// 服务器已应答，只是错误状态没有正文，Chrome 以自带页面代替
+const EMPTY_ERROR_STATUS = "net::ERR_HTTP_RESPONSE_CODE_FAILURE";
+
+export type LoadFailures = { get: (tabId: number) => BrowserControlError | undefined; stop: () => void };
+
+// 加载失败的标签同样以 complete 结束，网络错误只出现在 webNavigation 事件中；须在触发导航前注册
+export function watchLoadFailures(): LoadFailures {
+  const failures = new Map<number, BrowserControlError>();
+  const onError = ({ tabId, frameId, url, error }: chrome.webNavigation.WebNavigationFramedErrorCallbackDetails) => {
+    if (frameId !== 0 || CANCELLED_ERRORS.has(error) || error === EMPTY_ERROR_STATUS) return;
+    failures.set(tabId, new BrowserControlError("LOAD_FAILED", `tab ${tabId} could not load ${url}: ${error}`));
+  };
+  const onCommitted = ({ tabId, frameId }: { tabId: number; frameId: number }) => {
+    if (frameId === 0) failures.delete(tabId);
+  };
+  chrome.webNavigation.onErrorOccurred.addListener(onError);
+  chrome.webNavigation.onCommitted.addListener(onCommitted);
+  return {
+    get: (tabId) => failures.get(tabId),
+    stop: () => {
+      chrome.webNavigation.onErrorOccurred.removeListener(onError);
+      chrome.webNavigation.onCommitted.removeListener(onCommitted);
+    },
+  };
+}
 
 type Watch = {
   started: Promise<void>;
@@ -79,6 +115,7 @@ export async function navigateTab(
   options: NavigateOptions
 ): Promise<NavigateResult> {
   const watch = watchTab(tabId);
+  const failures = watchLoadFailures();
   const loadTimeout = () =>
     new BrowserControlError("LOAD_TIMEOUT", `tab ${tabId} did not finish loading within ${options.timeoutMs}ms`);
   try {
@@ -96,9 +133,10 @@ export async function navigateTab(
       if (!loading) return { navigated: true, tab: current };
     }
     await deadline(watch.completed, options.timeoutMs, loadTimeout);
-    return { navigated: true, tab: await chrome.tabs.get(tabId) };
+    return { navigated: true, tab: await chrome.tabs.get(tabId), failure: failures.get(tabId) };
   } finally {
     watch.stop();
+    failures.stop();
   }
 }
 

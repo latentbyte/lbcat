@@ -1,11 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { navigateTab, waitForTabComplete, waitForTabUrl } from "./tab-navigation";
+import { navigateTab, waitForTabComplete, waitForTabUrl, watchLoadFailures } from "./tab-navigation";
 
+type NavEvent = "onErrorOccurred" | "onCommitted";
+type NavDetails = { tabId: number; frameId: number; url: string; error?: string };
 type Listener = (tabId: number, change: chrome.tabs.OnUpdatedInfo, tab: chrome.tabs.Tab) => void;
 
 describe("标签导航等待", () => {
   let listeners: Set<Listener>;
+  let navListeners: Record<NavEvent, Set<(details: NavDetails) => void>>;
   let tab: Partial<chrome.tabs.Tab>;
+
+  function navigation(event: NavEvent, details: Partial<NavDetails> = {}) {
+    for (const listener of [...navListeners[event]])
+      listener({ tabId: 5, frameId: 0, url: "https://b.test/", ...details });
+  }
 
   function update(change: Partial<chrome.tabs.OnUpdatedInfo>, tabId = 5) {
     if (tabId === 5) Object.assign(tab, change);
@@ -15,8 +23,14 @@ describe("标签导航等待", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     listeners = new Set();
+    navListeners = { onErrorOccurred: new Set(), onCommitted: new Set() };
     tab = { id: 5, status: "complete", url: "https://a.test/", title: "A" };
+    const navEvent = (event: NavEvent) => ({
+      addListener: (listener: (details: NavDetails) => void) => navListeners[event].add(listener),
+      removeListener: (listener: (details: NavDetails) => void) => navListeners[event].delete(listener),
+    });
     vi.stubGlobal("chrome", {
+      webNavigation: { onErrorOccurred: navEvent("onErrorOccurred"), onCommitted: navEvent("onCommitted") },
       tabs: {
         get: vi.fn(async () => ({ ...tab })),
         onUpdated: {
@@ -119,5 +133,49 @@ describe("标签导航等待", () => {
     const rejected = expect(never).rejects.toMatchObject({ code: "WAIT_TIMEOUT" });
     await vi.advanceTimersByTimeAsync(600);
     await rejected;
+  });
+
+  // Chrome 的顺序：loading 与地址、网络错误、错误页 complete
+  function loadErrorPage(error: string) {
+    update({ status: "loading", url: "https://b.test/" });
+    navigation("onErrorOccurred", { error });
+    update({ status: "complete" });
+  }
+
+  it("目标站点无法连接时报告 LOAD_FAILED 与网络错误", async () => {
+    const result = navigateTab(5, async () => {}, { wait: "load", timeoutMs: 5000 });
+    loadErrorPage("net::ERR_CONNECTION_REFUSED");
+    const { failure } = await result;
+    expect(failure).toMatchObject({ code: "LOAD_FAILED" });
+    expect(failure?.message).toContain("https://b.test/");
+    expect(failure?.message).toContain("net::ERR_CONNECTION_REFUSED");
+    expect(navListeners.onErrorOccurred.size + navListeners.onCommitted.size).toBe(0);
+  });
+
+  it("没有正文的错误状态页仍算加载成功", async () => {
+    const result = navigateTab(5, async () => {}, { wait: "load", timeoutMs: 5000 });
+    loadErrorPage("net::ERR_HTTP_RESPONSE_CODE_FAILURE");
+    await expect(result).resolves.toMatchObject({ navigated: true, failure: undefined });
+  });
+
+  it.each(["net::ERR_ABORTED", "Error code 2152398850"])("被取消的导航（%s）不算失败", async (error) => {
+    const result = navigateTab(5, async () => {}, { wait: "load", timeoutMs: 5000 });
+    navigation("onErrorOccurred", { error });
+    update({ status: "loading", url: "https://b.test/" });
+    update({ status: "complete" });
+    await expect(result).resolves.toMatchObject({ navigated: true, failure: undefined });
+  });
+
+  it("加载失败只认主框架与目标标签，之后成功提交则清除", () => {
+    const failures = watchLoadFailures();
+    navigation("onErrorOccurred", { frameId: 3, error: "net::ERR_FAILED" });
+    navigation("onErrorOccurred", { tabId: 6, error: "net::ERR_FAILED" });
+    expect(failures.get(5)).toBeUndefined();
+    expect(failures.get(6)).toMatchObject({ code: "LOAD_FAILED" });
+    navigation("onCommitted", { tabId: 6, frameId: 3 });
+    expect(failures.get(6)).toBeDefined();
+    navigation("onCommitted", { tabId: 6 });
+    expect(failures.get(6)).toBeUndefined();
+    failures.stop();
   });
 });
