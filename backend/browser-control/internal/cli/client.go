@@ -267,7 +267,10 @@ func (c *Client) requestLocked(ctx context.Context, target string, payload any, 
 		defer c.conn.SetDeadline(time.Time{})
 	}
 	if err := protocol.WriteEnvelope(c.conn, &env); err != nil {
-		_ = c.conn.Close()
+		// an oversized request never reached the socket, so later requests can still use it
+		if !errors.Is(err, protocol.ErrFrameTooLarge) {
+			_ = c.conn.Close()
+		}
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, ctxErr
 		}

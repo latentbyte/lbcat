@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"strings"
 	"sync"
@@ -166,5 +167,41 @@ func TestConnectHintWithoutDaemon(t *testing.T) {
 	}
 	if strings.Contains(msg, "`browser-control daemon start`") {
 		t.Errorf("hint %q suggests the foreground daemon start", msg)
+	}
+}
+
+func TestOversizedRequestKeepsConnection(t *testing.T) {
+	clientConn, daemonConn := net.Pipe()
+	defer clientConn.Close()
+	defer daemonConn.Close()
+	client := &Client{conn: clientConn}
+	go func() {
+		env, err := protocol.ReadEnvelope(daemonConn)
+		if err != nil {
+			return
+		}
+		_ = protocol.WriteEnvelope(daemonConn, &protocol.Envelope{ID: env.ID, Type: protocol.MsgResponse, Payload: []byte(`{"data":{}}`)})
+	}()
+
+	code := strings.Repeat("x", protocol.MaxFrameSize)
+	_, err := client.RequestWithTimeout("zen-01", ExtCommand{Cmd: "script.push", Args: map[string]string{"code": code}}, time.Second)
+	if err == nil || !strings.Contains(err.Error(), "frame too large") {
+		t.Fatalf("oversized request error = %v, want frame too large", err)
+	}
+	if _, err := client.RequestWithTimeout("zen-01", ExtCommand{Cmd: "script.push"}, time.Second); err != nil {
+		t.Fatalf("request after an oversized one failed: %v", err)
+	}
+}
+
+func TestFailedWriteClosesConnection(t *testing.T) {
+	clientConn, daemonConn := net.Pipe()
+	defer clientConn.Close()
+	defer daemonConn.Close()
+	client := &Client{conn: clientConn}
+	if _, err := client.RequestWithTimeout("zen-01", ExtCommand{Cmd: "script.push"}, 20*time.Millisecond); err == nil {
+		t.Fatal("blocked write succeeded")
+	}
+	if _, err := clientConn.Write([]byte("x")); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("connection after a failed write: %v, want closed", err)
 	}
 }

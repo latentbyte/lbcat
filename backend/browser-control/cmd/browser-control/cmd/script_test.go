@@ -468,3 +468,95 @@ func TestPushAllParallelProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// acceptPushes runs a fake daemon with two browsers that accepts every push and reports the pushed code
+func acceptPushes(t *testing.T) <-chan string {
+	t.Helper()
+	t.Setenv("XDG_STATE_HOME", testhelper.TempStateDir(t, "accept-"))
+	if err := os.MkdirAll(protocol.StateDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("unix", protocol.SocketPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	pushes := make(chan string, 64)
+	serve := func(conn net.Conn) {
+		defer conn.Close()
+		_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+		if _, err := protocol.ReadFrame(conn); err != nil {
+			return
+		}
+		if err := protocol.WriteJSON(conn, &protocol.HandshakeAck{Type: protocol.MsgHandshakeAck, ConnID: "cli-qa", Peers: []string{"browser-a", "browser-b"}}); err != nil {
+			return
+		}
+		for {
+			env, err := protocol.ReadEnvelope(conn)
+			if err != nil {
+				return
+			}
+			var request struct {
+				Args struct {
+					Code string `json:"code"`
+				} `json:"args"`
+			}
+			_ = json.Unmarshal(env.Payload, &request)
+			pushes <- request.Args.Code
+			if err := protocol.WriteEnvelope(conn, &protocol.Envelope{ID: env.ID, Type: protocol.MsgResponse, Payload: json.RawMessage(`{"data":{"uuid":"qa","isNew":true}}`)}); err != nil {
+				return
+			}
+		}
+	}
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go serve(conn)
+		}
+	}()
+	return pushes
+}
+
+func TestPushAllContinuesAfterOversizedScript(t *testing.T) {
+	acceptPushes(t)
+	dir := t.TempDir()
+	for name, size := range map[string]int{"a": 10, "b": protocol.MaxFrameSize + 1, "c": 10} {
+		if err := os.WriteFile(filepath.Join(dir, name+".user.js"), []byte(strings.Repeat("x", size)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, flag := range []string{"all-browsers", "parallel"} {
+		t.Run(flag, func(t *testing.T) {
+			child := exec.Command(os.Args[0], "-test.run=^TestPushAllOversizedProcess$")
+			child.Env = append(os.Environ(), "BROWSER_CONTROL_PUSH_BIG_TEST_DIR="+dir, "BROWSER_CONTROL_PUSH_BIG_TEST_FLAG="+flag)
+			output, _ := child.CombinedOutput()
+			// one oversized script on each of the two browsers
+			for _, want := range []string{"Completed: 4\n", "Failed: 2\n", "frame too large", "2 operation(s) failed"} {
+				if !strings.Contains(string(output), want) {
+					t.Errorf("missing %q in output:\n%s", want, output)
+				}
+			}
+			for _, script := range []string{"a.user.js", "c.user.js"} {
+				if strings.Contains(string(output), script+" -> failed") {
+					t.Errorf("%s failed:\n%s", script, output)
+				}
+			}
+		})
+	}
+}
+
+func TestPushAllOversizedProcess(t *testing.T) {
+	dir := os.Getenv("BROWSER_CONTROL_PUSH_BIG_TEST_DIR")
+	if dir == "" {
+		return
+	}
+	if err := scriptPushAllCmd.Flags().Set(os.Getenv("BROWSER_CONTROL_PUSH_BIG_TEST_FLAG"), "true"); err != nil {
+		t.Fatal(err)
+	}
+	if err := scriptPushAllCmd.RunE(scriptPushAllCmd, []string{dir}); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -7,6 +7,7 @@ package protocol
 import (
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 )
@@ -17,6 +18,9 @@ const MaxFrameSize = 1024 * 1024
 
 // BrowserMaxFrameSize bounds shim memory while accepting large browser responses.
 const BrowserMaxFrameSize = 64 * 1024 * 1024
+
+// ErrFrameTooLarge reports a frame refused before any byte was written; the connection stays usable.
+var ErrFrameTooLarge = errors.New("frame too large")
 
 // ReadFrame reads one length-prefixed JSON frame from r,
 // enforcing MaxFrameSize as the upper bound.
@@ -48,7 +52,7 @@ func ReadFrameN(r io.Reader, maxSize uint32) (json.RawMessage, error) {
 func WriteFrame(w io.Writer, data json.RawMessage) error {
 	length := uint32(len(data))
 	if length > MaxFrameSize {
-		return fmt.Errorf("frame too large: %d bytes (max %d)", length, MaxFrameSize)
+		return fmt.Errorf("%w: %d bytes (max %d)", ErrFrameTooLarge, length, MaxFrameSize)
 	}
 	if err := binary.Write(w, binary.LittleEndian, length); err != nil {
 		return fmt.Errorf("writing frame length: %w", err)
@@ -64,7 +68,7 @@ func WriteFrame(w io.Writer, data json.RawMessage) error {
 func WriteFrameN(w io.Writer, data json.RawMessage, maxSize uint32) error {
 	length := uint32(len(data))
 	if length > maxSize {
-		return fmt.Errorf("frame too large: %d bytes (max %d)", length, maxSize)
+		return fmt.Errorf("%w: %d bytes (max %d)", ErrFrameTooLarge, length, maxSize)
 	}
 	if err := binary.Write(w, binary.LittleEndian, length); err != nil {
 		return fmt.Errorf("writing frame length: %w", err)
