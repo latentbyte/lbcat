@@ -525,8 +525,9 @@ in `~/.local/state/browser-control`.
 
 - `cannot connect to daemon`: report exact connection error; do not manage daemon.
 - `no browsers connected`: extension or native messaging bridge is disconnected.
-  `bctl doctor` (read-only) names the failing setup step and its fix, and warns when the CLI and
-  extension versions differ; include its output in your report, but leave its fixes, including daemon starts, to the user.
+  `bctl doctor` names the failing setup step and its fix, and warns when the CLI and extension versions
+  differ. It changes one thing: a host manifest that points into an old Homebrew version folder is
+  repaired to the current path. Include its output in your report, but leave its fixes, including daemon starts, to the user.
 - `multiple browsers connected`: select the intended ID from `bctl browsers`.
 - `SELECTOR_NOT_FOUND`: the selector matched nothing on the current page; re-check the page instead of retrying blindly.
 - Scope, ownership, pause, and capture errors: follow the stopping conditions above.

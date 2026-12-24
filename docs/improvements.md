@@ -3,6 +3,29 @@
 Ranked findings from bounded review-and-improve rounds, newest first. Done items carry their commit; items below
 the cutline carry a recommended action. Read this before a new round so it does not repeat work.
 
+## 2026-12-23: install audit on Linux, then the fixes
+
+Lens: use the product as its docs tell a new user to, on Linux, and fix what breaks. Each fix was reproduced first.
+Findings 1 and 3 were checked in real browsers; finding 2 only against a simulated Homebrew folder layout.
+
+| # | Finding | Evidence | Impact | Effort | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1 | On Linux `browser-control install` did not find new Firefox, Zen, Floorp and LibreWolf profiles under `~/.config`, and wrote the Zen and Floorp host files where they are never read | Firefox 162, Zen 1.28b, Floorp 12.21.6, LibreWolf 162.0.1 and Waterfox run with one location at a time; new `install_test.go` cases failed first | high: never connects | s | done 8c79a5c9 |
+| 2 | A Homebrew upgrade on Linux broke the browser connection, because the host file named the old version folder | new `install_test.go` and `doctor_test.go` cases failed first; `install` and `doctor` also repair existing files | high | s | done 47c697d8 |
+| 3 | Backup and restore lost a script's own page rules, run-at, update settings and all subscriptions | 6 of 8 new `restore.test.tsx` cases failed first; older backup files still restore | high: silent data loss | m | done 0cc68142 |
+
+Version bump 4.35.139.
+
+Below the cutline (numbering continues from the table; items 4-6 and 10 were reproduced):
+
+4. `browser-control script push-all` fails every script after one over 1 MB, because the refused request closes the shared connection. Filed. Recommended: keep the connection when nothing was written.
+5. `page goto` and `tabs create` report success for an address without `https://` and for an unreachable site. Filed. Recommended: refuse the first, report the second as a failed navigation.
+6. `script watch` goes silent after its folder is deleted and created again. Filed. Recommended: watch the parent folder too.
+7. Cloud sync (not cloud backup) does not carry a script's own page rules between devices. By reading. Recommended: decide which settings should follow the user first.
+8. `push-all --parallel` ignores `--browser` and pushes to every connected browser. By reading. Recommended: honor the selection.
+9. Flatpak and Snap builds of the browsers were not checked, so finding 1 may remain for them. Recommended: test one of each.
+10. `page goto` reports success with the old page when the server takes more than about 1 second to answer. Filed. Recommended: keep waiting while the tab has a pending address, up to the timeout.
+
 ## 2026-12-23: bug round over scripts, sync, backups and the options page
 
 Lens: reproducible user-visible bugs in installing, updating and running scripts, then the options page, sync, backup
