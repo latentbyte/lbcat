@@ -67,7 +67,7 @@ spec:
       Restart the browser afterwards, then run `browser-control doctor` to check the setup. Full steps, including building from source, are in the [install guide](https://github.com/latentbyte/lbcat#install).
 
       ## Privacy
-      Browser control traffic stays on your computer: the CLI reaches the extension over a local socket and the browser's Native Messaging channel. The extension has no analytics or tracking. Details are in the [privacy policy](https://github.com/latentbyte/lbcat/blob/main/PRIVACY.md).
+      Browser control traffic stays on your computer: the CLI reaches the extension over a local socket and the browser's Native Messaging channel. LBcat has no tracking or ads, and sends nothing to Latent Byte unless you turn on anonymous usage counts, which are off by default. Details are in the [privacy policy](https://github.com/latentbyte/lbcat/blob/main/PRIVACY.md).
 
       ## Availability
       Free and open source. Tested on macOS. On Linux the CLI installs with Homebrew or builds from source, and desktop notifications work through `notify-send`, but we have not tested it on a Linux desktop yet. There is no Windows support yet.
