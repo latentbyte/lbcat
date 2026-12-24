@@ -575,7 +575,7 @@ func TestFirefoxFamilyLinuxManifestDirs(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-					home := t.TempDir()
+			home := t.TempDir()
 			if err := os.MkdirAll(filepath.Join(home, tt.profile), 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -651,6 +651,52 @@ func TestZenLinuxInstallAndUninstall(t *testing.T) {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Errorf("%s left behind (stat err %v)", path, err)
 		}
+	}
+}
+
+// brewLayout installs an executable shim as Homebrew does: a versioned Cellar directory plus stable links
+func brewLayout(t *testing.T, prefix, version string) {
+	t.Helper()
+	writeDoctorFile(t, filepath.Join(prefix, "Cellar/lbcat", version, "bin/lbcat-shim"), []byte("#!/bin/sh\n"), 0o755)
+	for link, target := range map[string]string{
+		filepath.Join(prefix, "bin/lbcat-shim"): filepath.Join("../Cellar/lbcat", version, "bin/lbcat-shim"),
+		filepath.Join(prefix, "opt/lbcat"):      filepath.Join("../Cellar/lbcat", version),
+	} {
+		if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Remove(link)
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Linux resolves os.Executable() into the Cellar, and `brew upgrade` deletes that version's directory
+func TestStableShimPath(t *testing.T) {
+	prefix := t.TempDir()
+	brewLayout(t, prefix, "1.0.0")
+	cellar := filepath.Join(prefix, "Cellar/lbcat/1.0.0/bin/lbcat-shim")
+
+	if got, want := stableShimPath(cellar), filepath.Join(prefix, "bin/lbcat-shim"); got != want {
+		t.Errorf("linked keg = %q, want %q", got, want)
+	}
+	// `brew unlink` removes the bin link and keeps opt
+	if err := os.Remove(filepath.Join(prefix, "bin/lbcat-shim")); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := stableShimPath(cellar), filepath.Join(prefix, "opt/lbcat/bin/lbcat-shim"); got != want {
+		t.Errorf("unlinked keg = %q, want %q", got, want)
+	}
+	if err := os.Remove(filepath.Join(prefix, "opt/lbcat")); err != nil {
+		t.Fatal(err)
+	}
+	if got := stableShimPath(cellar); got != cellar {
+		t.Errorf("no links = %q, want the path unchanged", got)
+	}
+	plain := filepath.Join(t.TempDir(), ".local/bin/lbcat-shim")
+	if got := stableShimPath(plain); got != plain {
+		t.Errorf("plain install = %q, want the path unchanged", got)
 	}
 }
 

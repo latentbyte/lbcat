@@ -52,6 +52,9 @@ class Lbcat < Formula
         browser-control install registers the native host for the Chromium and Firefox
         browsers it finds. Desktop notifications need notify-send (on Debian or Ubuntu,
         the libnotify-bin package).
+
+        Upgraded and the browser no longer connects? Run this once, it repairs the old path:
+          #{HOMEBREW_PREFIX}/bin/browser-control doctor
       EOS
     end
     s

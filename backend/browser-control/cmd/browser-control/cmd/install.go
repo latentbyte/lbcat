@@ -854,6 +854,33 @@ var uninstallCmd = &cobra.Command{
 	},
 }
 
+// cellarPath matches a binary inside a Homebrew version directory: prefix, formula, binary name
+var cellarPath = regexp.MustCompile(`^(.+)/Cellar/([^/]+)/[^/]+/bin/([^/]+)$`)
+
+// stableShimPath turns a path inside a Homebrew version directory, which `brew upgrade` removes, into the link
+// Homebrew keeps pointing at the current version. Any other path comes back unchanged.
+func stableShimPath(path string) string {
+	match := cellarPath.FindStringSubmatch(path)
+	if match == nil {
+		return path
+	}
+	prefix, formula, name := match[1], match[2], match[3]
+	keg, err := filepath.EvalSymlinks(filepath.Join(prefix, "Cellar", formula))
+	if err != nil {
+		return path
+	}
+	for _, link := range []string{
+		filepath.Join(prefix, "bin", name),
+		filepath.Join(prefix, "opt", formula, "bin", name),
+	} {
+		// an unrelated file may sit at the same path, e.g. a manual install in /usr/local/bin
+		if target, err := filepath.EvalSymlinks(link); err == nil && strings.HasPrefix(target, keg+string(filepath.Separator)) {
+			return link
+		}
+	}
+	return path
+}
+
 // findShimBinary locates the lbcat-shim binary.
 func findShimBinary() (string, error) {
 	// look next to browser-control binary
@@ -861,7 +888,7 @@ func findShimBinary() (string, error) {
 	if err == nil {
 		shimPath := filepath.Join(filepath.Dir(self), "lbcat-shim")
 		if _, err := os.Stat(shimPath); err == nil {
-			return shimPath, nil
+			return stableShimPath(shimPath), nil
 		}
 	}
 

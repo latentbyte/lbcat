@@ -279,6 +279,71 @@ func TestDoctorMacOSZenAcceptsEitherProfileDir(t *testing.T) {
 	}
 }
 
+// manifests written before the stable path was used still name a Homebrew version that an upgrade removed
+func TestDoctorRepairsVersionedShimPath(t *testing.T) {
+	setup := func(t *testing.T, data func(shim string) []byte) (string, string, func() doctorCheck) {
+		t.Helper()
+		home, prefix := t.TempDir(), t.TempDir()
+		brewLayout(t, prefix, "2.0.0")
+		stable := filepath.Join(prefix, "bin/lbcat-shim")
+		manifest := filepath.Join(home, ".config/google-chrome/NativeMessagingHosts", protocol.HostName+".json")
+		writeDoctorFile(t, manifest, data(filepath.Join(prefix, "Cellar/lbcat/1.0.0/bin/lbcat-shim")), 0o644)
+		return manifest, stable, func() doctorCheck {
+			return checkByName(t, runDoctor(doctorEnv{
+				findShim:     func() (string, error) { return stable, nil },
+				manifestDirs: layoutDirs(home, "linux"),
+				socketPath:   filepath.Join(home, "none.sock"),
+				connect:      connectPeers,
+			}), "manifest chrome")
+		}
+	}
+
+	t.Run("改写为稳定路径并保留自定义扩展 ID", func(t *testing.T) {
+		custom := "chrome-extension://" + strings.Repeat("a", 32) + "/"
+		path, stable, check := setup(t, func(shim string) []byte {
+			data, err := json.Marshal(chromeManifest{
+				Name: protocol.HostName, Description: "d", Path: shim, Type: "stdio", AllowedOrigins: []string{custom},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return data
+		})
+		if c := check(); c.Status != doctorOK || !strings.Contains(c.Detail, "repaired") {
+			t.Fatalf("chrome = %+v, want ok and a note about the repair", c)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m chromeManifest
+		if err := json.Unmarshal(data, &m); err != nil {
+			t.Fatal(err)
+		}
+		if m.Path != stable || m.Type != "stdio" || m.Description != "d" || len(m.AllowedOrigins) != 1 || m.AllowedOrigins[0] != custom {
+			t.Fatalf("manifest = %+v, want only the path changed to %s", m, stable)
+		}
+		if c := check(); c.Status != doctorOK || strings.Contains(c.Detail, "repaired") {
+			t.Fatalf("second run = %+v, want ok with nothing left to repair", c)
+		}
+	})
+
+	t.Run("其他原因缺失的 shim 只报告不改写", func(t *testing.T) {
+		gone := filepath.Join(t.TempDir(), "old/lbcat-shim")
+		path, _, check := setup(t, func(string) []byte { return doctorManifest(t, "chrome", gone) })
+		before, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c := check(); c.Status != doctorFail {
+			t.Fatalf("chrome = %+v, want fail", c)
+		}
+		if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
+			t.Fatalf("manifest changed to %s", after)
+		}
+	})
+}
+
 func TestDoctorVersionsFlagMismatch(t *testing.T) {
 	t.Run("扩展比 CLI 新时提示升级 CLI，并列出两边版本", func(t *testing.T) {
 		home := t.TempDir()

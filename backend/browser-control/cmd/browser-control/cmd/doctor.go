@@ -96,6 +96,8 @@ var doctorCmd = &cobra.Command{
 	Long: `Runs each setup check in order and prints a fix for the ones that fail:
 the lbcat-shim binary, the native messaging host manifest of every detected
 browser, the daemon socket, and whether a browser with LBcat is connected.
+A manifest that names a shim inside a Homebrew version directory is repaired in
+place, because upgrades remove that directory.
 Exits non-zero when a check fails.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		home, err := os.UserHomeDir()
@@ -229,6 +231,16 @@ func checkManifests(dirsFor func(string, browserInfo) ([]string, error), shimPat
 		if err != nil {
 			check.Detail += fmt.Sprintf(" (profile scan: %v)", err)
 		}
+		// every directory, not only the first valid one: another profile may still read an old path
+		var repairs string
+		for _, dir := range dirs {
+			path := filepath.Join(dir, protocol.HostName+".json")
+			if old, err := repairVersionedShim(path); err != nil {
+				repairs += fmt.Sprintf(" (cannot replace old Homebrew path in %s: %v)", path, err)
+			} else if old != "" {
+				repairs += " (repaired " + path + ": shim was " + old + "; restart the browser if it does not connect)"
+			}
+		}
 		for _, dir := range dirs {
 			path := filepath.Join(dir, protocol.HostName+".json")
 			manifest, problem, found := inspectManifest(path, info.manifestStyle)
@@ -244,6 +256,7 @@ func checkManifests(dirsFor func(string, browserInfo) ([]string, error), shimPat
 			}
 			check = doctorCheck{Name: name, Status: doctorFail, Detail: path + ": " + problem, Fix: fix}
 		}
+		check.Detail += repairs
 		checks = append(checks, check)
 	}
 	if len(checks) == 0 {
@@ -302,6 +315,29 @@ func inspectManifest(path, style string) (hostManifest, string, bool) {
 		return m, "shim " + m.Path + " is not executable", true
 	}
 	return m, "", true
+}
+
+// repairVersionedShim points a manifest that names a shim inside a Homebrew version directory at the stable link and
+// keeps everything else in the file. It returns the replaced path, or "" when there was nothing to repair.
+func repairVersionedShim(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", nil // inspectManifest reports it
+	}
+	var manifest map[string]any
+	if json.Unmarshal(data, &manifest) != nil || manifest["name"] != protocol.HostName {
+		return "", nil
+	}
+	old, _ := manifest["path"].(string)
+	stable := stableShimPath(old)
+	if stable == old {
+		return "", nil
+	}
+	manifest["path"] = stable
+	if data, err = json.MarshalIndent(manifest, "", "  "); err != nil {
+		return "", err
+	}
+	return old, writeManifest(path, data)
 }
 
 // checkDaemon skips rather than fails a missing socket: the shim starts the daemon when a browser with LBcat
