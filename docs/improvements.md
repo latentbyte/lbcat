@@ -12,7 +12,7 @@ Findings 1 and 3 were checked in real browsers; finding 2 only against a simulat
 | --- | --- | --- | --- | --- | --- |
 | 1 | On Linux `browser-control install` did not find new Firefox, Zen, Floorp and LibreWolf profiles under `~/.config`, and wrote the Zen and Floorp host files where they are never read | Firefox 162, Zen 1.28b, Floorp 12.21.6, LibreWolf 162.0.1 and Waterfox run with one location at a time; new `install_test.go` cases failed first | high: never connects | s | done 8c79a5c9 |
 | 2 | A Homebrew upgrade on Linux broke the browser connection, because the host file named the old version folder | new `install_test.go` and `doctor_test.go` cases failed first; `install` and `doctor` also repair existing files | high | s | done 47c697d8 |
-| 3 | Backup and restore lost a script's own page rules, run-at, update settings and all subscriptions | 6 of 8 new `restore.test.tsx` cases failed first; older backup files still restore | high: silent data loss | m | done 0cc68142 |
+| 3 | Backup and restore lost a script's own page rules, run-at, update settings and all subscriptions | 6 of 8 new `restore.test.tsx` cases failed first; older backup files still restore | high: silent data loss | m | done 0cc68142, 2fd87a03 |
 
 Version bump 4.35.139.
 
