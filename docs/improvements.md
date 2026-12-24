@@ -11,9 +11,9 @@ extension and Go binaries in a separate headless Chromium 158. Firefox-based bro
 | # | Finding | Evidence | Impact | Effort | Status |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `page goto` and `tabs create` reported success for an address without a scheme and for an unreachable site | new `tab-navigation.test.ts` and `native-messaging.test.ts` cases failed first; the first is now `INVALID_ARGUMENT`, the second `LOAD_FAILED` with the browser's error, also for clicks and history | high: agents act on the wrong page | m | done cb530c8b |
-| 2 | `page goto` returned the old page when the server took more than about 1 second to answer | 8 new cases failed first; Chromium sends no tab event before the answer, so the wait now follows `webNavigation` | high | m | done d5c2b07e |
+| 2 | `page goto` returned the old page when the server took more than about 1 second to answer | 8 new cases failed first; Chromium sends no tab event before the answer, so the wait now follows `webNavigation` | high | m | done d5c2b07e, 3fdf7428 |
 | 3 | `script push-all` failed every script after one over 1 MB | new Go tests failed first; a request refused before anything is written keeps the connection | medium | s | done 6e5c98de |
-| 4 | `script watch` went silent after its folder was deleted and created again | new Go test failed first and passes on macOS and Linux | medium | s | done 739532a1 |
+| 4 | `script watch` went silent after its folder was deleted and created again | new Go test failed first and passes on macOS and Linux | medium | s | done 739532a1, f962b31b |
 
 Version bump 4.35.140.
 
