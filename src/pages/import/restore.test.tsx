@@ -281,6 +281,38 @@ describe("备份恢复脚本设置与订阅", { timeout: 10_000 }, () => {
     expect(subscribes.mock.calls[0][0].scripts["https://a.test/one.user.js"].uuid).toBe("local");
   });
 
+  it("订阅已下载未恢复的脚本后再次导入，应写入该脚本而不是再装一份", async () => {
+    await installScript("one", { uuid: "u1", subscribeUrl: subUrl, selfMetadata });
+    await installSubscribe({ one: "u1" });
+    const zip = await backup();
+    await newProfile();
+
+    const { scripts, subscribes } = await openImport(zip);
+    fireEvent.click(screen.getByText("one"));
+    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    await screen.findByText(/Import Progress for Subscribes: 1\/1/);
+    await installScript("one", { uuid: "downloaded", subscribeUrl: subUrl });
+
+    fireEvent.click(screen.getByText("one"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Import" })).not.toHaveClass("arco-btn-loading"));
+    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    await waitFor(() => expect(subscribes).toHaveBeenCalledTimes(2));
+    expect(scripts).toHaveBeenCalledTimes(1);
+    expect(scripts.mock.calls[0][0]).toMatchObject({
+      script: { uuid: "downloaded", subscribeUrl: subUrl },
+      selfMetadata,
+    });
+    expect(subscribes.mock.calls[1][0].scripts["https://a.test/one.user.js"].uuid).toBe("downloaded");
+  });
+
+  it("订阅选项损坏时应在该条目显示错误", async () => {
+    await installSubscribe({});
+    const zip = await backup();
+    await editOptions(zip, "MySub.user.sub", (options) => delete options.scripts);
+    await openImport(zip);
+    expect(screen.getByText(/subscribe options not found/)).toBeInTheDocument();
+  });
+
   it("切换启用状态不应取消选中该条目", async () => {
     await installScript("one", { uuid: "u1", subscribeUrl: subUrl });
     await installSubscribe({ one: "u1" });

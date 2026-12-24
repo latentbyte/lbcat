@@ -280,6 +280,18 @@ function App() {
     }
   };
 
+  // 打开页面后订阅可能已下载同一脚本（部分导入后再次导入），改为写入该脚本，避免重复安装
+  const rematchScripts = async (scripts: ScriptData[]) => {
+    const installed = await new ScriptDAO().all();
+    const uuids = matchInstalledScripts(scripts, installed);
+    return scripts.map((item, i): ScriptData => {
+      const oldScript = installed.find((script) => script.uuid === uuids[i]);
+      if (!item.script || item.script.oldScript || !oldScript) return item;
+      const { uuid, subscribeUrl } = oldScript;
+      return { ...item, script: { ...item.script, oldScript, script: { ...item.script.script, uuid, subscribeUrl } } };
+    });
+  };
+
   const importScripts = async (scripts: ScriptData[], subscribeUrls: Set<string>) => {
     const promises: Promise<boolean>[] = [];
     for (const item of scripts) {
@@ -365,8 +377,10 @@ function App() {
         subscribes.flatMap((item) => (item.install && item.subscribe ? [item.subscribe.subscribe.url] : []))
       );
       // 先恢复脚本，订阅安装后才能找到已关联的脚本，不会重新下载
-      const scriptResults = await importScripts(scripts, subscribeUrls);
-      const results = [...scriptResults, ...(await importSubscribes(subscribes, scripts))];
+      const matched = await rematchScripts(scripts);
+      setScripts(matched);
+      const scriptResults = await importScripts(matched, subscribeUrls);
+      const results = [...scriptResults, ...(await importSubscribes(subscribes, matched))];
       setLoading(false);
       if (results.length && results.every(Boolean)) {
         Message.success(t("import_success")!);

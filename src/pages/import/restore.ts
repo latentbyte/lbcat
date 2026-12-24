@@ -20,7 +20,7 @@ export async function prepareSubscribeBackup({
   source,
   options,
 }: SubscribeBackupData): Promise<{ subscribe: Subscribe; oldSubscribe?: Subscribe }> {
-  if (!options) throw new Error("subscribe options not found");
+  if (!options?.scripts) throw new Error("subscribe options not found");
   const { settings, meta } = options;
   const { subscribe, oldSubscribe } = await prepareSubscribeByCode(source, meta.url);
   subscribe.status = settings.enabled ? SubscribeStatusType.enable : SubscribeStatusType.disable;
