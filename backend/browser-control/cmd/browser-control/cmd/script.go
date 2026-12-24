@@ -3,10 +3,13 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -881,6 +884,52 @@ Examples:
 	},
 }
 
+// watchFolder watches dir, or its nearest existing ancestor while dir is
+// missing. missing is then the path whose return brings dir closer. Each call
+// starts a new watcher: one that outlived its folder keeps stale state on macOS.
+func watchFolder(dir string) (watcher *fsnotify.Watcher, missing string, err error) {
+	// the folder can come and go between the checks, so try again when it does
+	for range 50 {
+		watched := dir
+		missing = ""
+		info, statErr := os.Stat(watched)
+		for errors.Is(statErr, fs.ErrNotExist) && watched != filepath.Dir(watched) {
+			missing, watched = watched, filepath.Dir(watched)
+			info, statErr = os.Stat(watched)
+		}
+		if statErr != nil {
+			return nil, "", statErr
+		}
+		if !info.IsDir() {
+			return nil, "", fmt.Errorf("not a directory: %s", watched)
+		}
+
+		if watcher, err = fsnotify.NewWatcher(); err != nil {
+			return nil, "", err
+		}
+		if err = watcher.Add(watched); err == nil {
+			if missing == "" {
+				// Linux reports the removal of a folder that is still open, such as
+				// a shell's current one, only to its parent. macOS reports it on the
+				// folder, and would open every file in the parent.
+				if runtime.GOOS == "linux" {
+					_ = watcher.Add(filepath.Dir(dir))
+				}
+				return watcher, "", nil
+			}
+			if _, statErr = os.Stat(missing); errors.Is(statErr, fs.ErrNotExist) {
+				return watcher, missing, nil
+			}
+		}
+		_ = watcher.Close()
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, "", err
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return nil, "", fmt.Errorf("folder keeps changing: %s", dir)
+}
+
 var scriptWatchCmd = &cobra.Command{
 	Use:   "watch [path]",
 	Short: "Watch directory and auto-push userscript changes",
@@ -888,6 +937,9 @@ var scriptWatchCmd = &cobra.Command{
 
 If no path is provided, uses $BROWSER_CONTROL_SCRIPTS_DIR, then
 $XDG_DATA_HOME/browser-control/user-scripts (default ~/.local/share).
+
+If the directory is removed, as a clean build does, the watch waits for it to
+come back, then pushes every script in it and carries on.
 
 Examples:
   browser-control script watch                    # watch default dir
@@ -906,6 +958,12 @@ Examples:
 		if strings.HasPrefix(targetPath, "~/") {
 			home, _ := os.UserHomeDir()
 			targetPath = filepath.Join(home, targetPath[2:])
+		}
+
+		// a relative path stops working once the folder it starts from is removed
+		targetPath, err := filepath.Abs(targetPath)
+		if err != nil {
+			return err
 		}
 
 		// verify path exists and is directory
@@ -930,16 +988,16 @@ Examples:
 			fmt.Fprintf(os.Stderr, "\n")
 		}
 
-		// setup file watcher
-		watcher, err := fsnotify.NewWatcher()
+		// setup file watcher, on the real path so removal shows up under a known name
+		watchPath, err := filepath.EvalSymlinks(targetPath)
 		if err != nil {
-			return fmt.Errorf("creating watcher: %w", err)
-		}
-		defer watcher.Close()
-
-		if err := watcher.Add(targetPath); err != nil {
 			return fmt.Errorf("watching directory: %w", err)
 		}
+		watcher, missing, err := watchFolder(watchPath)
+		if err != nil {
+			return fmt.Errorf("watching directory: %w", err)
+		}
+		defer func() { _ = watcher.Close() }()
 
 		fmt.Fprintf(os.Stderr, "Watching for changes in: %s\n", targetPath)
 		fmt.Fprintf(os.Stderr, "Press Ctrl+C to stop\n\n")
@@ -986,6 +1044,35 @@ Examples:
 			}
 		}
 
+		schedule := func(name string) {
+			pending[filepath.Join(targetPath, name)] = time.Now().Add(time.Duration(debounce) * time.Second)
+			resetTimer()
+		}
+		// rewatch follows the folder after it was removed or came back
+		rewatch := func() error {
+			next, nextMissing, err := watchFolder(watchPath)
+			if err != nil {
+				return fmt.Errorf("watching directory: %w", err)
+			}
+			_ = watcher.Close()
+			watcher, missing = next, nextMissing
+			if missing != "" {
+				return nil
+			}
+			fmt.Fprintf(os.Stderr, "Watching for changes in: %s\n", targetPath)
+			// scripts written before the watch was in place send no event
+			entries, err := os.ReadDir(watchPath)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("reading directory: %w", err)
+			}
+			for _, entry := range entries {
+				if strings.HasSuffix(entry.Name(), ".user.js") {
+					schedule(entry.Name())
+				}
+			}
+			return nil
+		}
+
 		// watch loop
 		for {
 			select {
@@ -1005,16 +1092,35 @@ Examples:
 					return nil
 				}
 
-				// only process .user.js files
-				if !strings.HasSuffix(event.Name, ".user.js") {
+				gone := event.Has(fsnotify.Remove) || event.Has(fsnotify.Rename)
+				if missing != "" {
+					_, err := os.Stat(missing)
+					if !errors.Is(err, fs.ErrNotExist) || gone && event.Name == filepath.Dir(missing) {
+						if err := rewatch(); err != nil {
+							return err
+						}
+					}
+					continue
+				}
+				if gone && event.Name == watchPath {
+					fmt.Fprintf(os.Stderr, "Folder removed, waiting for it to come back: %s\n", targetPath)
+					clear(pending)
+					resetTimer()
+					if err := rewatch(); err != nil {
+						return err
+					}
+					continue
+				}
+
+				// only process .user.js files in the folder itself
+				if filepath.Dir(event.Name) != watchPath || !strings.HasSuffix(event.Name, ".user.js") {
 					continue
 				}
 
 				// process write and create events
 				if event.Op&fsnotify.Write == fsnotify.Write ||
 					event.Op&fsnotify.Create == fsnotify.Create {
-					pending[event.Name] = time.Now().Add(time.Duration(debounce) * time.Second)
-					resetTimer()
+					schedule(filepath.Base(event.Name))
 				}
 
 			case err, ok := <-watcher.Errors:

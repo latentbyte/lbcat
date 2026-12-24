@@ -518,6 +518,9 @@ counts as each matched host and its subdomains). `@exclude` does not exempt a ho
 the hosts the script needs. Do not ask the user to weaken the rules. The check runs at install and enable time only;
 changing the rules later does not disable scripts already installed.
 
+`script watch <folder>` pushes each `.user.js` file as it is saved. When a build deletes and recreates the folder, the
+watch waits for it, then pushes every script in it. It exits with an error if a file takes the folder's place.
+
 If installed, enabled scripts do not run on matching pages, run `bctl script status` (read-only) before debugging
 script code. It shows the injection backend, the global enable switch, registration state and counts, and whether the
 background's userscript-world listeners are attached; with the userScripts API both listeners must be `yes`. Report

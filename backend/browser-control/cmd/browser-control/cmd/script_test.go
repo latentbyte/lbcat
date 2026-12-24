@@ -67,7 +67,7 @@ func TestScriptWatchProcess(t *testing.T) {
 	if os.Getenv("BROWSER_CONTROL_WATCH_TEST_PROCESS") != "1" {
 		return
 	}
-	flagBrowser = "synthetic-target"
+	flagBrowser = os.Getenv("BROWSER_CONTROL_WATCH_TEST_BROWSER")
 	scriptWatchCmd.SetContext(context.Background())
 	if err := scriptWatchCmd.Flags().Set("debounce", "1"); err != nil {
 		t.Fatal(err)
@@ -145,7 +145,7 @@ func TestScriptWatchPushesFinalEdit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
 	child := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestScriptWatchProcess$")
-	child.Env = append(os.Environ(), "BROWSER_CONTROL_WATCH_TEST_PROCESS=1", "BROWSER_CONTROL_WATCH_TEST_DIR="+dir)
+	child.Env = append(os.Environ(), "BROWSER_CONTROL_WATCH_TEST_PROCESS=1", "BROWSER_CONTROL_WATCH_TEST_DIR="+dir, "BROWSER_CONTROL_WATCH_TEST_BROWSER=synthetic-target")
 	stderr, err := child.StderrPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -559,4 +559,125 @@ func TestPushAllOversizedProcess(t *testing.T) {
 	if err := scriptPushAllCmd.RunE(scriptPushAllCmd, []string{dir}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestScriptWatchFollowsRecreatedFolder(t *testing.T) {
+	pushes := acceptPushes(t)
+	var mu sync.Mutex
+	pushed := map[string]bool{}
+	go func() {
+		for code := range pushes {
+			mu.Lock()
+			pushed[code] = true
+			mu.Unlock()
+		}
+	}()
+	must := func(t *testing.T, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitFor := func(t *testing.T, what string, done func() bool) {
+		t.Helper()
+		for deadline := time.Now().Add(6 * time.Second); !done(); time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out waiting for %s", what)
+			}
+		}
+	}
+	// watch starts the command on dir and returns its output so far and its exit
+	watch := func(t *testing.T, cwd, dir string) (func() string, <-chan error) {
+		t.Helper()
+		child := exec.Command(os.Args[0], "-test.run=^TestScriptWatchProcess$")
+		child.Env = append(os.Environ(), "BROWSER_CONTROL_WATCH_TEST_PROCESS=1", "BROWSER_CONTROL_WATCH_TEST_DIR="+dir, "BROWSER_CONTROL_WATCH_TEST_BROWSER=browser-a")
+		child.Dir = cwd
+		log, err := os.Create(filepath.Join(t.TempDir(), "log"))
+		must(t, err)
+		child.Stdout, child.Stderr = log, log
+		must(t, child.Start())
+		exited := make(chan error, 1)
+		go func() { exited <- child.Wait(); close(exited) }()
+		t.Cleanup(func() { _ = child.Process.Kill(); <-exited; log.Close() })
+		output := func() string {
+			data, _ := os.ReadFile(log.Name())
+			return string(data)
+		}
+		waitFor(t, "the watch to start", func() bool { return strings.Contains(output(), "Watching for changes in:") })
+		return output, exited
+	}
+
+	for _, test := range []struct {
+		name string
+		// remove takes the folder away; each round then recreates it
+		remove func(dir string, round int) error
+		pause  time.Duration
+	}{
+		{"recreated at once", func(dir string, _ int) error { return os.RemoveAll(dir) }, 0},
+		{"recreated later", func(dir string, _ int) error { return os.RemoveAll(dir) }, 300 * time.Millisecond},
+		{"started inside", func(dir string, _ int) error { return os.RemoveAll(dir) }, 300 * time.Millisecond},
+		{"through a symlink", func(dir string, _ int) error { return os.RemoveAll(dir) }, 300 * time.Millisecond},
+		{"renamed away", func(dir string, round int) error {
+			return os.Rename(dir, fmt.Sprintf("%s-old-%d", dir, round))
+		}, 300 * time.Millisecond},
+		{"parent removed too", func(dir string, _ int) error { return os.RemoveAll(filepath.Dir(dir)) }, 300 * time.Millisecond},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			dir := filepath.Join(t.TempDir(), "build", "dist")
+			script := filepath.Join(dir, "a.user.js")
+			expect := func(revision string) {
+				t.Helper()
+				code := t.Name() + revision
+				waitFor(t, "a push of "+revision, func() bool { mu.Lock(); defer mu.Unlock(); return pushed[code] })
+			}
+			write := func(path, revision string) { t.Helper(); must(t, os.WriteFile(path, []byte(t.Name()+revision), 0o600)) }
+			must(t, os.MkdirAll(dir, 0o755))
+			write(script, "initial")
+			cwd, target := "", dir
+			switch test.name {
+			case "started inside":
+				cwd, target = dir, "."
+			case "through a symlink":
+				target = filepath.Join(t.TempDir(), "link")
+				must(t, os.Symlink(dir, target))
+			}
+			output, _ := watch(t, cwd, target)
+			write(script, "edited")
+			expect("edited")
+			for round := range 2 {
+				must(t, test.remove(dir, round))
+				time.Sleep(test.pause)
+				must(t, os.MkdirAll(dir, 0o755))
+				revision := fmt.Sprintf("round %d ", round)
+				write(script, revision+"recreated")
+				expect(revision + "recreated")
+				write(script, revision+"edited")
+				expect(revision + "edited")
+				write(script+".tmp", revision+"renamed")
+				must(t, os.Rename(script+".tmp", script))
+				expect(revision + "renamed")
+			}
+			if !strings.Contains(output(), "Folder removed") {
+				t.Fatalf("removal was not reported:\n%s", output())
+			}
+		})
+	}
+
+	t.Run("replaced by a file", func(t *testing.T) {
+		t.Parallel()
+		dir := filepath.Join(t.TempDir(), "dist")
+		must(t, os.Mkdir(dir, 0o755))
+		output, exited := watch(t, "", dir)
+		must(t, os.Remove(dir))
+		must(t, os.WriteFile(dir, nil, 0o600))
+		select {
+		case err := <-exited:
+			if err == nil || !strings.Contains(output(), "not a directory") {
+				t.Fatalf("exit = %v, output:\n%s", err, output())
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("watch kept running:\n%s", output())
+		}
+	})
 }
