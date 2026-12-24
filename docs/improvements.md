@@ -3,6 +3,25 @@
 Ranked findings from bounded review-and-improve rounds, newest first. Done items carry their commit; items below
 the cutline carry a recommended action. Read this before a new round so it does not repeat work.
 
+## 2026-12-24: filed `bctl` bugs from the install audit
+
+Lens: the four bugs reproduced and filed in the round below. Each got a failing test first, then a run with the built
+extension and Go binaries in a separate headless Chromium 158. Firefox-based browsers were not run.
+
+| # | Finding | Evidence | Impact | Effort | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `page goto` and `tabs create` reported success for an address without a scheme and for an unreachable site | new `tab-navigation.test.ts` and `native-messaging.test.ts` cases failed first; the first is now `INVALID_ARGUMENT`, the second `LOAD_FAILED` with the browser's error, also for clicks and history | high: agents act on the wrong page | m | done cb530c8b |
+| 2 | `page goto` returned the old page when the server took more than about 1 second to answer | 8 new cases failed first; Chromium sends no tab event before the answer, so the wait now follows `webNavigation` | high | m | done d5c2b07e |
+| 3 | `script push-all` failed every script after one over 1 MB | new Go tests failed first; a request refused before anything is written keeps the connection | medium | s | done 6e5c98de |
+| 4 | `script watch` went silent after its folder was deleted and created again | new Go test failed first and passes on macOS and Linux | medium | s | done 739532a1 |
+
+Version bump 4.35.140.
+
+Below the cutline (numbering continues from the table):
+
+5. The in-extension agent tools take an address without a scheme too (`core/tools/tab_tools.ts` `open_tab`, `service_worker/dom.ts` `navigate`). By reading. Recommended: refuse it the same way.
+6. `script watch` does not notice when a parent folder is renamed, or a symlink on the way is pointed elsewhere; it keeps following the original folder. By reading. Recommended: leave it until someone needs it.
+
 ## 2026-12-23: install audit on Linux, then the fixes
 
 Lens: use the product as its docs tell a new user to, on Linux, and fix what breaks. Each fix was reproduced first.
@@ -18,13 +37,13 @@ Version bump 4.35.139.
 
 Below the cutline (numbering continues from the table; items 4-6 and 10 were reproduced):
 
-4. `browser-control script push-all` fails every script after one over 1 MB, because the refused request closes the shared connection. Filed. Recommended: keep the connection when nothing was written.
-5. `page goto` and `tabs create` report success for an address without `https://` and for an unreachable site. Filed. Recommended: refuse the first, report the second as a failed navigation.
-6. `script watch` goes silent after its folder is deleted and created again. Filed. Recommended: watch the parent folder too.
+4. `browser-control script push-all` fails every script after one over 1 MB, because the refused request closes the shared connection. Fixed 2026-12-24, item 3 above.
+5. `page goto` and `tabs create` report success for an address without `https://` and for an unreachable site. Fixed 2026-12-24, item 1 above.
+6. `script watch` goes silent after its folder is deleted and created again. Fixed 2026-12-24, item 4 above.
 7. Cloud sync (not cloud backup) does not carry a script's own page rules between devices. By reading. Recommended: decide which settings should follow the user first.
 8. `push-all --parallel` ignores `--browser` and pushes to every connected browser. By reading. Recommended: honor the selection.
 9. Flatpak and Snap builds of the browsers were not checked, so finding 1 may remain for them. Recommended: test one of each.
-10. `page goto` reports success with the old page when the server takes more than about 1 second to answer. Filed. Recommended: keep waiting while the tab has a pending address, up to the timeout.
+10. `page goto` reports success with the old page when the server takes more than about 1 second to answer. Fixed 2026-12-24, item 2 above.
 
 ## 2026-12-23: bug round over scripts, sync, backups and the options page
 
