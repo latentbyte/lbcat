@@ -1163,6 +1163,34 @@ describe("原生消息并发控制", () => {
       expect(responseOf("push-plain").data).not.toHaveProperty("reloadedTabs");
     });
 
+    it.each([
+      ["迟迟不应答", undefined],
+      ["无法连接", "net::ERR_CONNECTION_REFUSED"],
+    ])("推送后重新加载的标签%s时仍报告安装成功", async (_name, error) => {
+      initNativeMessaging({
+        installScript: vi.fn(async () => ({ update: false, updatetime: 0 })),
+      } as unknown as ScriptService);
+      const url = "https://a.test/page";
+      tabsQuery.mockResolvedValue([{ id: 101, windowId: 7, url }]);
+      tabsGet.mockImplementation(async (id: number) => ({ id, windowId: 7, url }));
+      tabsReload.mockImplementation(async (id: number) => {
+        tabUpdated(id, { status: "loading" });
+        if (!error) return;
+        for (const listener of [...loadErrors]) listener({ tabId: id, frameId: 0, url, error });
+        tabUpdated(id, { status: "complete" });
+      });
+      const code = `// ==UserScript==
+// @name reload-failure
+// @namespace bctl
+// @match https://a.test/*
+// ==/UserScript==
+`;
+      // CLI 的 --reload-tabs 默认附带 wait: "load"
+      await request("push-unloaded", "script.push", { code, reloadTabs: true, wait: "load", timeoutMs: 20 });
+      await vi.waitFor(() => expect(responseOf("push-unloaded")).toBeDefined());
+      expect(responseOf("push-unloaded").data).toMatchObject({ isNew: true, reloadedTabs: [101] });
+    });
+
     describe("推送脚本保留安装来源", () => {
       const code = (version: string, ...meta: string[]) => `// ==UserScript==
 // @name source-test

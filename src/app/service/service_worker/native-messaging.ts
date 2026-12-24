@@ -833,7 +833,13 @@ async function reloadScriptTabs(args: Record<string, unknown>, script: Script): 
     .map((tab) => tab.id!);
   await Promise.all(
     tabIds.map((tabId) =>
-      nativeNavigate({ ...args, tabId }, "page.reload", (id) => chrome.tabs.reload(id, { bypassCache: false }))
+      nativeNavigate({ ...args, tabId }, "page.reload", (id) => chrome.tabs.reload(id, { bypassCache: false })).catch(
+        (error: unknown) => {
+          // 脚本已安装；标签的站点无法连接或迟迟不应答不算推送失败
+          const code = error instanceof BrowserControlError ? error.code : undefined;
+          if (code !== "LOAD_FAILED" && code !== "LOAD_TIMEOUT") throw error;
+        }
+      )
     )
   );
   return tabIds;
