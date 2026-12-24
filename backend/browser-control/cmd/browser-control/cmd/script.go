@@ -908,13 +908,13 @@ func watchFolder(dir string) (watcher *fsnotify.Watcher, missing string, err err
 			return nil, "", err
 		}
 		if err = watcher.Add(watched); err == nil {
+			// Linux reports the removal of a folder that is still open, such as a
+			// shell's current one, only to its parent. macOS reports it on the
+			// folder, and would open every file in the parent.
+			if runtime.GOOS == "linux" {
+				_ = watcher.Add(filepath.Dir(watched))
+			}
 			if missing == "" {
-				// Linux reports the removal of a folder that is still open, such as
-				// a shell's current one, only to its parent. macOS reports it on the
-				// folder, and would open every file in the parent.
-				if runtime.GOOS == "linux" {
-					_ = watcher.Add(filepath.Dir(dir))
-				}
 				return watcher, "", nil
 			}
 			if _, statErr = os.Stat(missing); errors.Is(statErr, fs.ErrNotExist) {

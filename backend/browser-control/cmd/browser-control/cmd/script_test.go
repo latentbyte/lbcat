@@ -616,6 +616,13 @@ func TestScriptWatchFollowsRecreatedFolder(t *testing.T) {
 		{"recreated at once", func(dir string, _ int) error { return os.RemoveAll(dir) }, 0},
 		{"recreated later", func(dir string, _ int) error { return os.RemoveAll(dir) }, 300 * time.Millisecond},
 		{"started inside", func(dir string, _ int) error { return os.RemoveAll(dir) }, 300 * time.Millisecond},
+		{"started in the parent", func(dir string, _ int) error {
+			if err := os.RemoveAll(dir); err != nil {
+				return err
+			}
+			time.Sleep(300 * time.Millisecond)
+			return os.RemoveAll(filepath.Dir(dir))
+		}, 300 * time.Millisecond},
 		{"through a symlink", func(dir string, _ int) error { return os.RemoveAll(dir) }, 300 * time.Millisecond},
 		{"renamed away", func(dir string, round int) error {
 			return os.Rename(dir, fmt.Sprintf("%s-old-%d", dir, round))
@@ -638,6 +645,8 @@ func TestScriptWatchFollowsRecreatedFolder(t *testing.T) {
 			switch test.name {
 			case "started inside":
 				cwd, target = dir, "."
+			case "started in the parent":
+				cwd = filepath.Dir(dir)
 			case "through a symlink":
 				target = filepath.Join(t.TempDir(), "link")
 				must(t, os.Symlink(dir, target))
