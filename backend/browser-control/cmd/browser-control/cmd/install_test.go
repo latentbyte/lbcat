@@ -14,6 +14,12 @@ import (
 	"testing"
 )
 
+// the developer's own XDG_CONFIG_HOME would point install and doctor at real browser profiles
+func TestMain(m *testing.M) {
+	_ = os.Unsetenv("XDG_CONFIG_HOME")
+	os.Exit(m.Run())
+}
+
 func TestExtractUserDataDir(t *testing.T) {
 	t.Parallel()
 
@@ -547,6 +553,105 @@ func TestInstallManifestsLinuxLayout(t *testing.T) {
 			}
 		}
 	})
+}
+
+// where each browser keeps its profile and where it reads hosts are separate questions on Linux: every Firefox
+// fork reads ~/.mozilla, and new versions keep profiles under $XDG_CONFIG_HOME
+func TestFirefoxFamilyLinuxManifestDirs(t *testing.T) {
+	const shared = ".mozilla/native-messaging-hosts"
+	tests := []struct {
+		name, browser, profile string
+		want                   []string
+	}{
+		{"Firefox 旧配置目录", "firefox", ".mozilla/firefox", []string{shared}},
+		{"Firefox XDG 配置目录", "firefox", ".config/mozilla/firefox", []string{shared}},
+		{"Zen 旧配置目录", "zen", ".zen", []string{shared}},
+		{"Zen XDG 配置目录", "zen", ".config/zen", []string{shared}},
+		{"Floorp 旧配置目录", "floorp", ".floorp", []string{shared}},
+		{"Floorp XDG 配置目录", "floorp", ".config/floorp", []string{shared}},
+		{"LibreWolf 旧配置目录保持原路径", "librewolf", ".librewolf", []string{".librewolf/native-messaging-hosts"}},
+		{"LibreWolf XDG 配置目录", "librewolf", ".config/librewolf", []string{shared}},
+		{"Waterfox 保持原路径", "waterfox", ".waterfox", []string{".waterfox/native-messaging-hosts"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+					home := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(home, tt.profile), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			var want []string
+			for _, dir := range tt.want {
+				want = append(want, filepath.Join(home, dir))
+			}
+			if got := defaultManifestDirs(home, "linux", browserRegistry[tt.browser]); !reflect.DeepEqual(got, want) {
+				t.Fatalf("dirs = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestLinuxManifestDirsHonorXDGConfigHome(t *testing.T) {
+	home, config := t.TempDir(), t.TempDir()
+	for _, dir := range []string{filepath.Join(config, "zen"), filepath.Join(config, "google-chrome"), filepath.Join(home, ".config/chromium")} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := map[string]string{
+		"zen":      filepath.Join(home, ".mozilla/native-messaging-hosts"),
+		"chrome":   filepath.Join(config, "google-chrome/NativeMessagingHosts"),
+		"chromium": filepath.Join(home, ".config/chromium/NativeMessagingHosts"),
+	}
+
+	t.Setenv("XDG_CONFIG_HOME", config)
+	for browser, dir := range want {
+		if got := defaultManifestDirs(home, "linux", browserRegistry[browser]); !reflect.DeepEqual(got, []string{dir}) {
+			t.Errorf("%s dirs = %v, want [%s]", browser, got, dir)
+		}
+	}
+	// macOS browsers do not read it
+	for _, browser := range []string{"zen", "chrome"} {
+		if got := defaultManifestDirs(home, "darwin", browserRegistry[browser]); len(got) != 0 {
+			t.Errorf("%s darwin dirs = %v, want none", browser, got)
+		}
+	}
+	// the XDG spec says to ignore a relative value
+	t.Setenv("XDG_CONFIG_HOME", "relative")
+	if got := defaultManifestDirs(home, "linux", browserRegistry["zen"]); len(got) != 0 {
+		t.Errorf("zen dirs with a relative XDG_CONFIG_HOME = %v, want none", got)
+	}
+}
+
+func TestZenLinuxInstallAndUninstall(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("install reads the host OS layout")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	writeDoctorFile(t, filepath.Join(home, ".local/bin/lbcat-shim"), []byte("#!/bin/sh\n"), 0o755)
+	// older versions wrote here, where Zen never looks
+	unread := filepath.Join(home, ".zen/native-messaging-hosts", extensions[0].hostName+".json")
+	writeDoctorFile(t, unread, []byte("{}"), 0o644)
+	var out bytes.Buffer
+	installCmd.SetOut(&out)
+	t.Cleanup(func() { installCmd.SetOut(nil) })
+
+	if err := installCmd.RunE(installCmd, nil); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	manifest := filepath.Join(home, ".mozilla/native-messaging-hosts", extensions[0].hostName+".json")
+	if _, problem, found := inspectManifest(manifest, "firefox"); !found || problem != "" {
+		t.Fatalf("manifest found=%v problem=%q", found, problem)
+	}
+
+	if err := uninstallCmd.RunE(uninstallCmd, nil); err != nil {
+		t.Fatalf("uninstall: %v", err)
+	}
+	for _, path := range []string{manifest, unread} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s left behind (stat err %v)", path, err)
+		}
+	}
 }
 
 // --extension-id only takes a Chromium ID, which has no place in Firefox's allowed_extensions

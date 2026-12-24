@@ -16,6 +16,10 @@ Licensed under Apache-2.0 (see `LICENSE` and `NOTICE`). The agent skill that tea
 
 Host name: `com.latentbyte.browser_control`
 
+`browser-control install` writes a host manifest for every browser whose profile directory exists. On Linux, Firefox,
+Zen and Floorp share `~/.mozilla/native-messaging-hosts`, wherever their profile lives (`~/.config` included);
+LibreWolf and Waterfox use `~/.librewolf` and `~/.waterfox` when those exist, and LibreWolf falls back to `~/.mozilla`.
+
 Runtime state lives under `$XDG_STATE_HOME/browser-control`, or `~/.local/state/browser-control` when `XDG_STATE_HOME`
 is unset.
 

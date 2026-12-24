@@ -21,9 +21,18 @@ import (
 
 // browserInfo holds the manifest directory paths and manifest style for a browser.
 type browserInfo struct {
-	dirs          map[string][]string // OS -> candidate relative paths from $HOME
+	dirs          map[string][]string // OS -> candidate relative paths from $HOME, each inside a profile directory
 	manifestStyle string              // "chrome" or "firefox"
+	// Linux profile directories whose browser reads hosts from mozillaHostsDir instead of the profile
+	linuxMozillaProfiles []string
+	// Linux directories that older versions wrote to although the browser never reads them
+	linuxUnreadDirs []string
 }
+
+// mozillaHostsDir is where every Firefox fork on Linux looks for hosts, wherever its profile lives. Waterfox and
+// LibreWolf try their own dot directory first. Never create a fork's dot directory: Floorp takes an existing
+// ~/.floorp for its old profile location and starts with an empty profile.
+const mozillaHostsDir = ".mozilla/native-messaging-hosts"
 
 // browserManifestDirs maps browser names to their native messaging host
 // manifest directories per OS and their manifest style.
@@ -93,9 +102,10 @@ var browserRegistry = map[string]browserInfo{
 	"firefox": {
 		dirs: map[string][]string{
 			"darwin": {"Library/Application Support/Mozilla/NativeMessagingHosts"},
-			"linux":  {".mozilla/native-messaging-hosts"},
+			"linux":  {mozillaHostsDir},
 		},
-		manifestStyle: "firefox",
+		manifestStyle:        "firefox",
+		linuxMozillaProfiles: []string{".config/mozilla"},
 	},
 	"zen": {
 		dirs: map[string][]string{
@@ -103,9 +113,10 @@ var browserRegistry = map[string]browserInfo{
 				"Library/Application Support/zen/NativeMessagingHosts",
 				"Library/Application Support/Zen/NativeMessagingHosts",
 			},
-			"linux": {".zen/native-messaging-hosts"},
 		},
-		manifestStyle: "firefox",
+		manifestStyle:        "firefox",
+		linuxMozillaProfiles: []string{".zen", ".config/zen"},
+		linuxUnreadDirs:      []string{".zen/native-messaging-hosts"},
 	},
 	"waterfox": {
 		dirs: map[string][]string{
@@ -119,14 +130,16 @@ var browserRegistry = map[string]browserInfo{
 			"darwin": {"Library/Application Support/LibreWolf/NativeMessagingHosts"},
 			"linux":  {".librewolf/native-messaging-hosts"},
 		},
-		manifestStyle: "firefox",
+		manifestStyle:        "firefox",
+		linuxMozillaProfiles: []string{".config/librewolf"},
 	},
 	"floorp": {
 		dirs: map[string][]string{
 			"darwin": {"Library/Application Support/Floorp/NativeMessagingHosts"},
-			"linux":  {".floorp/native-messaging-hosts"},
 		},
-		manifestStyle: "firefox",
+		manifestStyle:        "firefox",
+		linuxMozillaProfiles: []string{".floorp", ".config/floorp"},
+		linuxUnreadDirs:      []string{".floorp/native-messaging-hosts"},
 	},
 }
 
@@ -577,12 +590,37 @@ func manifestTargetDirs(home, browser string, info browserInfo) ([]string, error
 func defaultManifestDirs(home, goos string, info browserInfo) []string {
 	var dirs []string
 	for _, relDir := range info.dirs[goos] {
-		defaultDir := filepath.Join(home, relDir)
-		if _, err := os.Stat(filepath.Dir(defaultDir)); err == nil {
-			dirs = append(dirs, defaultDir)
+		for _, dir := range homePaths(home, goos, relDir) {
+			if _, err := os.Stat(filepath.Dir(dir)); err == nil {
+				dirs = append(dirs, dir)
+			}
 		}
 	}
-	return dirs
+	if goos != "linux" {
+		return dirs
+	}
+	for _, relDir := range info.linuxMozillaProfiles {
+		for _, profile := range homePaths(home, goos, relDir) {
+			if _, err := os.Stat(profile); err == nil {
+				dirs = append(dirs, filepath.Join(home, mozillaHostsDir))
+			}
+		}
+	}
+	return uniqPaths(dirs)
+}
+
+// homePaths resolves a path relative to $HOME. On Linux a .config/ path also resolves under $XDG_CONFIG_HOME; both
+// count because a browser started from the desktop may not see the shell's value.
+func homePaths(home, goos, relPath string) []string {
+	paths := []string{filepath.Join(home, relPath)}
+	if goos != "linux" {
+		return paths
+	}
+	configHome := os.Getenv("XDG_CONFIG_HOME")
+	if rest, ok := strings.CutPrefix(relPath, ".config/"); ok && filepath.IsAbs(configHome) {
+		paths = append(paths, filepath.Join(configHome, rest))
+	}
+	return uniqPaths(paths)
 }
 
 func detectChromeProfileManifestDirs(browser string) ([]string, error) {
@@ -787,6 +825,11 @@ var uninstallCmd = &cobra.Command{
 			targets, err := manifestTargetDirs(home, browser, info)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "warning: cannot inspect %s targets: %v\n", browser, err)
+			}
+			if runtime.GOOS == "linux" {
+				for _, relDir := range info.linuxUnreadDirs {
+					targets = append(targets, filepath.Join(home, relDir))
+				}
 			}
 			for _, targetDir := range targets {
 				for _, reg := range extensions {
