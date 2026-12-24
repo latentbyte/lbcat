@@ -1186,8 +1186,9 @@ describe("原生消息并发控制", () => {
 // ==/UserScript==
 `;
       // CLI 的 --reload-tabs 默认附带 wait: "load"
-      await request("push-unloaded", "script.push", { code, reloadTabs: true, wait: "load", timeoutMs: 20 });
-      await vi.waitFor(() => expect(responseOf("push-unloaded")).toBeDefined());
+      const pushed = request("push-unloaded", "script.push", { code, reloadTabs: true, wait: "load", timeoutMs: 2000 });
+      await vi.advanceTimersByTimeAsync(2000);
+      await pushed;
       expect(responseOf("push-unloaded").data).toMatchObject({ isNew: true, reloadedTabs: [101] });
     });
 
