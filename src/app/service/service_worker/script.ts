@@ -69,6 +69,7 @@ export type TScriptInstallParam = {
   upsertBy?: InstallSource; // 安装/更新来源（用于标识脚本来源渠道）
   createtime?: number; // 导入时指定的创建时间（时间戳，毫秒）
   updatetime?: number; // 导入时指定的最后更新时间（时间戳，毫秒）
+  selfMetadata?: SCMetadata; // 导入时指定的自定义元数据，取代已安装脚本的
 };
 
 export type TScriptInstallReturn = {
@@ -451,6 +452,7 @@ export class ScriptService {
         script.subscribeUrl = oldScript.subscribeUrl;
       }
     }
+    if (param.selfMetadata) script.selfMetadata = param.selfMetadata;
     if (script.ignoreVersion) script.ignoreVersion = "";
     if (createtime) {
       script.createtime = createtime;

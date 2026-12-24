@@ -254,6 +254,16 @@ describe("脚本安装就绪", () => {
     expect(await runtime.compiledResourceDAO.get(script.uuid)).toBeUndefined();
   });
 
+  it("恢复备份时应以备份的自定义元数据取代已安装脚本的，普通更新则保留", async () => {
+    const { service, script } = createServices();
+    const selfMetadata = async () => (await new ScriptDAO().get(script.uuid))?.selfMetadata;
+    await service.installScript({ script: { ...script, selfMetadata: { tag: ["local"] } }, code: "1" });
+    await service.installScript({ script: { ...script, selfMetadata: {} }, code: "2" });
+    expect(await selfMetadata()).toEqual({ tag: ["local"] });
+    await service.installScript({ script: { ...script }, code: "3", selfMetadata: { exclude: ["https://b.test/*"] } });
+    expect(await selfMetadata()).toEqual({ exclude: ["https://b.test/*"] });
+  });
+
   it("后台脚本安装无需注册页面脚本", async () => {
     const { service, runtime, publish, script } = createServices();
     await runtime.initReady;

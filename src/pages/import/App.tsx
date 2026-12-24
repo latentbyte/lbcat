@@ -5,21 +5,85 @@ import { loadAsyncJSZip } from "@App/pkg/utils/jszip-x";
 import type { ScriptOptions, ScriptData, SubscribeData } from "@App/pkg/backup/struct";
 import { prepareScriptByCode } from "@App/pkg/utils/script";
 import { matchInstalledScripts } from "./match";
+import { prepareSubscribeBackup, restoreUpdateSettings } from "./restore";
 import { SCRIPT_STATUS_DISABLE, SCRIPT_STATUS_ENABLE, ScriptDAO } from "@App/app/repo/scripts";
+import { type Subscribe, SubscribeStatusType } from "@App/app/repo/subscribe";
 import { cacheInstance } from "@App/app/cache";
 import { CACHE_KEY_IMPORT_FILE } from "@App/app/cache_key";
 import { parseBackupZipFile } from "@App/pkg/backup/utils";
-import { scriptClient, synchronizeClient, valueClient } from "../store/features/script";
+import { scriptClient, subscribeClient, synchronizeClient, valueClient } from "../store/features/script";
 import { sleep } from "@App/pkg/utils/utils";
 import type { TKeyValuePair } from "@App/pkg/utils/message_value";
 import { encodeRValue } from "@App/pkg/utils/message_value";
 
-// 重新选中导入失败的脚本时清除错误以便重试；解析失败的脚本保留错误
+// 重新选中导入失败的条目时清除错误以便重试；解析失败的条目保留错误
 const selectScript = (item: ScriptData, install: boolean): ScriptData => ({
   ...item,
   install,
   error: item.script ? undefined : item.error,
 });
+const selectSubscribe = (item: SubscribeData, install: boolean): SubscribeData => ({
+  ...item,
+  install,
+  error: item.subscribe ? undefined : item.error,
+});
+
+const ImportListItem = ({
+  name,
+  author,
+  description,
+  source,
+  operation,
+  statusLabel,
+  error,
+  install,
+  parsed,
+  enabled,
+  onToggle,
+  onStatusToggle,
+}: {
+  name: string;
+  author?: string;
+  description?: string;
+  source: string;
+  operation: string;
+  statusLabel: string;
+  error?: string;
+  install: boolean;
+  parsed: boolean;
+  enabled: boolean;
+  onToggle: () => void;
+  onStatusToggle: (checked: boolean) => void;
+}) => {
+  const { t } = useTranslation();
+  return (
+    <div
+      className="tw-flex tw-flex-row tw-justify-between tw-p-2"
+      style={{
+        background: error ? "rgb(var(--red-1))" : install ? "rgb(var(--arcoblue-1))" : "",
+        borderBottom: "1px solid rgb(var(--gray-3))",
+        cursor: "pointer",
+      }}
+      onClick={onToggle}
+    >
+      <Space direction="vertical" size={1} style={{ overflow: "hidden" }}>
+        <Typography.Title heading={6} style={{ color: "rgb(var(--blue-5))" }}>
+          {name}
+        </Typography.Title>
+        <span className="tw-text-sm tw-color-gray-5">{`${t("author")}: ${author ?? ""}`}</span>
+        <span className="tw-text-sm tw-color-gray-5">{`${t("description")}: ${description ?? ""}`}</span>
+        <span className="tw-text-sm tw-color-gray-5">{`${t("source")}: ${source}`}</span>
+        <span className="tw-text-sm tw-color-gray-5">{`${t("operation")}: ${operation}`}</span>
+      </Space>
+      <div className="tw-flex tw-flex-col tw-justify-center" style={{ minWidth: "80px", textAlign: "center" }}>
+        <span className="tw-text-sm tw-color-gray-5">{statusLabel}</span>
+        <div className="tw-text-center">
+          <Switch size="small" disabled={!parsed} checked={enabled} onChange={onStatusToggle} />
+        </div>
+      </div>
+    </div>
+  );
+};
 
 const ScriptListItem = React.memo(
   ({
@@ -35,48 +99,27 @@ const ScriptListItem = React.memo(
     onToggle: (index: number) => void;
     onStatusToggle: (index: number, checked: boolean) => void;
   }) => {
+    const script = item.script?.script;
+    const operation =
+      (item.install && item.script && (item.script.oldScript ? t("update") : t("add_new"))) ||
+      (item.error
+        ? `${t("error")}: ${item.script ? item.error : `${item.options?.meta.name} - ${item.options?.meta.uuid}`}`
+        : t("no_operation"));
     return (
-      <div
-        className="tw-flex tw-flex-row tw-justify-between tw-p-2"
-        key={`script_${index}`}
-        style={{
-          background: item.error ? "rgb(var(--red-1))" : item.install ? "rgb(var(--arcoblue-1))" : "",
-          borderBottom: "1px solid rgb(var(--gray-3))",
-          cursor: "pointer",
-        }}
-        onClick={() => onToggle(index)}
-      >
-        <Space direction="vertical" size={1} style={{ overflow: "hidden" }}>
-          <Typography.Title heading={6} style={{ color: "rgb(var(--blue-5))" }}>
-            {item.script?.script?.name || item.error || t("unknown")}
-          </Typography.Title>
-          <span className="tw-text-sm tw-color-gray-5">{`${t("author")}: ${item.script?.script?.metadata.author?.[0]}`}</span>
-          <span className="tw-text-sm tw-color-gray-5">
-            {`${t("description")}: ${item.script?.script?.metadata.description?.[0]}`}
-          </span>
-          <span className="tw-text-sm tw-color-gray-5">
-            {`${t("source")}: ${item.options?.meta.file_url || t("local_creation")}`}
-          </span>
-          <span className="tw-text-sm tw-color-gray-5">
-            {`${t("operation")}: `}
-            {(item.install && item.script && (item.script.oldScript ? t("update") : t("add_new"))) ||
-              (item.error
-                ? `${t("error")}: ${item.script ? item.error : `${item.options?.meta.name} - ${item.options?.meta.uuid}`}`
-                : t("no_operation"))}
-          </span>
-        </Space>
-        <div className="tw-flex tw-flex-col tw-justify-center" style={{ minWidth: "80px", textAlign: "center" }}>
-          <span className="tw-text-sm tw-color-gray-5">{t("enable_script")}</span>
-          <div className="tw-text-center">
-            <Switch
-              size="small"
-              disabled={!item.script}
-              checked={item.script?.script?.status === SCRIPT_STATUS_ENABLE}
-              onChange={(checked) => onStatusToggle(index, checked)}
-            />
-          </div>
-        </div>
-      </div>
+      <ImportListItem
+        name={script?.name || item.error || t("unknown")}
+        author={script?.metadata.author?.[0]}
+        description={script?.metadata.description?.[0]}
+        source={item.options?.meta.file_url || t("local_creation")}
+        operation={operation}
+        statusLabel={t("enable_script")}
+        error={item.error}
+        install={item.install}
+        parsed={!!item.script}
+        enabled={script?.status === SCRIPT_STATUS_ENABLE}
+        onToggle={() => onToggle(index)}
+        onStatusToggle={(checked) => onStatusToggle(index, checked)}
+      />
     );
   },
   (prevProps, nextProps) => {
@@ -155,8 +198,20 @@ function App() {
           item.script.script.sort = item.options.settings.position || 0;
           item.script.script.status =
             item.enabled !== false && item.options.settings.enabled ? SCRIPT_STATUS_ENABLE : SCRIPT_STATUS_DISABLE;
+          restoreUpdateSettings(item.script.script, item.options);
           item.install = true;
           return item;
+        })
+      );
+      const restoredUuids = new Map(backDataScript.map((item, i) => [item.options?.meta.sc_uuid || "", uuids[i]]));
+      const backDataSubscribe = await Promise.all(
+        backData.subscribe.map(async (item): Promise<SubscribeData> => {
+          try {
+            return { ...item, install: true, subscribe: await prepareSubscribeBackup(item, restoredUuids) };
+          } catch (e: any) {
+            // 保持选中，导入时才会计入失败
+            return { ...item, install: true, error: e.toString() };
+          }
         })
       );
       const results = backDataScript.slice().sort((a, b) => {
@@ -166,6 +221,7 @@ function App() {
         return 0;
       });
       setScripts(results);
+      setSubscribes(backDataSubscribe);
       setSelectAll([true, true]);
       setLoading(false);
     } catch (e) {
@@ -177,12 +233,17 @@ function App() {
     fetchData();
   }, []);
 
-  const scriptImportAsync = async (item: ScriptData) => {
+  const scriptImportAsync = async (item: ScriptData, subscribeUrls: Set<string>) => {
     try {
       if (item.script?.script) {
         if (item.script.script.ignoreVersion) item.script.script.ignoreVersion = "";
       }
-      const scriptDetails = item.script!.script!;
+      const scriptDetails = { ...item.script!.script };
+      const { subscribe_url: subscribeUrl, self_metadata: selfMetadata } = item.options!.meta;
+      // 只关联到一并恢复的订阅；已安装的脚本保持原有关联，否则删除订阅时会删除用户自行安装的脚本
+      if (!item.script!.oldScript && subscribeUrl && subscribeUrls.has(subscribeUrl)) {
+        scriptDetails.subscribeUrl = subscribeUrl;
+      }
       const createtime = item.lastModificationDate;
       const updatetime = item.lastModificationDate;
       // 先导入资源再安装：依赖已无法下载时，安装过程才能用备份内容编译注册脚本
@@ -193,7 +254,7 @@ function App() {
           : undefined;
       // 资源导入失败不阻止安装，安装后再报错
       await Promise.allSettled([importing]);
-      await scriptClient.install({ script: scriptDetails, code: item.code, createtime, updatetime });
+      await scriptClient.install({ script: scriptDetails, code: item.code, createtime, updatetime, selfMetadata });
       // 导入数据
       const { data } = item.storage;
       const ts = item.storage.ts || 0;
@@ -219,14 +280,54 @@ function App() {
     }
   };
 
-  const importScripts = async (scripts: ScriptData[]) => {
+  const importScripts = async (scripts: ScriptData[], subscribeUrls: Set<string>) => {
     const promises: Promise<boolean>[] = [];
     for (const item of scripts) {
       if (!item.install) continue;
       // 解析失败的脚本无法导入，选中后应算作失败
-      promises.push(item.script ? scriptImportAsync(item) : Promise.resolve(false));
+      promises.push(item.script ? scriptImportAsync(item, subscribeUrls) : Promise.resolve(false));
     }
     return Promise.all(promises);
+  };
+
+  const subscribeImportAsync = async (subscribe: Subscribe) => {
+    try {
+      await subscribeClient.install(subscribe);
+      setInstallNum((prev) => [prev[0], prev[1] + 1]);
+      return true;
+    } catch (e: any) {
+      const error = e.toString();
+      setSubscribes((prev) =>
+        prev.map((item) =>
+          item.subscribe?.subscribe.url === subscribe.url ? { ...item, error, install: false } : item
+        )
+      );
+      return false;
+    }
+  };
+
+  const importSubscribes = (subscribes: SubscribeData[]) =>
+    Promise.all(
+      subscribes
+        .filter((item) => item.install)
+        .map((item) => (item.subscribe ? subscribeImportAsync(item.subscribe.subscribe) : false))
+    );
+
+  const handleSubscribeToggle = (index: number) => {
+    const next = subscribes.map((item, i) => (i === index ? selectSubscribe(item, !item.install) : item));
+    setSubscribes(next);
+    setSelectAll((prev) => [prev[0], next.every((item) => item.install)]);
+  };
+
+  const handleSubscribeStatusToggle = (index: number, checked: boolean) => {
+    const status = checked ? SubscribeStatusType.enable : SubscribeStatusType.disable;
+    setSubscribes((prev) =>
+      prev.map((item, i) =>
+        i === index && item.subscribe
+          ? { ...item, subscribe: { ...item.subscribe, subscribe: { ...item.subscribe.subscribe, status } } }
+          : item
+      )
+    );
   };
 
   const handleScriptToggle = (index: number) => {
@@ -248,9 +349,13 @@ function App() {
     handleScriptStatusToggle,
   } = {
     importButtonClick: async () => {
-      setInstallNum((prev) => [0, prev[1]]);
+      setInstallNum([0, 0]);
       setLoading(true);
-      const results = await importScripts(scripts);
+      const subscribeUrls = new Set(
+        subscribes.flatMap((item) => (item.install && item.subscribe ? [item.subscribe.subscribe.url] : []))
+      );
+      // 先恢复脚本，订阅安装后才能找到已关联的脚本，不会重新下载
+      const results = [...(await importScripts(scripts, subscribeUrls)), ...(await importSubscribes(subscribes))];
       setLoading(false);
       if (results.length && results.every(Boolean)) {
         Message.success(t("import_success")!);
@@ -269,7 +374,7 @@ function App() {
     handleSelectAllSubscribes: () => {
       setSelectAll((prev) => {
         const newValue = !prev[1];
-        setSubscribes((prevSubscribes) => prevSubscribes.map((subscribe) => ({ ...subscribe, install: newValue })));
+        setSubscribes((prevSubscribes) => prevSubscribes.map((subscribe) => selectSubscribe(subscribe, newValue)));
         return [prev[0], newValue];
       });
     },
@@ -338,6 +443,37 @@ function App() {
                   onStatusToggle={handleScriptStatusToggle}
                 />
               )}
+            />
+          )}
+          {subscribes.length > 0 && (
+            <List
+              className="import-list"
+              loading={loading}
+              bordered={false}
+              dataSource={subscribes}
+              render={(item, index) => {
+                const subscribe = item.subscribe?.subscribe;
+                const operation = item.subscribe?.oldSubscribe ? t("update") : t("add_new");
+                return (
+                  <ImportListItem
+                    key={`subscribe_${index}`}
+                    name={subscribe?.name || item.options?.meta.name || t("unknown")}
+                    author={subscribe?.author}
+                    description={subscribe?.metadata.description?.[0]}
+                    source={item.options?.meta.url || t("unknown")}
+                    operation={
+                      item.error ? `${t("error")}: ${item.error}` : item.install ? operation : t("no_operation")
+                    }
+                    statusLabel={t("enable")}
+                    error={item.error}
+                    install={item.install}
+                    parsed={!!subscribe}
+                    enabled={subscribe?.status === SubscribeStatusType.enable}
+                    onToggle={() => handleSubscribeToggle(index)}
+                    onStatusToggle={(checked) => handleSubscribeStatusToggle(index, checked)}
+                  />
+                );
+              }}
             />
           )}
         </Space>

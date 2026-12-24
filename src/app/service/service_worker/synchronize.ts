@@ -9,7 +9,15 @@ import {
   type ScriptCodeDAO,
 } from "@App/app/repo/scripts";
 import BackupExport from "@App/pkg/backup/export";
-import type { BackupData, ResourceBackup, ScriptBackupData, ScriptOptions, ValueStorage } from "@App/pkg/backup/struct";
+import type {
+  BackupData,
+  ResourceBackup,
+  ScriptBackupData,
+  ScriptOptions,
+  SubscribeBackupData,
+  ValueStorage,
+} from "@App/pkg/backup/struct";
+import { SubscribeDAO, SubscribeStatusType } from "@App/app/repo/subscribe";
 import type { FileInfo } from "@Packages/filesystem/filesystem";
 import type FileSystem from "@Packages/filesystem/filesystem";
 import ZipFileSystem from "@Packages/filesystem/zip/zip";
@@ -118,6 +126,8 @@ export class SynchronizeService {
 
   scriptCodeDAO: ScriptCodeDAO;
 
+  subscribeDAO = new SubscribeDAO();
+
   storage: ChromeStorage = new ChromeStorage("sync", false);
 
   private syncedCode?: Promise<SyncedCode>;
@@ -141,10 +151,28 @@ export class SynchronizeService {
     // 生成导出数据
     const data: BackupData = {
       script: await this.getScriptBackupData(uuids),
-      subscribe: [],
+      // 只导出所选脚本时不包含订阅，否则恢复时会装回订阅的其他脚本
+      subscribe: uuids ? [] : await this.getSubscribeBackupData(),
     };
 
     await new BackupExport(fs).export(data);
+  }
+
+  // 获取订阅备份数据
+  async getSubscribeBackupData(): Promise<SubscribeBackupData[]> {
+    const list = await this.subscribeDAO.all();
+    return list.map((subscribe) => ({
+      source: subscribe.code,
+      options: {
+        settings: { enabled: subscribe.status === SubscribeStatusType.enable },
+        scripts: subscribe.scripts,
+        meta: {
+          name: subscribe.name,
+          modified: subscribe.updatetime || subscribe.createtime,
+          url: subscribe.url,
+        },
+      },
+    }));
   }
 
   // 获取脚本备份数据
@@ -199,6 +227,8 @@ export class SynchronizeService {
           modified: script.updatetime!,
           file_url: script.downloadUrl!,
           subscribe_url: script.subscribeUrl,
+          self_metadata: script.selfMetadata || {},
+          check_update_url: script.checkUpdateUrl,
         },
       },
       // storage,
@@ -265,8 +295,9 @@ export class SynchronizeService {
 
   // 为了兼容tm
   scriptOption(script: Script): ScriptOptions {
+    const { match, include, exclude, "run-at": runAt } = script.selfMetadata || {};
     return {
-      check_for_updates: false,
+      check_for_updates: script.checkUpdate !== false,
       comment: null,
       compat_foreach: false,
       compat_metadata: false,
@@ -276,22 +307,23 @@ export class SynchronizeService {
       noframes: null,
       override: {
         merge_connects: true,
-        merge_excludes: true,
-        merge_includes: true,
-        merge_matches: true,
+        // 自定义列表会取代脚本自带的列表，而不是合并
+        merge_excludes: !exclude,
+        merge_includes: !include,
+        merge_matches: !match,
         orig_connects: script.metadata.connect || [],
         orig_excludes: script.metadata.exclude || [],
         orig_includes: script.metadata.include || [],
         orig_matches: script.metadata.match || [],
         orig_noframes: script.metadata.noframes ? true : null,
-        orig_run_at: (script.metadata.run_at && script.metadata.run_at[0]) || "document-idle",
+        orig_run_at: script.metadata["run-at"]?.[0] || "document-idle",
         use_blockers: [],
         use_connects: [],
-        use_excludes: [],
-        use_includes: [],
-        use_matches: [],
+        use_excludes: exclude || [],
+        use_includes: include || [],
+        use_matches: match || [],
       },
-      run_at: null,
+      run_at: runAt?.[0] || null,
     };
   }
 

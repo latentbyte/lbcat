@@ -1,4 +1,4 @@
-import type { Script } from "@App/app/repo/scripts";
+import type { SCMetadata, Script } from "@App/app/repo/scripts";
 import type { Subscribe } from "@App/app/repo/subscribe";
 
 export type ResourceMeta = {
@@ -57,6 +57,9 @@ export type ScriptMeta = {
   modified: number;
   file_url: string;
   subscribe_url?: string;
+  // 用户自定义的脚本元数据。旧备份没有此字段，其中的 check_for_updates 固定为 false，不可用于恢复
+  self_metadata?: SCMetadata;
+  check_update_url?: string;
 };
 
 export type ScriptOptionsFile = {
@@ -84,8 +87,9 @@ export type ScriptData = ScriptBackupData & {
 };
 
 export type SubscribeData = SubscribeBackupData & {
-  subscribe?: Subscribe;
+  subscribe?: { subscribe: Subscribe; oldSubscribe?: Subscribe };
   install: boolean;
+  error?: string;
 };
 
 export type SubscribeScript = {
