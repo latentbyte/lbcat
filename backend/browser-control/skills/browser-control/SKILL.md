@@ -416,7 +416,8 @@ again. `AMBIGUOUS_MATCH` lists candidates; narrow the selector/text or pass `--n
 `WAIT_TIMEOUT`/`LOAD_TIMEOUT` mean the condition never held; inspect the page
 instead of looping. Never add fixed sleeps after these commands.
 `LOAD_FAILED` means the site could not be reached and the tab shows the browser's
-error page (LBcat 4.35.140+; older versions report success). Pass full addresses:
+error page (LBcat 4.35.140+; older versions report success, and return the old
+page when a server takes over a second to answer). Pass full addresses:
 `example.com` or `localhost:3000` without `https://` or `http://` is refused.
 
 Use explicit tab IDs, targeted selectors, and structured output as needed:

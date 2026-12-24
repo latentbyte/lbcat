@@ -274,7 +274,9 @@ by default (a final action reports its diff); earlier steps take a snapshot only
 
 Actions and `goto`/`back`/`forward`/`reload` default to `--wait load`: if the action starts a navigation (including
 SPA URL changes), the command returns after it finishes loading (`LOAD_TIMEOUT` after `--timeout`, default 30s);
-otherwise it returns after a short settle window. The result is `{matched, navigated, url, title}`. `--wait none`
+otherwise it returns after a short settle window. A slow server counts as a started navigation, so the wait covers
+the time until it answers. A download or an empty (204) response leaves the tab on its page with `navigated: false`.
+The result is `{matched, navigated, url, title}`. `--wait none`
 returns immediately. `tabs create` also waits for load by default. An unreachable site (unknown host, refused
 connection, certificate error) fails with `LOAD_FAILED` naming the browser's error; pages served with an error status
 such as 404 load normally. `goto` and `tabs create` need the full address: `example.com` or `localhost:3000` without

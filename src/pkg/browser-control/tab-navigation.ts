@@ -10,7 +10,7 @@ export type NavigateOptions = {
 // failure：主框架加载失败，标签停在浏览器错误页；由调用方复查落地地址后抛出
 export type NavigateResult = { navigated: boolean; tab: chrome.tabs.Tab; failure?: BrowserControlError };
 
-// 等待导航时 URL 不变的同文档跳转可能没有 loading 事件，给它一个短窗口
+// 触发后迟迟没有任何导航迹象时放弃等待
 const SAME_DOCUMENT_GRACE_MS = 1000;
 
 // 下载、204 响应与被新导航取代都以“已取消”结束，标签留在原页面，不算失败；
@@ -50,26 +50,36 @@ export function watchLoadFailures(): LoadFailures {
 
 type Watch = {
   started: Promise<void>;
-  completed: Promise<void>;
-  urlChanged: () => boolean;
+  // 加载结束时兑现；值为标签是否离开了原页面
+  settled: Promise<boolean>;
   seedLoading: () => void;
   stop: () => void;
 };
 
-// 在触发导航前注册，避免错过事件或把旧页面的 complete 当作新页面
+// 在触发导航前注册，避免错过事件或把旧页面的 complete 当作新页面。
+// Chrome 在服务器应答前不发标签事件，只有 onBeforeNavigate 说明导航已开始；同文档跳转则只有标签事件。
 // 标签在动作前已在加载时由调用方 seedLoading 种下标记：此后只来 url 事件、或直接 complete，也能认出这次加载
 function watchTab(tabId: number): Watch {
-  let urlChanged = false;
   let loading = false;
+  let navigating = false;
+  let committed = false;
+  let urlChanged = false;
   let markStarted!: () => void;
-  let markCompleted!: () => void;
+  let markSettled!: (navigated: boolean) => void;
   const started = new Promise<void>((resolve) => (markStarted = resolve));
-  const completed = new Promise<void>((resolve) => (markCompleted = resolve));
-  const listener = (id: number, change: chrome.tabs.OnUpdatedInfo) => {
+  const settled = new Promise<boolean>((resolve) => (markSettled = resolve));
+  // 没有提交新文档时以标签的实际状态为准：pushState 的 complete 或旧导航的取消事件之后可能仍有导航在等待应答
+  const settleIfIdle = async (navigated: () => boolean) => {
+    const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+    if (tab?.status === "complete") markSettled(navigated());
+  };
+  const onUpdated = (id: number, change: chrome.tabs.OnUpdatedInfo) => {
     if (id !== tabId) return;
     if (change.url) {
       urlChanged = true;
       markStarted();
+      // 单页应用或锚点可能只有地址变化，没有加载周期
+      if (!navigating) void settleIfIdle(() => true);
     }
     if (change.status === "loading") {
       loading = true;
@@ -77,18 +87,43 @@ function watchTab(tabId: number): Watch {
     }
     if (change.status === "complete" && loading) {
       markStarted();
-      markCompleted();
+      if (committed) markSettled(true);
+      else void settleIfIdle(() => true);
     }
   };
-  chrome.tabs.onUpdated.addListener(listener);
+  const onBeforeNavigate = (details: { tabId: number; frameId: number }) => {
+    if (details.tabId !== tabId || details.frameId !== 0) return;
+    navigating = true;
+    loading = true;
+    markStarted();
+  };
+  const onCommitted = (details: { tabId: number; frameId: number }) => {
+    if (details.tabId !== tabId || details.frameId !== 0) return;
+    navigating = false;
+    committed = true;
+  };
+  const onErrorOccurred = (details: { tabId: number; frameId: number; error: string }) => {
+    if (details.tabId !== tabId || details.frameId !== 0) return;
+    // 真正的失败会提交错误页，随后照常 complete
+    if (!CANCELLED_ERRORS.has(details.error)) onCommitted(details);
+    else if (navigating) void settleIfIdle(() => committed || urlChanged);
+  };
+  chrome.tabs.onUpdated.addListener(onUpdated);
+  chrome.webNavigation.onBeforeNavigate.addListener(onBeforeNavigate);
+  chrome.webNavigation.onCommitted.addListener(onCommitted);
+  chrome.webNavigation.onErrorOccurred.addListener(onErrorOccurred);
   return {
     started,
-    completed,
-    urlChanged: () => urlChanged,
+    settled,
     seedLoading: () => {
       loading = true;
     },
-    stop: () => chrome.tabs.onUpdated.removeListener(listener),
+    stop: () => {
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      chrome.webNavigation.onBeforeNavigate.removeListener(onBeforeNavigate);
+      chrome.webNavigation.onCommitted.removeListener(onCommitted);
+      chrome.webNavigation.onErrorOccurred.removeListener(onErrorOccurred);
+    },
   };
 }
 
@@ -125,15 +160,13 @@ export async function navigateTab(
     if (options.wait === "none") return { navigated: false, tab: await chrome.tabs.get(tabId) };
     const grace = options.settleMs ?? SAME_DOCUMENT_GRACE_MS;
     const started = await elapsed(watch.started, grace);
-    if (!started) return { navigated: false, tab: await chrome.tabs.get(tabId) };
-    const current = await chrome.tabs.get(tabId);
-    // 仅地址变化（单页应用或锚点）没有加载周期
-    if (current.status === "complete" && watch.urlChanged()) {
-      const loading = await elapsed(watch.completed, 0);
-      if (!loading) return { navigated: true, tab: current };
+    if (!started) {
+      // 离开确认框打开时导航尚未开始，但标签已有待打开的地址
+      const tab = await chrome.tabs.get(tabId);
+      if (!tab.pendingUrl || tab.pendingUrl === initial?.pendingUrl) return { navigated: false, tab };
     }
-    await deadline(watch.completed, options.timeoutMs, loadTimeout);
-    return { navigated: true, tab: await chrome.tabs.get(tabId), failure: failures.get(tabId) };
+    const navigated = await deadline(watch.settled, options.timeoutMs, loadTimeout);
+    return { navigated, tab: await chrome.tabs.get(tabId), failure: failures.get(tabId) };
   } finally {
     watch.stop();
     failures.stop();

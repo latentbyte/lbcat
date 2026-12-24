@@ -449,6 +449,7 @@ describe("原生消息并发控制", () => {
         ])
       ),
       webNavigation: {
+        onBeforeNavigate: { addListener: vi.fn(), removeListener: vi.fn() },
         onCommitted: {
           addListener: (listener: (info: { tabId: number; frameId: number }) => void) => commits.add(listener),
           removeListener: (listener: (info: { tabId: number; frameId: number }) => void) => commits.delete(listener),

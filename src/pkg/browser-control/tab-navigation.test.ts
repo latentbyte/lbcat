@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { navigateTab, waitForTabComplete, waitForTabUrl, watchLoadFailures } from "./tab-navigation";
 
-type NavEvent = "onErrorOccurred" | "onCommitted";
+type NavEvent = "onBeforeNavigate" | "onErrorOccurred" | "onCommitted";
 type NavDetails = { tabId: number; frameId: number; url: string; error?: string };
 type Listener = (tabId: number, change: chrome.tabs.OnUpdatedInfo, tab: chrome.tabs.Tab) => void;
 
@@ -23,14 +23,18 @@ describe("标签导航等待", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     listeners = new Set();
-    navListeners = { onErrorOccurred: new Set(), onCommitted: new Set() };
+    navListeners = { onBeforeNavigate: new Set(), onErrorOccurred: new Set(), onCommitted: new Set() };
     tab = { id: 5, status: "complete", url: "https://a.test/", title: "A" };
     const navEvent = (event: NavEvent) => ({
       addListener: (listener: (details: NavDetails) => void) => navListeners[event].add(listener),
       removeListener: (listener: (details: NavDetails) => void) => navListeners[event].delete(listener),
     });
     vi.stubGlobal("chrome", {
-      webNavigation: { onErrorOccurred: navEvent("onErrorOccurred"), onCommitted: navEvent("onCommitted") },
+      webNavigation: {
+        onBeforeNavigate: navEvent("onBeforeNavigate"),
+        onErrorOccurred: navEvent("onErrorOccurred"),
+        onCommitted: navEvent("onCommitted"),
+      },
       tabs: {
         get: vi.fn(async () => ({ ...tab })),
         onUpdated: {
@@ -149,7 +153,7 @@ describe("标签导航等待", () => {
     expect(failure).toMatchObject({ code: "LOAD_FAILED" });
     expect(failure?.message).toContain("https://b.test/");
     expect(failure?.message).toContain("net::ERR_CONNECTION_REFUSED");
-    expect(navListeners.onErrorOccurred.size + navListeners.onCommitted.size).toBe(0);
+    expect(Object.values(navListeners).every((set) => set.size === 0)).toBe(true);
   });
 
   it("没有正文的错误状态页仍算加载成功", async () => {
@@ -177,5 +181,115 @@ describe("标签导航等待", () => {
     navigation("onCommitted", { tabId: 6 });
     expect(failures.get(6)).toBeUndefined();
     failures.stop();
+  });
+
+  // 以下事件顺序取自真实 Chromium：导航开始只有 onBeforeNavigate，标签事件要等服务器应答
+  function startNavigation(url = "https://b.test/") {
+    Object.assign(tab, { status: "loading", pendingUrl: url });
+    navigation("onBeforeNavigate", { url });
+  }
+
+  function commitAndComplete(url = "https://b.test/") {
+    tab.pendingUrl = undefined;
+    update({ status: "loading", url });
+    navigation("onCommitted", { url });
+    update({ status: "complete" });
+  }
+
+  async function isSettled(result: Promise<unknown>) {
+    let settled = false;
+    void result.finally(() => (settled = true)).catch(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    return settled;
+  }
+
+  it.each([undefined, 300])("服务器 3 秒后才应答时等到新页面（settleMs=%s）", async (settleMs) => {
+    const result = navigateTab(5, async () => startNavigation(), { wait: "load", timeoutMs: 5000, settleMs });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await isSettled(result)).toBe(false);
+    commitAndComplete();
+    await expect(result).resolves.toMatchObject({ navigated: true, tab: { url: "https://b.test/" } });
+  });
+
+  it("服务器一直不应答时按 timeoutMs 报 LOAD_TIMEOUT", async () => {
+    const result = navigateTab(5, async () => startNavigation(), { wait: "load", timeoutMs: 2000 });
+    const settled = expect(result).rejects.toMatchObject({ code: "LOAD_TIMEOUT" });
+    await vi.advanceTimersByTimeAsync(1900);
+    expect(await isSettled(result)).toBe(false);
+    await vi.advanceTimersByTimeAsync(100);
+    await settled;
+    expect(Object.values(navListeners).every((set) => set.size === 0)).toBe(true);
+  });
+
+  it("离开确认框拦住导航时继续等待而非返回旧页面", async () => {
+    const trigger = async () => void (tab.pendingUrl = "https://b.test/");
+    const result = navigateTab(5, trigger, { wait: "load", timeoutMs: 5000 });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(await isSettled(result)).toBe(false);
+    startNavigation();
+    commitAndComplete();
+    await expect(result).resolves.toMatchObject({ navigated: true, tab: { url: "https://b.test/" } });
+  });
+
+  it("动作前就在等待的导航不拖住未触发导航的动作", async () => {
+    Object.assign(tab, { status: "loading", pendingUrl: "https://slow.test/" });
+    const result = navigateTab(5, async () => {}, { wait: "load", timeoutMs: 5000, settleMs: 300 });
+    await vi.advanceTimersByTimeAsync(300);
+    await expect(result).resolves.toMatchObject({ navigated: false });
+  });
+
+  it("慢速下载在取消事件后返回原页面且不报告导航", async () => {
+    const result = navigateTab(5, async () => startNavigation(), { wait: "load", timeoutMs: 5000 });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(await isSettled(result)).toBe(false);
+    Object.assign(tab, { status: "complete", pendingUrl: undefined });
+    navigation("onErrorOccurred", { error: "net::ERR_ABORTED" });
+    await expect(result).resolves.toMatchObject({
+      navigated: false,
+      tab: { url: "https://a.test/" },
+      failure: undefined,
+    });
+  });
+
+  it("取代加载中的页面时，旧导航的取消事件不结束等待", async () => {
+    tab.status = "loading";
+    const result = navigateTab(5, async () => startNavigation(), { wait: "load", timeoutMs: 5000 });
+    navigation("onErrorOccurred", { url: "https://a.test/", error: "net::ERR_ABORTED" });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await isSettled(result)).toBe(false);
+    commitAndComplete();
+    await expect(result).resolves.toMatchObject({ navigated: true, tab: { url: "https://b.test/" } });
+  });
+
+  it("先改地址再跳转到慢页面时等到新页面", async () => {
+    const result = navigateTab(5, async () => {}, { wait: "load", timeoutMs: 5000, settleMs: 300 });
+    Object.assign(tab, { status: "loading", url: "https://a.test/p", pendingUrl: "https://b.test/" });
+    // Chrome 为 pushState 立即报告 complete，此时标签实际仍在加载
+    for (const change of [{ status: "loading", url: "https://a.test/p" }, { status: "complete" }] as const)
+      for (const listener of [...listeners]) listener(5, change, tab as chrome.tabs.Tab);
+    navigation("onBeforeNavigate");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await isSettled(result)).toBe(false);
+    commitAndComplete();
+    await expect(result).resolves.toMatchObject({ navigated: true, tab: { url: "https://b.test/" } });
+  });
+
+  it.each([
+    ["锚点", [{ status: "loading", url: "https://a.test/#x" }, { status: "complete" }]],
+    ["相同锚点", [{ status: "loading" }, { status: "complete" }]],
+  ] as const)("同文档跳转（%s）立即返回", async (_name, changes) => {
+    const result = navigateTab(5, async () => {}, { wait: "load", timeoutMs: 5000 });
+    for (const change of changes) update(change);
+    expect(await isSettled(result)).toBe(true);
+    await expect(result).resolves.toMatchObject({ navigated: true, tab: { status: "complete" } });
+  });
+
+  it("慢速应答后连接失败时报告 LOAD_FAILED，错误页自动重试不掩盖失败", async () => {
+    const result = navigateTab(5, async () => startNavigation(), { wait: "load", timeoutMs: 5000 });
+    await vi.advanceTimersByTimeAsync(1500);
+    tab.pendingUrl = undefined;
+    loadErrorPage("net::ERR_CONNECTION_REFUSED");
+    startNavigation();
+    await expect(result).resolves.toMatchObject({ failure: { code: "LOAD_FAILED" } });
   });
 });
