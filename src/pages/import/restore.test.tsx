@@ -108,6 +108,9 @@ describe("备份恢复脚本设置与订阅", { timeout: 10_000 }, () => {
     initLanguage("en-US");
   });
   beforeEach(async () => {
+    // 不渲染真实提示：其动画定时器可能在测试环境销毁后才触发
+    vi.spyOn(Message, "success").mockReturnValue(() => {});
+    vi.spyOn(Message, "error").mockReturnValue(() => {});
     await newProfile();
   });
   afterEach(() => {
