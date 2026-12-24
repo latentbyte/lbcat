@@ -6,7 +6,7 @@ import { cacheInstance } from "@App/app/cache";
 import { createJSZip, loadAsyncJSZip, type JSZipFile } from "@App/pkg/utils/jszip-x";
 import { parseBackupZipFile } from "@App/pkg/backup/utils";
 import { prepareScriptByCode, prepareSubscribeByCode } from "@App/pkg/utils/script";
-import { type Script, ScriptDAO } from "@App/app/repo/scripts";
+import { SCRIPT_STATUS_DISABLE, type Script, ScriptDAO } from "@App/app/repo/scripts";
 import { SubscribeDAO, SubscribeStatusType } from "@App/app/repo/subscribe";
 import { SynchronizeService } from "@App/app/service/service_worker/synchronize";
 import ZipFileSystem from "@Packages/filesystem/zip/zip";
@@ -83,6 +83,7 @@ const openImport = async (zip: JSZipFile) => {
   vi.spyOn(globalThis, "fetch").mockResolvedValue({ blob: async () => new Blob() } as Response);
   const scripts = vi.spyOn(scriptClient, "install").mockImplementation(async ({ script }) => {
     order.push(script.name);
+    await scriptDAO.save(script as Script);
     return {} as never;
   });
   const subscribes = vi.spyOn(subscribeClient, "install").mockImplementation(async ({ name }) => {
@@ -247,6 +248,52 @@ describe("备份恢复脚本设置与订阅", { timeout: 10_000 }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Import" }));
     await screen.findByText(/storage is full/);
     expect(success).not.toHaveBeenCalled();
+  });
+
+  it("未恢复的脚本不应留下关联，订阅才会重新安装它", async () => {
+    await installScript("one", { uuid: "u1", subscribeUrl: subUrl });
+    await installScript("two", { uuid: "u2", subscribeUrl: subUrl });
+    await installSubscribe({ one: "u1", two: "u2", gone: "u-gone" });
+    const zip = await backup();
+    await newProfile();
+
+    const { subscribes } = await openImport(zip);
+    fireEvent.click(screen.getByText("one"));
+    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    await waitFor(() => expect(subscribes).toHaveBeenCalledTimes(1));
+    expect(subscribes.mock.calls[0][0].scripts).toEqual({
+      "https://a.test/two.user.js": { url: "https://a.test/two.user.js", uuid: "u2" },
+      "https://a.test/gone.user.js": { url: "https://a.test/gone.user.js", uuid: "u-gone" },
+    });
+  });
+
+  it("未恢复的脚本不应改变已安装订阅的原有关联", async () => {
+    await installScript("one", { uuid: "u1", name: "renamed", subscribeUrl: subUrl });
+    await installSubscribe({ one: "u1" });
+    const zip = await backup();
+    await newProfile();
+    await installSubscribe({ one: "local" });
+
+    const { subscribes } = await openImport(zip);
+    fireEvent.click(screen.getByText("one"));
+    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    await waitFor(() => expect(subscribes).toHaveBeenCalledTimes(1));
+    expect(subscribes.mock.calls[0][0].scripts["https://a.test/one.user.js"].uuid).toBe("local");
+  });
+
+  it("切换启用状态不应取消选中该条目", async () => {
+    await installScript("one", { uuid: "u1", subscribeUrl: subUrl });
+    await installSubscribe({ one: "u1" });
+    const zip = await backup();
+    await newProfile();
+
+    const { scripts, subscribes } = await openImport(zip);
+    for (const toggle of screen.getAllByRole("switch")) fireEvent.click(toggle);
+    for (const toggle of screen.getAllByRole("switch")) expect(toggle).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    await waitFor(() => expect(subscribes).toHaveBeenCalledTimes(1));
+    expect(scripts.mock.calls[0][0].script.status).toBe(SCRIPT_STATUS_DISABLE);
+    expect(subscribes.mock.calls[0][0].status).toBe(SubscribeStatusType.disable);
   });
 
   it("只导出所选脚本时不应包含订阅", async () => {

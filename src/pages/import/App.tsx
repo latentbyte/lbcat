@@ -5,7 +5,7 @@ import { loadAsyncJSZip } from "@App/pkg/utils/jszip-x";
 import type { ScriptOptions, ScriptData, SubscribeData } from "@App/pkg/backup/struct";
 import { prepareScriptByCode } from "@App/pkg/utils/script";
 import { matchInstalledScripts } from "./match";
-import { prepareSubscribeBackup, restoreUpdateSettings } from "./restore";
+import { linkSubscribeScripts, prepareSubscribeBackup, restoreUpdateSettings } from "./restore";
 import { SCRIPT_STATUS_DISABLE, SCRIPT_STATUS_ENABLE, ScriptDAO } from "@App/app/repo/scripts";
 import { type Subscribe, SubscribeStatusType } from "@App/app/repo/subscribe";
 import { cacheInstance } from "@App/app/cache";
@@ -77,7 +77,8 @@ const ImportListItem = ({
       </Space>
       <div className="tw-flex tw-flex-col tw-justify-center" style={{ minWidth: "80px", textAlign: "center" }}>
         <span className="tw-text-sm tw-color-gray-5">{statusLabel}</span>
-        <div className="tw-text-center">
+        {/* 切换启用状态时不改变条目的选中状态 */}
+        <div className="tw-text-center" onClick={(e) => e.stopPropagation()}>
           <Switch size="small" disabled={!parsed} checked={enabled} onChange={onStatusToggle} />
         </div>
       </div>
@@ -203,11 +204,10 @@ function App() {
           return item;
         })
       );
-      const restoredUuids = new Map(backDataScript.map((item, i) => [item.options?.meta.sc_uuid || "", uuids[i]]));
       const backDataSubscribe = await Promise.all(
         backData.subscribe.map(async (item): Promise<SubscribeData> => {
           try {
-            return { ...item, install: true, subscribe: await prepareSubscribeBackup(item, restoredUuids) };
+            return { ...item, install: true, subscribe: await prepareSubscribeBackup(item) };
           } catch (e: any) {
             // 保持选中，导入时才会计入失败
             return { ...item, install: true, error: e.toString() };
@@ -306,12 +306,22 @@ function App() {
     }
   };
 
-  const importSubscribes = (subscribes: SubscribeData[]) =>
-    Promise.all(
+  const importSubscribes = async (subscribes: SubscribeData[], scripts: ScriptData[]) => {
+    const backupUuids = new Map(scripts.map((item) => [item.options?.meta.sc_uuid || "", item.script?.script.uuid]));
+    const installedUuids = new Set((await new ScriptDAO().all()).map((script) => script.uuid));
+    return Promise.all(
       subscribes
         .filter((item) => item.install)
-        .map((item) => (item.subscribe ? subscribeImportAsync(item.subscribe.subscribe) : false))
+        .map((item) =>
+          item.subscribe
+            ? subscribeImportAsync({
+                ...item.subscribe.subscribe,
+                scripts: linkSubscribeScripts(item, backupUuids, installedUuids),
+              })
+            : false
+        )
     );
+  };
 
   const handleSubscribeToggle = (index: number) => {
     const next = subscribes.map((item, i) => (i === index ? selectSubscribe(item, !item.install) : item));
@@ -355,7 +365,8 @@ function App() {
         subscribes.flatMap((item) => (item.install && item.subscribe ? [item.subscribe.subscribe.url] : []))
       );
       // 先恢复脚本，订阅安装后才能找到已关联的脚本，不会重新下载
-      const results = [...(await importScripts(scripts, subscribeUrls)), ...(await importSubscribes(subscribes))];
+      const scriptResults = await importScripts(scripts, subscribeUrls);
+      const results = [...scriptResults, ...(await importSubscribes(subscribes, scripts))];
       setLoading(false);
       if (results.length && results.every(Boolean)) {
         Message.success(t("import_success")!);
