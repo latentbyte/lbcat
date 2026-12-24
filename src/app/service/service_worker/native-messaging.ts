@@ -833,12 +833,7 @@ async function reloadScriptTabs(args: Record<string, unknown>, script: Script): 
     .map((tab) => tab.id!);
   await Promise.all(
     tabIds.map((tabId) =>
-      nativeNavigate({ ...args, tabId }, "page.reload", (id) => chrome.tabs.reload(id, { bypassCache: false })).catch(
-        (error: unknown) => {
-          // 脚本已安装；标签的站点无法连接不算推送失败
-          if (!(error instanceof BrowserControlError && error.code === "LOAD_FAILED")) throw error;
-        }
-      )
+      nativeNavigate({ ...args, tabId }, "page.reload", (id) => chrome.tabs.reload(id, { bypassCache: false }))
     )
   );
   return tabIds;

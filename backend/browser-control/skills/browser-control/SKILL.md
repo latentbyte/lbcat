@@ -417,7 +417,9 @@ again. `AMBIGUOUS_MATCH` lists candidates; narrow the selector/text or pass `--n
 instead of looping. Never add fixed sleeps after these commands.
 `LOAD_FAILED` means the site could not be reached and the tab shows the browser's
 error page (LBcat 4.35.140+; older versions report success, and return the old
-page when a server takes over a second to answer). Pass full addresses:
+page when a server takes over a second to answer). After `tabs create` that tab
+stays open too: retry with `page goto` on the ID in the message, not another
+`tabs create`. Pass full addresses:
 `example.com` or `localhost:3000` without `https://` or `http://` is refused.
 
 Use explicit tab IDs, targeted selectors, and structured output as needed:

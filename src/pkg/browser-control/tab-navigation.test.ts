@@ -251,6 +251,58 @@ describe("标签导航等待", () => {
     });
   });
 
+  it.each([
+    ["一直加载不完", undefined],
+    ["随后加载完", 500],
+  ])("原页面%s时，下载仍返回原页面且不报告导航", async (_name, completeAfterMs) => {
+    tab.status = "loading";
+    const result = navigateTab(5, async () => {}, { wait: "load", timeoutMs: 5000 });
+    startNavigation("https://b.test/redirect");
+    tab.pendingUrl = undefined;
+    navigation("onErrorOccurred", { url: "https://b.test/file", error: "net::ERR_ABORTED" });
+    if (completeAfterMs) {
+      await vi.advanceTimersByTimeAsync(completeAfterMs);
+      update({ status: "complete" });
+    }
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await isSettled(result)).toBe(true);
+    await expect(result).resolves.toMatchObject({ navigated: false, tab: { url: "https://a.test/" } });
+  });
+
+  it("下载取消后紧接着的新导航仍等到新页面", async () => {
+    tab.status = "loading";
+    const result = navigateTab(5, async () => startNavigation(), { wait: "load", timeoutMs: 5000 });
+    navigation("onErrorOccurred", { error: "net::ERR_ABORTED" });
+    await vi.advanceTimersByTimeAsync(500);
+    startNavigation("https://c.test/");
+    // Firefox 没有 pendingUrl
+    tab.pendingUrl = undefined;
+    navigation("onErrorOccurred", { url: "https://a.test/", error: "Error code 2152398850" });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await isSettled(result)).toBe(false);
+    commitAndComplete("https://c.test/");
+    await expect(result).resolves.toMatchObject({ navigated: true, tab: { url: "https://c.test/" } });
+  });
+
+  it("服务器重定向后等到最终页面", async () => {
+    const result = navigateTab(5, async () => startNavigation("https://b.test/old"), { wait: "load", timeoutMs: 5000 });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(await isSettled(result)).toBe(false);
+    commitAndComplete("https://b.test/new");
+    await expect(result).resolves.toMatchObject({
+      navigated: true,
+      tab: { url: "https://b.test/new" },
+      failure: undefined,
+    });
+  });
+
+  it("后退到缓存页面时等到该页面", async () => {
+    const result = navigateTab(5, async () => startNavigation("https://prev.test/"), { wait: "load", timeoutMs: 5000 });
+    commitAndComplete("https://prev.test/");
+    expect(await isSettled(result)).toBe(true);
+    await expect(result).resolves.toMatchObject({ navigated: true, tab: { url: "https://prev.test/" } });
+  });
+
   it("取代加载中的页面时，旧导航的取消事件不结束等待", async () => {
     tab.status = "loading";
     const result = navigateTab(5, async () => startNavigation(), { wait: "load", timeoutMs: 5000 });

@@ -62,6 +62,9 @@ type Watch = {
 function watchTab(tabId: number): Watch {
   let loading = false;
   let navigating = false;
+  let target = "";
+  let cancelled = false;
+  let cancelTimer: ReturnType<typeof setTimeout> | undefined;
   let committed = false;
   let urlChanged = false;
   let markStarted!: () => void;
@@ -88,12 +91,23 @@ function watchTab(tabId: number): Watch {
     if (change.status === "complete" && loading) {
       markStarted();
       if (committed) markSettled(true);
-      else void settleIfIdle(() => true);
+      else void settleIfIdle(() => urlChanged || !cancelled);
     }
   };
-  const onBeforeNavigate = (details: { tabId: number; frameId: number }) => {
+  // 原页面仍在加载时，导航取消后标签不会变为 complete，也不再有事件；稍后仍没有待定导航即视为已取消
+  const settleIfCancelled = async (url: string) => {
+    const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+    if (!cancelled || !tab || tab.pendingUrl) return;
+    // 原页面自身的加载被新导航中断，新导航仍在等待
+    if (url === tab.url && url !== target) return;
+    markSettled(committed || urlChanged);
+  };
+  const onBeforeNavigate = (details: { tabId: number; frameId: number; url: string }) => {
     if (details.tabId !== tabId || details.frameId !== 0) return;
     navigating = true;
+    target = details.url;
+    cancelled = false;
+    clearTimeout(cancelTimer);
     loading = true;
     markStarted();
   };
@@ -101,12 +115,19 @@ function watchTab(tabId: number): Watch {
     if (details.tabId !== tabId || details.frameId !== 0) return;
     navigating = false;
     committed = true;
+    cancelled = false;
+    clearTimeout(cancelTimer);
   };
-  const onErrorOccurred = (details: { tabId: number; frameId: number; error: string }) => {
+  const onErrorOccurred = (details: { tabId: number; frameId: number; url: string; error: string }) => {
     if (details.tabId !== tabId || details.frameId !== 0) return;
     // 真正的失败会提交错误页，随后照常 complete
     if (!CANCELLED_ERRORS.has(details.error)) onCommitted(details);
-    else if (navigating) void settleIfIdle(() => committed || urlChanged);
+    else if (navigating) {
+      cancelled = true;
+      void settleIfIdle(() => committed || urlChanged);
+      clearTimeout(cancelTimer);
+      cancelTimer = setTimeout(() => void settleIfCancelled(details.url), SAME_DOCUMENT_GRACE_MS);
+    }
   };
   chrome.tabs.onUpdated.addListener(onUpdated);
   chrome.webNavigation.onBeforeNavigate.addListener(onBeforeNavigate);
@@ -119,6 +140,7 @@ function watchTab(tabId: number): Watch {
       loading = true;
     },
     stop: () => {
+      clearTimeout(cancelTimer);
       chrome.tabs.onUpdated.removeListener(onUpdated);
       chrome.webNavigation.onBeforeNavigate.removeListener(onBeforeNavigate);
       chrome.webNavigation.onCommitted.removeListener(onCommitted);
