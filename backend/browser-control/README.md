@@ -173,7 +173,8 @@ the region origin. `page content --selector` fails with `SELECTOR_NOT_FOUND` whe
 `page content --format markdown` returns visible content as Markdown (headings, lists, links with absolute URLs, tables,
 code); hidden elements, scripts, and styles are dropped. `--max-chars N` truncates any format and appends
 `[truncated: N of M characters; ...]`. `script push --reload-tabs` reloads session-accessible tabs whose URL matches
-the script's `@match`/`@include` rules (waiting for load unless `--wait none`) and reports their IDs. `browsers --json` returns
+the script's `@match`/`@include` rules (waiting for load unless `--wait none`) and reports their IDs. Pass the
+task's `--session` with it; without an agent window nothing is installed. `browsers --json` returns
 `{cmd: "browsers", data: [ids]}` like other commands.
 
 Tab creation defaults inactive. Browsers pause rendering (`requestAnimationFrame`) in tabs that are not selected in their

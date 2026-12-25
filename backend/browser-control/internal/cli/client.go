@@ -181,7 +181,7 @@ func (c *Client) request(ctx context.Context, target string, payload any, timeou
 }
 
 func (c *Client) requestScoped(ctx context.Context, target string, payload any, timeout time.Duration) (json.RawMessage, error) {
-	if command, ok := payload.(ExtCommand); ok && scoped(command.Cmd) {
+	if command, ok := payload.(ExtCommand); ok && scoped(command) {
 		// a session command naming a tab may target one the user granted from the popup, which needs no agent
 		// window. AGENT_WINDOW_MISSING proves the extension enforces scope, so it decides, and only its reply to
 		// the real command notifies

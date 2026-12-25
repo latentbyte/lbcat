@@ -25,27 +25,37 @@ func (e *CommandError) Error() string {
 	return fmt.Sprintf("%s: %s", e.Code, e.Message)
 }
 
-func scoped(cmd string) bool {
+// scoped reports whether the command reaches task tabs, so it carries the session
+func scoped(command ExtCommand) bool {
+	cmd := command.Cmd
+	if cmd == "script.push" {
+		// only the reload touches tabs; a plain push stays unscoped
+		return string(argValue(command, "reloadTabs")) == "true"
+	}
 	return strings.HasPrefix(cmd, "tabs.") || strings.HasPrefix(cmd, "page.") || strings.HasPrefix(cmd, "notes.") ||
 		strings.HasPrefix(cmd, "guide.")
 }
 
-// targetsTab reports whether the command names a tab ID
-func targetsTab(command ExtCommand) bool {
+// argValue returns the encoded value of a command arg, or nil when absent
+func argValue(command ExtCommand, name string) json.RawMessage {
 	encoded, err := json.Marshal(command.Args)
 	if err != nil {
-		return false
+		return nil
 	}
 	var args map[string]json.RawMessage
 	if err := json.Unmarshal(encoded, &args); err != nil {
-		return false
+		return nil
 	}
-	_, ok := args["tabId"]
-	return ok
+	return args[name]
+}
+
+// targetsTab reports whether the command names a tab ID
+func targetsTab(command ExtCommand) bool {
+	return argValue(command, "tabId") != nil
 }
 
 func (c *Client) scopedCommand(command ExtCommand) (ExtCommand, error) {
-	if !scoped(command.Cmd) {
+	if !scoped(command) {
 		return command, nil
 	}
 	args := make(map[string]any)
@@ -72,5 +82,5 @@ func (c *Client) scopedCommand(command ExtCommand) (ExtCommand, error) {
 }
 
 func clearsMissingWindow(command ExtCommand) bool {
-	return scoped(command.Cmd) || command.Cmd == "agentWindow.status" || command.Cmd == "agentWindow.create" || command.Cmd == "agentWindow.designate" || command.Cmd == "sessions.open"
+	return scoped(command) || command.Cmd == "agentWindow.status" || command.Cmd == "agentWindow.create" || command.Cmd == "agentWindow.designate" || command.Cmd == "sessions.open"
 }

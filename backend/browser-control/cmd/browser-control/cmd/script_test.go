@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -288,22 +290,87 @@ func TestCollectPushStatsCountsCreatedAndUpdated(t *testing.T) {
 }
 
 func TestScriptPushReloadTabs(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "x.user.js")
-	if err := os.WriteFile(file, []byte("// ==UserScript==\n// @name x\n// ==/UserScript==\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	setCommandFlags(t, scriptPushCmd, map[string]string{"no-save": "true", "reload-tabs": "true", "timeout": "10s"})
-	result := startPageCommandDaemon(t, map[string]json.RawMessage{
-		"script.push": json.RawMessage(`{"cmd":"script.push","data":{"uuid":"u1","isNew":false,"reloadedTabs":[101]}}`),
-	})
-	if err := scriptPushCmd.RunE(scriptPushCmd, []string{file}); err != nil {
-		t.Fatal(err)
-	}
-	args := lastRequestArgs(t, waitPageCommandRequests(t, result), "script.push")
-	delete(args, "code")
-	want := map[string]any{"enabled": true, "reloadTabs": true, "wait": "load", "timeoutMs": 10000.0}
-	if !reflect.DeepEqual(args, want) {
-		t.Fatalf("args = %#v, want %#v", args, want)
+	for _, test := range []struct {
+		name     string
+		reload   bool
+		commands []string
+		want     map[string]any
+		status   string
+		wantErr  string
+	}{
+		{
+			name:     "重新加载时携带任务会话与个人标签授权",
+			reload:   true,
+			commands: []string{"agentWindow.status", "script.push"},
+			want: map[string]any{
+				"enabled": true, "reloadTabs": true, "wait": "load", "timeoutMs": 10000.0,
+				"sessionId": "task-123", "personalTabId": 42.0,
+			},
+		},
+		{
+			name:     "普通推送不带任务会话",
+			commands: []string{"script.push"},
+			want:     map[string]any{"enabled": true},
+		},
+		{
+			name:     "没有代理窗口时重新加载推送不安装脚本",
+			reload:   true,
+			status:   `{"cmd":"error","error":{"code":"AGENT_WINDOW_MISSING","message":"missing"}}`,
+			commands: []string{"agentWindow.status"},
+			wantErr:  "AGENT_WINDOW_MISSING",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "x.user.js")
+			if err := os.WriteFile(file, []byte("// ==UserScript==\n// @name x\n// ==/UserScript==\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			oldSession, oldPersonal := flagSession, flagPersonalTab
+			flagSession, flagPersonalTab = "task-123", 42
+			t.Cleanup(func() { flagSession, flagPersonalTab = oldSession, oldPersonal })
+			setCommandFlags(t, scriptPushCmd, map[string]string{
+				"no-save": "true", "reload-tabs": strconv.FormatBool(test.reload), "timeout": "10s",
+			})
+			responses := map[string]json.RawMessage{
+				"script.push": json.RawMessage(`{"cmd":"script.push","data":{"uuid":"u1","isNew":false,"reloadedTabs":[101]}}`),
+			}
+			if test.status != "" {
+				responses["agentWindow.status"] = json.RawMessage(test.status)
+				// 缺少代理窗口会发桌面通知，测试中用空脚本顶替
+				binDir := t.TempDir()
+				if err := os.WriteFile(filepath.Join(binDir, "notify.sh"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("PATH", binDir)
+			}
+			result := startPageCommandDaemon(t, responses)
+			err := scriptPushCmd.RunE(scriptPushCmd, []string{file})
+			if test.wantErr == "" && err != nil {
+				t.Fatal(err)
+			}
+			if test.wantErr != "" && (err == nil || !strings.Contains(err.Error(), test.wantErr)) {
+				t.Fatalf("error = %v, want %s", err, test.wantErr)
+			}
+			requests := waitPageCommandRequests(t, result)
+			var commands []string
+			for _, request := range requests {
+				commands = append(commands, request.Cmd)
+			}
+			if !slices.Equal(commands, test.commands) {
+				t.Fatalf("commands = %v, want %v", commands, test.commands)
+			}
+			if test.want == nil {
+				return
+			}
+			var args map[string]any
+			if err := json.Unmarshal(requests[len(requests)-1].Args, &args); err != nil {
+				t.Fatal(err)
+			}
+			delete(args, "code")
+			if !reflect.DeepEqual(args, test.want) {
+				t.Fatalf("args = %#v, want %#v", args, test.want)
+			}
+		})
 	}
 }
 
