@@ -21,7 +21,7 @@ Below the cutline (numbering continues from the table):
 
 5. The in-extension agent tools take an address without a scheme too (`core/tools/tab_tools.ts` `open_tab`, `service_worker/dom.ts` `navigate`). By reading. Recommended: refuse it the same way.
 6. `script watch` does not notice when a parent folder is renamed, or a symlink on the way is pointed elsewhere; it keeps following the original folder. By reading. Recommended: leave it until someone needs it.
-7. `script push --reload-tabs` never reloads a tab the task itself holds and says "none matched", because `internal/cli/isolation.go` does not send the task session with `script.push`. Reproduced in Chromium 158; older than this round. Filed. Recommended: send the session when `--reload-tabs` is set.
+7. `script push --reload-tabs` cannot reload any tab: `internal/cli/isolation.go` does not send the task session with `script.push`, so the task's own tabs are skipped ("none matched") and other tabs are refused with `SESSION_REQUIRED` after the script is installed. Reproduced in Chromium 158; older than this round. Filed. Recommended: send the session when `--reload-tabs` is set.
 
 ## 2026-12-23: install audit on Linux, then the fixes
 
