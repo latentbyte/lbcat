@@ -468,6 +468,7 @@
   "get_backup_files_failed": "Ошибка получения файлов резервных копий",
   "request_permission": "Запрос разрешения",
   "develop_mode_guide": "«Режим разработчика» сейчас отключён, поэтому скрипты не могут работать корректно. <a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉Нажмите, чтобы узнать, как включить</a>",
+  "userscripts_permission_guide": "У LBcat пока нет разрешения на запуск пользовательских скриптов, поэтому скрипты не могут работать корректно. Нажмите «$t(request_permission)» и подтвердите запрос. <a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉Нажмите, чтобы узнать подробнее</a>",
   "allow_user_script_guide": "«Разрешить пользовательские скрипты» сейчас отключён, поэтому скрипты не могут работать корректно. <a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉Нажмите, чтобы узнать, как включить</a>",
   "lower_version_browser_guide": "Ваш браузер слишком устарел, поэтому скрипты не могут работать корректно. <a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉Нажмите, чтобы узнать подробнее</a>",
   "click_to_reload": "👉Нажмите для перезагрузки",

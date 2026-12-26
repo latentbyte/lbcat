@@ -130,7 +130,12 @@ describe("界面不再链接上游站点", () => {
       string,
       string
     >;
-    for (const key of ["develop_mode_guide", "allow_user_script_guide", "lower_version_browser_guide"]) {
+    for (const key of [
+      "develop_mode_guide",
+      "userscripts_permission_guide",
+      "allow_user_script_guide",
+      "lower_version_browser_guide",
+    ]) {
       expect(strings[key]).toContain('href="{{guideUrl}}"');
     }
   });

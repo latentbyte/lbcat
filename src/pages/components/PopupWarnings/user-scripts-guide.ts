@@ -12,7 +12,7 @@ export function userScriptsGuideHTML(t: TFunction): string {
   const browserType = getBrowserType();
 
   if (browserType.firefox) {
-    return t("develop_mode_guide", { guideUrl: FirefoxUserScriptsGuide });
+    return t("userscripts_permission_guide", { guideUrl: FirefoxUserScriptsGuide }); // Firefox 需要授予 userScripts 权限，与开发者模式无关
   }
   if (browserType.chrome & BrowserType.noUserScriptsAPI) {
     return t("lower_version_browser_guide", { guideUrl: AllowUserScriptsGuide });

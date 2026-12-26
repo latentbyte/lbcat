@@ -468,6 +468,7 @@
   "get_backup_files_failed": "バックアップファイルの取得に失敗しました",
   "request_permission": "権限をリクエストする",
   "develop_mode_guide": "現在「デベロッパーモード」が有効ではないため、スクリプトは正常に動作しません。<a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉有効化の方法はこちら</a>",
+  "userscripts_permission_guide": "LBcat にユーザースクリプトを実行する権限がまだないため、スクリプトは正常に動作しません。「$t(request_permission)」をクリックし、確認画面で許可してください。<a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉詳しくはこちら</a>",
   "allow_user_script_guide": "現在「ユーザー スクリプトを許可する」が有効ではないため、スクリプトは正常に動作しません。<a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉有効化の方法はこちら</a>",
   "lower_version_browser_guide": "ご使用のブラウザは古すぎるため、スクリプトは正常に動作しません。<a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉詳しくはこちら</a>",
   "click_to_reload": "👉再読み込みする",

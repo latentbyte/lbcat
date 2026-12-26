@@ -468,6 +468,7 @@
   "get_backup_files_failed": "获取备份文件失败",
   "request_permission": "请求权限",
   "develop_mode_guide": "当前未启用“开发者模式”，脚本无法正常运行。<a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉点击查看启用方法</a>",
+  "userscripts_permission_guide": "LBcat 尚未获得运行用户脚本的权限，脚本无法正常运行。请点击“$t(request_permission)”并在提示中允许。<a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉点击了解更多</a>",
   "allow_user_script_guide": "当前未启用“允许运行用户脚本”，脚本无法正常运行。<a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉点击查看启用方法</a>",
   "lower_version_browser_guide": "您的浏览器版本过低，脚本无法正常运行。<a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉点击了解更多</a>",
   "click_to_reload": "👉点击重新加载",

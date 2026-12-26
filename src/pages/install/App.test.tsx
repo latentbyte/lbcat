@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { initLanguage } from "@App/locales/locales";
-import { scriptClient } from "@App/pages/store/features/script";
+import { scriptClient, subscribeClient } from "@App/pages/store/features/script";
 import { parseMetadata, prepareScriptByCode } from "@App/pkg/utils/script";
 import { ScriptCodeDAO, ScriptDAO } from "@App/app/repo/scripts";
 import type * as Utils from "@App/pkg/utils/utils";
@@ -11,6 +11,7 @@ import App from "./App";
 const mocks = vi.hoisted(() => ({
   code: "",
   userScriptsAvailable: true,
+  firefox: false,
   closeWindow: vi.fn(),
 }));
 
@@ -29,10 +30,11 @@ vi.mock("@App/pkg/utils/utils", async (importOriginal) => {
   return {
     ...original,
     checkUserScriptsAvailable: async () => mocks.userScriptsAvailable,
+    isPermissionOk: async () => !mocks.firefox || mocks.userScriptsAvailable,
     getBrowserType: () => ({
-      firefox: 0,
+      firefox: mocks.firefox ? 1 : 0,
       webkit: 0,
-      chrome: original.BrowserType.Chrome | original.BrowserType.guardedByAllowScript,
+      chrome: mocks.firefox ? 0 : original.BrowserType.Chrome | original.BrowserType.guardedByAllowScript,
       unknown: 0,
       chromeVersion: 150,
       device: 0,
@@ -54,12 +56,27 @@ const scriptCode = (extraMeta: string[] = []) =>
     "// ==/UserScript==",
   ].join("\n");
 
-const openInstallPage = (extraMeta: string[] = []) => {
-  mocks.code = scriptCode(extraMeta);
+const openInstallPage = (extraMeta: string[] = []) => openPage(scriptCode(extraMeta), false);
+
+const openSubscribePage = () =>
+  openPage(
+    [
+      "// ==UserSubscribe==",
+      "// @name         Hello Subscribe",
+      "// @namespace    install-page-test",
+      "// @version      1.0",
+      "// @scriptUrl    https://example.com/hello.user.js",
+      "// ==/UserSubscribe==",
+    ].join("\n"),
+    true
+  );
+
+const openPage = (code: string, userSubscribe: boolean) => {
+  mocks.code = code;
   const metadata = parseMetadata(mocks.code)!;
   vi.spyOn(scriptClient, "getInstallInfo").mockResolvedValue([
     false,
-    { url: URL, code: "", uuid: UUID, userSubscribe: false, metadata, source: "user" },
+    { url: URL, code: "", uuid: UUID, userSubscribe, metadata, source: "user" },
     {},
   ] as never);
   render(
@@ -77,6 +94,7 @@ describe("安装页首次安装脚本", () => {
   });
   beforeEach(() => {
     mocks.userScriptsAvailable = true;
+    mocks.firefox = false;
     mocks.closeWindow.mockClear();
   });
   afterEach(() => {
@@ -139,6 +157,49 @@ describe("安装页首次安装脚本", () => {
     await new Promise((resolve) => setTimeout(resolve, 700));
     expect(mocks.closeWindow).not.toHaveBeenCalled();
     await new ScriptDAO().delete(UUID);
+  });
+
+  it("Firefox 未授予用户脚本权限时，应说明并可直接请求权限，授予后提示消失", { timeout: 10_000 }, async () => {
+    mocks.userScriptsAvailable = false;
+    mocks.firefox = true;
+    vi.spyOn(scriptClient, "install").mockResolvedValue({} as never);
+    const request = vi.fn((_: unknown, callback: (granted: boolean) => void) => {
+      mocks.userScriptsAvailable = true;
+      callback(true);
+    });
+    const original = chrome;
+    onTestFinished(() => void vi.stubGlobal("chrome", original));
+    vi.stubGlobal("chrome", {
+      ...chrome,
+      permissions: { request },
+      runtime: { ...chrome.runtime, sendMessage: (_: unknown, callback: (resp: boolean) => void) => callback(true) },
+    });
+    openInstallPage();
+    await clickInstall();
+    expect(await screen.findByText(/does not have permission to run userscripts/)).toBeInTheDocument();
+    expect(screen.queryByText(/Developer mode/)).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: /Request Permission/ }));
+    await waitFor(() => expect(screen.queryByText(/does not have permission to run userscripts/)).toBeNull());
+    expect(request).toHaveBeenCalledWith({ permissions: ["userScripts"] }, expect.any(Function));
+    expect(mocks.closeWindow).not.toHaveBeenCalled();
+  });
+
+  it("浏览器未允许用户脚本时，安装订阅后也应保留页面并说明如何启用", { timeout: 10_000 }, async () => {
+    mocks.userScriptsAvailable = false;
+    const install = vi.spyOn(subscribeClient, "install").mockResolvedValue({} as never);
+    openSubscribePage();
+    fireEvent.click(await screen.findByRole("button", { name: "Install Subscribe" }));
+    expect(await screen.findByText(/'Allow User Scripts' is currently not enabled/)).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(install).toHaveBeenCalledTimes(1);
+    expect(mocks.closeWindow).not.toHaveBeenCalled();
+  });
+
+  it("浏览器已允许用户脚本时，安装订阅后应照常关闭", { timeout: 10_000 }, async () => {
+    vi.spyOn(subscribeClient, "install").mockResolvedValue({} as never);
+    openSubscribePage();
+    fireEvent.click(await screen.findByRole("button", { name: "Install Subscribe" }));
+    await waitFor(() => expect(mocks.closeWindow).toHaveBeenCalled(), { timeout: 3_000 });
   });
 
   it("后台脚本不依赖用户脚本权限，安装后应照常关闭", { timeout: 10_000 }, async () => {

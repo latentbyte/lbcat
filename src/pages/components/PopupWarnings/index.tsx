@@ -1,10 +1,11 @@
-import { Alert, Button } from "@arco-design/web-react";
+import { Alert } from "@arco-design/web-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { checkUserScriptsAvailable, getBrowserType, BrowserType, isPermissionOk } from "@App/pkg/utils/utils";
+import { checkUserScriptsAvailable, getBrowserType, BrowserType } from "@App/pkg/utils/utils";
 import edgeMobileQrCode from "@App/assets/images/edge_mobile_qrcode.png";
 import BrowserControlCard from "../BrowserControlCard";
 import BrowserControlSetupHint, { type NativeMessagingStatusResponse } from "../BrowserControlSetupHint";
+import RequestUserScriptsButton from "./RequestUserScriptsButton";
 import { userScriptsGuideHTML } from "./user-scripts-guide";
 
 interface PopupWarningsProps {
@@ -15,8 +16,6 @@ interface PopupWarningsProps {
 function PopupWarnings({ isBlacklist, nativeStatus }: PopupWarningsProps) {
   const { t } = useTranslation();
   const [isUserScriptsAvailableState, setIsUserScriptsAvailableState] = useState<boolean | null>(null);
-  const [showRequestButton, setShowRequestButton] = useState(false);
-  const [permissionReqResult, setPermissionReqResult] = useState("");
 
   const clearUserScriptsWarningBadge = useCallback(async () => {
     await chrome.action.setBadgeBackgroundColor({ color: [0, 0, 0, 0] });
@@ -48,52 +47,6 @@ function PopupWarnings({ isBlacklist, nativeStatus }: PopupWarningsProps) {
       localStorage["hideEdgeMobileQrCodeAlert"] !== "1" && (browserType && browserType.chrome & BrowserType.Edge) > 0
     );
   }, []);
-
-  // 权限要求详见：https://github.com/mdn/webextensions-examples/blob/main/userScripts-mv3/options.mjs
-  useEffect(() => {
-    isPermissionOk("userScripts").then((permissionOK) => {
-      if (permissionOK === false) {
-        // 假设browser能支持 `chrome.permissions.contains` 及在 callback返回一个false值的话，
-        // chrome.permissions.request 应该可以执行
-        // 因此在这里显示按钮
-        setShowRequestButton(true);
-      }
-    });
-  }, []);
-
-  const handleRequestPermission = () => {
-    const updateOnPermissionGranted = async (granted: boolean) => {
-      if (granted) {
-        granted = await new Promise((resolve) => {
-          chrome.runtime.sendMessage({ type: "userScripts.LISTEN_CONNECTIONS" }, (resp) => {
-            const lastError = chrome.runtime.lastError;
-            if (lastError) {
-              resp = false;
-              console.error("chrome.runtime.lastError in chrome.permissions.request:", lastError.message);
-            }
-            resolve(resp === true);
-          });
-        });
-      }
-      if (granted) {
-        setPermissionReqResult("✅");
-        // UserScripts API相关的初始化：
-        // userScripts.LISTEN_CONNECTIONS 进行 Server 通讯初始化
-        // onUserScriptAPIGrantAdded 进行 脚本注册
-        updateIsUserScriptsAvailableState();
-      } else {
-        setPermissionReqResult("❎");
-      }
-    };
-    chrome.permissions.request({ permissions: ["userScripts"] }, (granted) => {
-      const lastError = chrome.runtime.lastError;
-      if (lastError) {
-        granted = false;
-        console.error("chrome.runtime.lastError in chrome.permissions.request:", lastError.message);
-      }
-      updateOnPermissionGranted(granted);
-    });
-  };
 
   return (
     <>
@@ -148,11 +101,7 @@ function PopupWarnings({ isBlacklist, nativeStatus }: PopupWarningsProps) {
           }
         />
       )}
-      {showRequestButton && (
-        <Button onClick={handleRequestPermission}>
-          {t("request_permission")} {permissionReqResult}
-        </Button>
-      )}
+      <RequestUserScriptsButton onGranted={updateIsUserScriptsAvailableState} />
       {isBlacklist && <Alert type="warning" content={t("page_in_blacklist")} />}
     </>
   );

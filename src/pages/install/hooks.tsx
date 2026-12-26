@@ -426,11 +426,13 @@ export function useInstallData() {
         const doneText = isUpdate ? t("install.update_success") : t("install_success");
         Message.success(doneText);
         setBtnText(doneText);
-        // 浏览器未允许用户脚本时，页面脚本不会运行：保留页面并说明如何启用
-        if ((upsertScript as Script).type === SCRIPT_TYPE_NORMAL && !(await checkUserScriptsAvailable())) {
-          setScriptsBlocked(true);
-          shouldClose = false;
-        }
+      }
+
+      // 浏览器未允许用户脚本时，页面脚本和订阅带来的脚本不会运行：保留页面并说明如何启用
+      const needsUserScripts = scriptInfo?.userSubscribe || (upsertScript as Script).type === SCRIPT_TYPE_NORMAL;
+      if (needsUserScripts && !(await checkUserScriptsAvailable())) {
+        setScriptsBlocked(true);
+        shouldClose = false;
       }
 
       if (shouldClose) {
@@ -446,6 +448,8 @@ export function useInstallData() {
       Message.error(`${errorMessage}: ${e}`);
     }
   };
+
+  const recheckScriptsBlocked = async () => setScriptsBlocked(!(await checkUserScriptsAvailable()));
 
   const handleClose = async (options?: { noMoreUpdates: boolean }) => {
     if (closingWindowRef.current) return;
@@ -681,6 +685,7 @@ export function useInstallData() {
     showBackgroundPrompt,
     setShowBackgroundPrompt,
     scriptsBlocked,
+    recheckScriptsBlocked,
     skillScriptMetadata,
     watchFile,
     metadataLive,

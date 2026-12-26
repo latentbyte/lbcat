@@ -468,6 +468,7 @@
   "get_backup_files_failed": "Không thể lấy các bản sao lưu",
   "request_permission": "Yêu cầu quyền",
   "develop_mode_guide": "'Chế độ nhà phát triển' hiện chưa được bật, nên các script không thể hoạt động đúng cách. <a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉Nhấn để xem cách bật</a>",
+  "userscripts_permission_guide": "LBcat chưa có quyền chạy script người dùng, nên các script không thể hoạt động đúng cách. Nhấn '$t(request_permission)' và chấp nhận yêu cầu. <a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉Nhấn để xem thêm</a>",
   "allow_user_script_guide": "'Cho phép tập lệnh người dùng' hiện chưa được bật, nên các script không thể hoạt động đúng cách. <a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉Nhấn để xem cách bật</a>",
   "lower_version_browser_guide": "Trình duyệt của bạn quá cũ, nên các script không thể hoạt động đúng cách. <a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉Nhấn để xem thêm</a>",
   "click_to_reload": "👉Nhấp chuột để tải lại",

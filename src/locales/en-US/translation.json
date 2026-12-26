@@ -468,6 +468,7 @@
   "get_backup_files_failed": "Failed to fetch backups",
   "request_permission": "Request Permission",
   "develop_mode_guide": "'Developer mode' is currently not enabled, so the scripts cannot run properly. <a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉tap to learn how to enable</a>",
+  "userscripts_permission_guide": "LBcat does not have permission to run userscripts yet, so the scripts cannot run properly. Click '$t(request_permission)' and accept the prompt. <a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉tap to learn more</a>",
   "allow_user_script_guide": "'Allow User Scripts' is currently not enabled, so the scripts cannot run properly. <a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉tap to learn how to enable</a>",
   "lower_version_browser_guide": "Your browser is too outdated, so the scripts cannot run properly. <a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉Click me to learn more</a>",
   "click_to_reload": "👉Click to Reload",
