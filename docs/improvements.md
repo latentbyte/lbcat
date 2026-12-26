@@ -15,7 +15,7 @@ after the fix in headless Firefox 162: install, request the permission, script r
 | 2 | With "Allow User Scripts" off, the page said "Install Successful" and closed, and the script never ran | new case failed first; the page now stays open and says how to enable it, also when a page script is installed again or a subscription is added | high | s | done ce0f6c6a |
 | 3 | "Author: undefined" when a script names no author | new case failed first; the line is hidden | low | s | done 6274054e |
 | 4 | "exeuction" typo in the exclude menu item | by reading | low | s | done 16393699 |
-| 5 | Firefox users without the userscripts permission were told to enable developer mode | new case failed first; the guide now names "Request Permission", the install page has the button, and the page stays open after the grant (new `runtime.test.ts` cases) | high | s | done in 4.35.142 |
+| 5 | Firefox users without the userscripts permission were told to enable developer mode | new case failed first; the guide now names "Request Permission", the install page has the button, and the page stays open after the grant (new `runtime.test.ts` cases, and the Firefox walk) | high | s | done in 4.35.142 |
 
 Version bump 4.35.142.
 
