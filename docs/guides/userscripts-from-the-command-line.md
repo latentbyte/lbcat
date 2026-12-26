@@ -72,7 +72,8 @@ Edit any `.user.js` file in the folder, save, and reload the page. A few details
 - A new file in the folder is installed as a new script.
 - No browser tab has to stay open for the watch to work.
 
-If you write TypeScript, point your build at the folder. Any tool that outputs a `.user.js` file works.
+If you write TypeScript, point your build at the folder. Any tool that outputs a `.user.js` file works. If your
+build deletes and recreates the folder, restart the watch afterwards.
 
 ## List, turn off, and remove scripts
 
@@ -117,4 +118,5 @@ screenshot the page with the same tool that installs the script. If you only ins
 Violentmonkey are the safer choice: both have been around far longer.
 
 LBcat is built on [ScriptCat](https://github.com/scriptscat/scriptcat) and runs Tampermonkey-compatible scripts. To move
-over, export your scripts from the old manager and turn them off there, so they don't run twice.
+over, export your scripts from the old manager as a zip file and load it in LBcat under Tools, Backup, Import File.
+Check that they work, then turn them off in the old manager so they don't run twice.
