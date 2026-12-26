@@ -7,7 +7,7 @@ spec:
   environment: prod
   # catalog product only: LBcat is a browser extension plus a local CLI, with no hosted app, auth or database
   product:
-    title: "LBcat: browser control for coding agents"
+    title: "LBcat: userscript manager and browser control for coding agents"
     coolName: LBcat
     status: public
     # pinned to a pushed commit so it stays fetchable; bump the sha to publish new artwork.
@@ -19,9 +19,25 @@ spec:
     gitRepoUrl: https://github.com/latentbyte/lbcat
     audiences:
       - developers
-    tagline: "Let coding agents work in your browser, and run your tabs from a CLI"
+    tagline: "Run userscripts from your editor and let coding agents work in your browser"
     description: |-
-      LBcat is a browser extension plus a small local CLI, LBcat's `bctl`, which you install with `brew install latentbyte/tap/lbcat`. Together they do three jobs in the browser you already use: it lets coding agents work in a window you hand them, it gives you a command line for your tabs, and it turns userscripts into a normal dev loop where you edit files on disk and the browser picks up each build.
+      LBcat is an open source userscript manager for Firefox and Chrome that you can run from the terminal. It also gives coding agents a browser window of their own.
+
+      The extension runs Tampermonkey-compatible scripts. Its small local CLI, LBcat's `bctl`, installs with `brew install latentbyte/tap/lbcat` and does three jobs in the browser you already use: it installs userscripts from files on disk each time you save, it lets coding agents work in a window you hand them, and it gives you a command line for your tabs.
+
+      ## Userscripts from your editor to the browser
+      LBcat is a full Tampermonkey-compatible userscript manager, and `bctl` connects it to files on disk:
+
+      - Write scripts in TypeScript, or anything else, and build them to `.user.js` with your usual tools.
+      - `bctl script push` installs or updates a script straight from the file, with no install dialog. Scripts are matched by `@name` and `@namespace`, so a push updates the installed copy in place.
+      - `bctl script watch` pushes every change as soon as the file is saved.
+      - `bctl script push-all` installs a whole folder, in one browser or all connected browsers.
+
+      Edit, build, and the new version is running in the browser, with no copying and pasting into an editor and no manual install step.
+
+      Tampermonkey and Violentmonkey can also work with an outside editor and with agents, through other setups. The [command line guide](https://github.com/latentbyte/lbcat/blob/main/docs/guides/userscripts-from-the-command-line.md) shows the steps in LBcat and compares the three.
+
+      Scripts not running? Chrome, Edge, and Firefox block userscripts until you allow them. See [how to allow user scripts](https://github.com/latentbyte/lbcat#allow-user-scripts), or run `bctl script status` to check.
 
       ## Browser control for coding agents
       Agents such as Claude Code or Codex, or any tool that can run shell commands, use `bctl` to open tabs, read pages, click, type, and take screenshots with your existing logins.
@@ -37,16 +53,6 @@ spec:
 
       ## A command line for your tabs
       `bctl human tabs` lists, focuses, and closes tabs across every window, with no agent session needed. Output is plain text or JSON, so it fits shell scripts, launchers, and tab switchers. Focusing a tab also raises its window. Tab listings mark which tabs belong to an agent task, so a switcher can filter them out.
-
-      ## Userscripts from your editor to the browser
-      LBcat is a full Tampermonkey-compatible userscript manager, and `bctl` connects it to files on disk:
-
-      - Write scripts in TypeScript, or anything else, and build them to `.user.js` with your usual tools.
-      - `bctl script push` installs or updates a script straight from the file, with no install dialog. Scripts are matched by `@name` and `@namespace`, so a push updates the installed copy in place.
-      - `bctl script watch` pushes every change as soon as the file is saved.
-      - `bctl script push-all` installs a whole folder, in one browser or all connected browsers.
-
-      Edit, build, and the new version is running in the browser, with no copying and pasting into an editor and no manual install step.
 
       ## Why a ScriptCat fork
       LBcat is built on [ScriptCat](https://github.com/scriptscat/scriptcat), an open source userscript manager. Agent control, the tab CLI, and script pushes all need a native bridge between a local program and the extension, which upstream ScriptCat does not include. So we added that bridge, the agent window, and the tab tools, and we sign and ship our own build of the extension with its own update channel.
