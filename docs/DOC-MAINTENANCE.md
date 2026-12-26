@@ -31,6 +31,7 @@ Aspirational / feature-branch content belongs in that branch's docs, or is clear
 | [`ARCHITECTURE.md`](./ARCHITECTURE.md) | Deep internals: process model, message passing, service/data layers, GM API, execution, build. |
 | [`translation/README.md`](./translation/README.md) | Translation / localization single source of truth. |
 | [`DOC-MAINTENANCE.md`](./DOC-MAINTENANCE.md) | This guide: doc-set organization rules + fact-check / anti-drift discipline. |
+| [`guides/`](./guides/) | User-facing guides, linked from the root README and the product page. |
 | [`README.md`](./README.md) | The index that points to all of the above. |
 
 When you move a fact, move it to the doc that **owns** it and cross-link — never copy the same fact into two

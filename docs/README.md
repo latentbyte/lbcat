@@ -2,6 +2,12 @@
 
 本目录收录 LBcat **贡献者 / 维护者**面向的文档。想*编写*用户脚本的读者请改看 [docs.scriptcat.org](https://docs.scriptcat.org/)。
 
+## 使用指南 / User guides
+
+| 文档 | 说明 |
+| --- | --- |
+| [`guides/userscripts-from-the-command-line.md`](./guides/userscripts-from-the-command-line.md) | 面向用户(English):用 `bctl` 从命令行或编码代理安装、监听和管理用户脚本,并与 Tampermonkey、Violentmonkey 对比。 |
+
 ## 开发文档 / Development
 
 | 文档 | 说明 |

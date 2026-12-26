@@ -3,23 +3,41 @@
 LBcat
 </h1>
 
-<p align="center">Browser control for coding agents, a command line for your tabs, and a userscript loop from your editor straight into the browser.</p>
+<p align="center">An open source userscript manager you can run from the terminal, and browser control for coding agents.<br/>For Firefox, Zen, Chrome, and other Chromium browsers.</p>
 
-LBcat is a browser extension plus a small local CLI. LBcat's `bctl` installs with `brew install latentbyte/tap/lbcat`,
-and together they do three jobs in the browser you already use, with your logins:
+<p align="center">
+<a href="https://addons.mozilla.org/firefox/addon/lbcat/"><b>Add to Firefox</b></a> &middot;
+<a href="https://chromewebstore.google.com/detail/lbcat/kahoajflpencacfboacdkmhldlehmbpa"><b>Add to Chrome</b></a> &middot;
+<a href="#2-cli-daemon-and-native-host"><b>Install the CLI</b></a>
+</p>
 
+LBcat runs Tampermonkey-compatible userscripts. Add its command line tool, `bctl`, and your terminal, editor, and coding
+agents can work with the browser you already use, with your logins. Add the extension and
+[allow user scripts](#allow-user-scripts) first, then:
+
+```sh
+brew install latentbyte/tap/lbcat
+browser-control install          # then restart the browser
+mkdir -p ~/my-scripts
+bctl script watch ~/my-scripts   # installs each .user.js on save
+```
+
+![bctl lists tabs and installs a saved userscript, which runs on the page next to it](./docs/reviews/chrome-store-shots/lbcat-shot-4-tab-cli-script-push.png)
+
+- **Userscripts from disk.** Write scripts in TypeScript or plain JavaScript, build them to `.user.js`, and
+  `bctl script watch` installs each build in the browser as soon as it is saved. No copy and paste, no install dialog.
+  The [command line guide](./docs/guides/userscripts-from-the-command-line.md) walks through it and compares it with
+  Tampermonkey and Violentmonkey.
 - **Browser control for agents.** Claude Code, Codex, or any tool that can run shell commands uses `bctl` to open
   tabs, read pages, click, type, and take screenshots, inside one agent window you hand it. Your other tabs stay out
   of reach.
 - **A CLI for your tabs.** `bctl human tabs` lists, focuses, and closes tabs across every window, as plain text or
   JSON, for scripts, launchers, and tab switchers.
-- **Userscripts from disk.** Write scripts in TypeScript or plain JavaScript, build them to `.user.js`, and
-  `bctl script watch` installs each build in the browser as soon as it is saved. No copy and paste, no install dialog.
-  Updates land the same way.
 
-LBcat is a fork of [ScriptCat](https://github.com/scriptscat/scriptcat), so it is also a full Tampermonkey-compatible
-userscript manager. All three jobs need a native bridge between a local program and the extension, which upstream
-ScriptCat does not include, so we added it and ship our own signed build.
+Scripts not running? Browsers block userscripts until you [allow them](#allow-user-scripts).
+
+LBcat is a fork of [ScriptCat](https://github.com/scriptscat/scriptcat). All three jobs need a native bridge between a
+local program and the extension, which upstream ScriptCat does not include, so we added it and ship our own signed build.
 
 Status: free and open source. Tested on macOS. Linux should work: the tools install with Homebrew or build from
 source there, and desktop notifications work through `notify-send`, but we have not tested any of this on a Linux
