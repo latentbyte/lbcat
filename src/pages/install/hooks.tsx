@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Message, Typography } from "@arco-design/web-react";
 import { uuidv4 } from "@App/pkg/utils/uuid";
 import type { SCMetadata, Script } from "@App/app/repo/scripts";
-import { SCRIPT_STATUS_DISABLE, SCRIPT_STATUS_ENABLE } from "@App/app/repo/scripts";
+import { SCRIPT_STATUS_DISABLE, SCRIPT_STATUS_ENABLE, SCRIPT_TYPE_NORMAL } from "@App/app/repo/scripts";
 import type { Subscribe } from "@App/app/repo/subscribe";
 import { createScriptInfoLocal, createTempCodeEntry, getTempCode, type ScriptInfo } from "@App/pkg/utils/scriptInstall";
 import { parseMetadata, prepareScriptByCode, prepareSubscribeByCode } from "@App/pkg/utils/script";
@@ -14,7 +14,7 @@ import { type FTInfo, startFileTrack, unmountFileTrack } from "@App/pkg/utils/fi
 import { cleanupOldHandles, loadHandle, saveHandle } from "@App/pkg/utils/filehandle-db";
 import { dayFormat } from "@App/pkg/utils/day_format";
 import { intervalExecution, timeoutExecution } from "@App/pkg/utils/timer";
-import { errorMsg, formatBytes, isPermissionOk } from "@App/pkg/utils/utils";
+import { checkUserScriptsAvailable, errorMsg, formatBytes, isPermissionOk } from "@App/pkg/utils/utils";
 import { i18nName } from "@App/locales/locales";
 import { parseSkillScriptMetadata } from "@App/pkg/utils/skill_script";
 import type { SkillScriptMetadata } from "@App/app/service/agent/core/types";
@@ -48,6 +48,7 @@ export function useInstallData() {
   const [doBackwards, setDoBackwards] = useState<boolean>(false);
   const [skillScriptMetadata, setSkillScriptMetadata] = useState<SkillScriptMetadata | null>(null);
   const [watchFile, setWatchFile] = useState(false);
+  const [scriptsBlocked, setScriptsBlocked] = useState(false);
   const closingWindowRef = useRef(false);
 
   // Skill 安装相关状态（agent 关闭时不识别 skill 入口）
@@ -409,7 +410,8 @@ export function useInstallData() {
       return;
     }
 
-    const { closeAfterInstall: shouldClose = true, noMoreUpdates: disableUpdates = false } = options;
+    const { closeAfterInstall = true, noMoreUpdates: disableUpdates = false } = options;
+    let shouldClose = closeAfterInstall;
 
     try {
       if (scriptInfo?.userSubscribe) {
@@ -424,6 +426,11 @@ export function useInstallData() {
         const doneText = isUpdate ? t("install.update_success") : t("install_success");
         Message.success(doneText);
         setBtnText(doneText);
+        // 浏览器未允许用户脚本时，新装的页面脚本不会运行：保留页面并说明如何启用
+        if (!isUpdate && (upsertScript as Script).type === SCRIPT_TYPE_NORMAL && !(await checkUserScriptsAvailable())) {
+          setScriptsBlocked(true);
+          shouldClose = false;
+        }
       }
 
       if (shouldClose) {
@@ -673,6 +680,7 @@ export function useInstallData() {
     localFileHandle,
     showBackgroundPrompt,
     setShowBackgroundPrompt,
+    scriptsBlocked,
     skillScriptMetadata,
     watchFile,
     metadataLive,

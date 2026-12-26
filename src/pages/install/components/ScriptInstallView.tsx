@@ -1,4 +1,5 @@
 import {
+  Alert,
   Button,
   Dropdown,
   Menu,
@@ -17,6 +18,7 @@ import CodeEditor from "../../components/CodeEditor";
 import { i18nName, i18nDescription } from "@App/locales/locales";
 import { ScriptIcons } from "../../options/routes/utils";
 import { prettyUrl } from "@App/pkg/utils/url-utils";
+import { userScriptsGuideHTML } from "../../components/PopupWarnings/user-scripts-guide";
 import { backgroundPromptShownKey } from "../utils";
 import type { InstallData } from "../hooks";
 
@@ -33,6 +35,7 @@ function ScriptInstallView({ data }: { data: InstallData }) {
     localFileHandle,
     showBackgroundPrompt,
     setShowBackgroundPrompt,
+    scriptsBlocked,
     watchFile,
     metadataLive,
     permissions,
@@ -119,6 +122,13 @@ function ScriptInstallView({ data }: { data: InstallData }) {
         </div>
       </div>
       <div className="tw-shrink-1 tw-grow-1 tw-overflow-y-auto tw-pl-4 tw-pr-4 tw-gap-y-2 tw-flex tw-flex-col tw-mb-4 tw-h-0">
+        {scriptsBlocked && (
+          <Alert
+            type="warning"
+            className="tw-shrink-0"
+            content={<div dangerouslySetInnerHTML={{ __html: userScriptsGuideHTML(t) }} />}
+          />
+        )}
         <div className="tw-flex tw-flex-wrap tw-gap-x-3 tw-gap-y-2 tw-items-start">
           <div className="tw-flex tw-flex-col tw-shrink-1 tw-grow-1 tw-basis-8/12">
             <div className="tw-grow-1 tw-shrink-0">

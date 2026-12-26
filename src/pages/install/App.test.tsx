@@ -4,10 +4,12 @@ import { MemoryRouter } from "react-router-dom";
 import { initLanguage } from "@App/locales/locales";
 import { scriptClient } from "@App/pages/store/features/script";
 import { parseMetadata } from "@App/pkg/utils/script";
+import type * as Utils from "@App/pkg/utils/utils";
 import App from "./App";
 
 const mocks = vi.hoisted(() => ({
   code: "",
+  userScriptsAvailable: true,
   closeWindow: vi.fn(),
 }));
 
@@ -21,6 +23,22 @@ vi.mock("@App/pkg/utils/scriptInstall", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getTempCode: async () => mocks.code,
 }));
+vi.mock("@App/pkg/utils/utils", async (importOriginal) => {
+  const original = await importOriginal<typeof Utils>();
+  return {
+    ...original,
+    checkUserScriptsAvailable: async () => mocks.userScriptsAvailable,
+    getBrowserType: () => ({
+      firefox: 0,
+      webkit: 0,
+      chrome: original.BrowserType.Chrome | original.BrowserType.guardedByAllowScript,
+      unknown: 0,
+      chromeVersion: 150,
+      device: 0,
+    }),
+  };
+});
+
 const UUID = "7d1c5b0e-6a55-4a8e-9f43-3a1f0f6f2b11";
 const URL = "https://example.com/hello.user.js";
 
@@ -54,6 +72,7 @@ describe("安装页首次安装脚本", () => {
     initLanguage("en-US");
   });
   beforeEach(() => {
+    mocks.userScriptsAvailable = true;
     mocks.closeWindow.mockClear();
   });
   afterEach(() => {
@@ -67,6 +86,7 @@ describe("安装页首次安装脚本", () => {
     await clickInstall();
     await waitFor(() => expect(mocks.closeWindow).toHaveBeenCalled(), { timeout: 3_000 });
     expect(install).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Allow User Scripts/)).toBeNull();
   });
 
   it("选择不再检查更新时，应以关闭更新检查的状态安装一次", { timeout: 10_000 }, async () => {
@@ -75,7 +95,9 @@ describe("安装页首次安装脚本", () => {
     const main = await screen.findByRole("button", { name: "Install Script" });
     fireEvent.mouseEnter(main.nextElementSibling!);
     fireEvent.click(await screen.findByText(/no more update|not update|disable update/i));
-    await waitFor(() => expect(install).toHaveBeenCalledTimes(1));
+    // 等页面关闭后再结束，避免关闭定时器落到后面的用例
+    await waitFor(() => expect(mocks.closeWindow).toHaveBeenCalled(), { timeout: 3_000 });
+    expect(install).toHaveBeenCalledTimes(1);
     expect(install.mock.calls[0][0].script.checkUpdate).toBe(false);
   });
 
@@ -88,5 +110,23 @@ describe("安装页首次安装脚本", () => {
   it("脚本有作者时应显示作者", { timeout: 10_000 }, async () => {
     openInstallPage(["// @author       Ada"]);
     expect(await screen.findByText("Author: Ada")).toBeInTheDocument();
+  });
+
+  it("浏览器未允许用户脚本时，安装后应保留页面并说明如何启用", { timeout: 10_000 }, async () => {
+    mocks.userScriptsAvailable = false;
+    vi.spyOn(scriptClient, "install").mockResolvedValue({} as never);
+    openInstallPage();
+    await clickInstall();
+    expect(await screen.findByText(/'Allow User Scripts' is currently not enabled/)).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(mocks.closeWindow).not.toHaveBeenCalled();
+  });
+
+  it("后台脚本不依赖用户脚本权限，安装后应照常关闭", { timeout: 10_000 }, async () => {
+    mocks.userScriptsAvailable = false;
+    vi.spyOn(scriptClient, "install").mockResolvedValue({} as never);
+    openInstallPage(["// @background"]);
+    await clickInstall();
+    await waitFor(() => expect(mocks.closeWindow).toHaveBeenCalled(), { timeout: 3_000 });
   });
 });
