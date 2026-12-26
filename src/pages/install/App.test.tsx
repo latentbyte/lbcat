@@ -3,7 +3,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { MemoryRouter } from "react-router-dom";
 import { initLanguage } from "@App/locales/locales";
 import { scriptClient } from "@App/pages/store/features/script";
-import { parseMetadata } from "@App/pkg/utils/script";
+import { parseMetadata, prepareScriptByCode } from "@App/pkg/utils/script";
+import { ScriptCodeDAO, ScriptDAO } from "@App/app/repo/scripts";
 import type * as Utils from "@App/pkg/utils/utils";
 import App from "./App";
 
@@ -42,8 +43,8 @@ vi.mock("@App/pkg/utils/utils", async (importOriginal) => {
 const UUID = "7d1c5b0e-6a55-4a8e-9f43-3a1f0f6f2b11";
 const URL = "https://example.com/hello.user.js";
 
-const openInstallPage = (extraMeta: string[] = []) => {
-  mocks.code = [
+const scriptCode = (extraMeta: string[] = []) =>
+  [
     "// ==UserScript==",
     "// @name         Hello Banner",
     "// @namespace    install-page-test",
@@ -52,6 +53,9 @@ const openInstallPage = (extraMeta: string[] = []) => {
     ...extraMeta,
     "// ==/UserScript==",
   ].join("\n");
+
+const openInstallPage = (extraMeta: string[] = []) => {
+  mocks.code = scriptCode(extraMeta);
   const metadata = parseMetadata(mocks.code)!;
   vi.spyOn(scriptClient, "getInstallInfo").mockResolvedValue([
     false,
@@ -120,6 +124,21 @@ describe("安装页首次安装脚本", () => {
     expect(await screen.findByText(/'Allow User Scripts' is currently not enabled/)).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 700));
     expect(mocks.closeWindow).not.toHaveBeenCalled();
+  });
+
+  it("浏览器未允许用户脚本时，再次安装已有脚本也应保留页面并说明如何启用", { timeout: 10_000 }, async () => {
+    mocks.userScriptsAvailable = false;
+    vi.spyOn(scriptClient, "install").mockResolvedValue({} as never);
+    mocks.code = scriptCode();
+    const { script } = await prepareScriptByCode(mocks.code, URL, UUID);
+    await new ScriptDAO().save(script);
+    await new ScriptCodeDAO().save({ uuid: UUID, code: mocks.code });
+    openInstallPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^(Update|Reinstall) Script$/ }));
+    expect(await screen.findByText(/'Allow User Scripts' is currently not enabled/)).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(mocks.closeWindow).not.toHaveBeenCalled();
+    await new ScriptDAO().delete(UUID);
   });
 
   it("后台脚本不依赖用户脚本权限，安装后应照常关闭", { timeout: 10_000 }, async () => {

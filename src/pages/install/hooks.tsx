@@ -426,8 +426,8 @@ export function useInstallData() {
         const doneText = isUpdate ? t("install.update_success") : t("install_success");
         Message.success(doneText);
         setBtnText(doneText);
-        // 浏览器未允许用户脚本时，新装的页面脚本不会运行：保留页面并说明如何启用
-        if (!isUpdate && (upsertScript as Script).type === SCRIPT_TYPE_NORMAL && !(await checkUserScriptsAvailable())) {
+        // 浏览器未允许用户脚本时，页面脚本不会运行：保留页面并说明如何启用
+        if ((upsertScript as Script).type === SCRIPT_TYPE_NORMAL && !(await checkUserScriptsAvailable())) {
           setScriptsBlocked(true);
           shouldClose = false;
         }
