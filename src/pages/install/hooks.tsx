@@ -421,23 +421,9 @@ export function useInstallData() {
           (upsertScript as Script).checkUpdate = false;
         }
         await scriptClient.install({ script: upsertScript as Script, code: scriptCode });
-        if (isUpdate) {
-          Message.success(t("install.update_success")!);
-          setBtnText(t("install.update_success")!);
-        } else {
-          if (disableUpdates && upsertScript) {
-            (upsertScript as Script).checkUpdate = false;
-          }
-          if ((upsertScript as Script).ignoreVersion) (upsertScript as Script).ignoreVersion = "";
-          await scriptClient.install({ script: upsertScript as Script, code: scriptCode });
-          if (isUpdate) {
-            Message.success(t("install.update_success")!);
-            setBtnText(t("install.update_success")!);
-          } else {
-            Message.success(t("install_success")!);
-            setBtnText(t("install_success")!);
-          }
-        }
+        const doneText = isUpdate ? t("install.update_success") : t("install_success");
+        Message.success(doneText);
+        setBtnText(doneText);
       }
 
       if (shouldClose) {
