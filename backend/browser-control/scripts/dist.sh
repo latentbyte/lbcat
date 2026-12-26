@@ -32,7 +32,7 @@ sha256() {
 
 usage_pkg="github.com/latentbyte/lbcat/backend/browser-control/internal/usage"
 cd "$root"
-render=(-e "s|@VERSION@|$version|")
+render=()
 for os in darwin linux; do
     for arch in arm64 amd64; do
         name="lbcat-$version-$os-$arch"

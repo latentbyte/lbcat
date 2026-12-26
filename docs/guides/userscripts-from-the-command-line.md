@@ -72,8 +72,8 @@ Edit any `.user.js` file in the folder, save, and reload the page. A few details
 - A new file in the folder is installed as a new script.
 - No browser tab has to stay open for the watch to work.
 
-If you write TypeScript, point your build at the folder. Any tool that outputs a `.user.js` file works. If your
-build deletes and recreates the folder, restart the watch afterwards.
+If you write TypeScript, point your build at the folder. Any tool that outputs a `.user.js` file works, and the
+watch keeps going if your build deletes and recreates the folder.
 
 ## List, turn off, and remove scripts
 

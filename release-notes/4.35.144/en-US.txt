@@ -1,0 +1,10 @@
+This is a command line update: run brew upgrade lbcat to get it. It works with the extension version you already have.
+bctl script status now says plainly when the browser is blocking your userscripts.
+bctl script watch keeps working when your build deletes and recreates the folder. You no longer need to restart it.
+bctl script push-all still installs your other scripts when one is over 1 MB, and tells you which one failed.
+On Linux, whichever browser you use, run browser-control install once after this upgrade and restart the browser. Later Homebrew upgrades keep the connection.
+On Linux, browser-control install now also finds Zen, Floorp, and Firefox or LibreWolf profiles kept under .config.
+On a Mac, browser-control install now sets up Arc and Ardia too.
+Scripts with names in non-Latin letters no longer overwrite each other's saved copies.
+For coding agents: bctl script push --reload-tabs now reloads the tabs of the task you pass with --session. It needs an agent window and installs nothing without one.
+bctl can send anonymous usage counts to help us improve it. This is off unless you run bctl usage on.
