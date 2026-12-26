@@ -241,7 +241,7 @@
   "paste": "Paste",
   "format": "Format",
   "exclude_on": "Reinstate $0's execution",
-  "exclude_off": "Exclude $0's exeuction",
+  "exclude_off": "Exclude $0's execution",
   "user_config": "User Config",
   "gm_api": "GM API",
   "storage_api": "Storage API",

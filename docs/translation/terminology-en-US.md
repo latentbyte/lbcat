@@ -85,7 +85,7 @@ The entries below identify defects or inconsistencies already present in `transl
 
 | Target | Current wording or issue | Preferred direction | Current example keys |
 | --- | --- | --- | --- |
-| spelling errors | `Suceeded`, `exeuction` | `Succeeded`, `execution` | `import_local_success`, `exclude_off` |
+| spelling errors | `Suceeded` | `Succeeded` | `import_local_success` |
 | subscription as a noun | Object labels use `Subscribe`, such as `Subscribe URL` and `Install Subscribe`. | Use `Subscription URL`, `Install Subscription`, `Update Subscription`, and plural `Subscriptions` where the value is an object. | `subscribe_url`, `install_subscribe`, `update_subscribe`, `select_subscribes_to_import`, `notification.subscribe_update` |
 | browser tabs | Run-environment entries call tabs `tags`. | Use `All Tabs`, `Normal Tabs`, and `Incognito Tabs` if these values target browser tabs. | `script_run_env.all`, `script_run_env.normal-tabs`, `script_run_env.incognito-tabs` |
 | scheduled script naming | One status string says `crontab scripts` while the feature name is `Scheduled Script`. | Use `scheduled scripts` consistently. | `only_background_scheduled_can_run`, `scheduled_script` |
