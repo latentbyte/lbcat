@@ -3,6 +3,29 @@
 Ranked findings from bounded review-and-improve rounds, newest first. Done items carry their commit; items below
 the cutline carry a recommended action. Read this before a new round so it does not repeat work.
 
+## 2026-12-26: a new user's first script install
+
+Lens: walk from a script link to seeing the script run, in a fresh headless Chromium profile at 390 and 1440 px, with
+"Allow User Scripts" off (the browser default) and on. Each finding was reproduced twice first. Firefox-based browsers
+and Edge were not run.
+
+| # | Finding | Evidence | Impact | Effort | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1 | The install page sent two installs for each new script | new `install/App.test.tsx` case failed first; one install message per click now | high | s | done f6464bb2 |
+| 2 | With "Allow User Scripts" off, the page said "Install Successful" and closed, and the script never ran | new case failed first; the page now stays open and says how to enable it | high | s | done ce0f6c6a |
+| 3 | "Author: undefined" when a script names no author | new case failed first; the line is hidden | low | s | done 6274054e |
+| 4 | "exeuction" typo in the exclude menu item | by reading | low | s | done 16393699 |
+
+Version bump 4.35.142.
+
+Below the cutline (numbering continues from the table):
+
+5. The install page lists `@match` rules under "Script runs in" but not `@include` rules, so a script with only `@include` shows nowhere it runs. Recommended: list both.
+6. A script link clicked within about 0.2 seconds of browser start opens as plain text, before the redirect rules are registered. Recommended: leave it.
+7. The import page shows an empty "Author: " line, and `import_local_success` reads "Suceeded". Recommended: fix both together.
+8. At 390 px the options sidebar takes too much width and the red safety warning on the install page breaks mid-word. Recommended: fix with the next mobile pass.
+9. `e2e/install.spec.ts` installs from a public URL that now returns 404. Recommended: serve the script locally.
+
 ## 2026-12-24: filed `bctl` bugs from the install audit
 
 Lens: the four bugs reproduced and filed in the round below. Each got a failing test first, then a run with the built
