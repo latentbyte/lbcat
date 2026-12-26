@@ -155,9 +155,11 @@ function ScriptInstallView({ data }: { data: InstallData }) {
                 <div>
                   <Typography.Text bold>{upsertScript && i18nDescription(upsertScript!)}</Typography.Text>
                 </div>
-                <div>
-                  <Typography.Text bold>{`${t("author")}: ${metadataLive.author}`}</Typography.Text>
-                </div>
+                {metadataLive.author?.[0] && (
+                  <div>
+                    <Typography.Text bold>{`${t("author")}: ${metadataLive.author}`}</Typography.Text>
+                  </div>
+                )}
                 <div>
                   <Typography.Text
                     bold

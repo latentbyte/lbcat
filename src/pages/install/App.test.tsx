@@ -78,4 +78,15 @@ describe("安装页首次安装脚本", () => {
     await waitFor(() => expect(install).toHaveBeenCalledTimes(1));
     expect(install.mock.calls[0][0].script.checkUpdate).toBe(false);
   });
+
+  it("脚本没有作者时不应显示作者行", { timeout: 10_000 }, async () => {
+    openInstallPage();
+    await screen.findByText(/^Source: /);
+    expect(screen.queryByText(/^Author/)).toBeNull();
+  });
+
+  it("脚本有作者时应显示作者", { timeout: 10_000 }, async () => {
+    openInstallPage(["// @author       Ada"]);
+    expect(await screen.findByText("Author: Ada")).toBeInTheDocument();
+  });
 });
