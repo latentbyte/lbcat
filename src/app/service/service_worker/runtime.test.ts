@@ -551,6 +551,33 @@ describe("userScripts 不可用时的启用引导", () => {
     delete (chrome.runtime as unknown as { reload?: unknown }).reload;
   });
 
+  it.each([
+    ["两次探测之间", 0],
+    ["探测进行中", 1],
+  ])("权限在%s经 permissions.onAdded 授予时停止探测且不重载扩展", async (_name, duringProbe) => {
+    runtime.isUserScriptsAvailable = false;
+    const register = vi.spyOn(chrome.userScripts, "register").mockRejectedValue(new Error("not enabled"));
+    const reload = vi.fn();
+    Object.assign(chrome.runtime, { reload });
+
+    runtime.applyPageScriptRunner();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(register).toHaveBeenCalledTimes(1);
+
+    // Firefox 授权后由 onAdded 直接注册脚本；重载会关闭用户正在看的安装页
+    if (duringProbe) {
+      register.mockImplementation(async () => {
+        runtime.isUserScriptsAvailable = true;
+      });
+    } else {
+      runtime.isUserScriptsAvailable = true;
+    }
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(register).toHaveBeenCalledTimes(1 + duringProbe);
+    expect(reload).not.toHaveBeenCalled();
+    delete (chrome.runtime as unknown as { reload?: unknown }).reload;
+  });
+
   it("userScripts 可用时显示正常图标，清除警告且不轮询", async () => {
     runtime.isUserScriptsAvailable = true;
     runtime.isScriptingFallbackAvailable = false;

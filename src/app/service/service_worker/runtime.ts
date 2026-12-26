@@ -701,6 +701,8 @@ export class RuntimeService {
         }
       }
       clearInterval(cid);
+      // 已由 permissions.onAdded 注册脚本时无需重载，重载会关闭用户正在看的安装页
+      if (this.isUserScriptsAvailable) return;
       // 主要针对 Allow User Scripts 设计：Chrome 打开开关时不触发 permissions.onAdded，重载后注册脚本
       chrome.runtime.reload();
     }, 500);

@@ -468,7 +468,7 @@
   "get_backup_files_failed": "取得備份檔案失敗",
   "request_permission": "要求權限",
   "develop_mode_guide": "目前尚未啟用「開發者模式」，腳本無法正常執行。<a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉點此了解啟用方式</a>",
-  "userscripts_permission_guide": "LBcat 尚未取得執行使用者指令碼的權限，腳本無法正常執行。請點擊「$t(request_permission)」並在提示中允許。<a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉點擊了解更多</a>",
+  "userscripts_permission_guide": "LBcat 尚未取得執行使用者腳本的權限，腳本無法正常執行。請點擊「$t(request_permission)」並在提示中允許。<a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉點擊了解更多</a>",
   "allow_user_script_guide": "目前尚未啟用「允許使用者指令碼」，腳本無法正常執行。<a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉點此了解啟用方式</a>",
   "lower_version_browser_guide": "您的瀏覽器版本過舊，腳本無法正常執行。<a href=\"{{guideUrl}}\" target=\"black\" style=\"color: var(--color-text-1)\">👉點擊了解更多</a>",
   "click_to_reload": "👉點擊重新載入",
