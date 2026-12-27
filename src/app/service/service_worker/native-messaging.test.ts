@@ -1889,8 +1889,12 @@ ${meta.map((line) => `// ${line}`).join("\n")}
     initNativeMessaging({} as ScriptService, getPageScriptStatus);
     await request("status", "script.status", {});
     expect(getPageScriptStatus).toHaveBeenCalledTimes(1);
+    // bctl doctor 靠它在没有 agent 窗口时读取扩展版本
     expect(postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "status", payload: { cmd: "script.status", data: status } })
+      expect.objectContaining({
+        id: "status",
+        payload: { cmd: "script.status", data: { ...status, extensionVersion: chrome.runtime.getManifest().version } },
+      })
     );
   });
 

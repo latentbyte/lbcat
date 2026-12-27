@@ -57,6 +57,7 @@ const (
 	fixShimFirst  = "install the tools first (see the shim check), then " + fixRunInstall
 	fixUpgradeCLI = "update the CLI: `brew upgrade lbcat`, or `just browser-control-install` from an lbcat checkout"
 	fixUpgradeExt = "update the LBcat extension in the browser (extensions page or add-on store)"
+	fixNoVersion  = "LBcat did not report its version; older builds do so only once an agent window exists: run `browser-control agent-window create`, then doctor again"
 )
 
 // installToolsFix is the hint for a missing shim, in the words of the user's OS
@@ -141,15 +142,30 @@ func connectPeers() ([]doctorPeer, error) {
 	for _, id := range ids {
 		peer := doctorPeer{ID: id}
 		if slices.Contains(browsers, id) {
-			// a failed request closes the client's connection, so reconnect for the next browser
-			if c == nil {
-				c, _ = cli.Connect()
-			}
-			if c != nil {
-				var err error
-				if peer.ExtensionVersion, err = extensionVersion(c, id); err != nil {
+			// a failed request closes the client's connection, so reconnect before asking again
+			// script.status answers without an agent window; agentWindow.status covers LBcat builds whose
+			// script.status does not report a version
+			for _, cmd := range []string{"script.status", "agentWindow.status"} {
+				if c == nil {
+					c, _ = cli.Connect()
+				}
+				if c == nil {
+					break
+				}
+				version, err := extensionVersion(c, id, cmd)
+				if err != nil {
 					c.Close()
 					c = nil
+					// only a refusal is worth another question; a silent browser would just time out again
+					var refused *cli.CommandError
+					if !errors.As(err, &refused) {
+						break
+					}
+					continue
+				}
+				if version != "" {
+					peer.ExtensionVersion = version
+					break
 				}
 			}
 		}
@@ -166,8 +182,8 @@ const extensionVersionTimeout = 2 * time.Second
 
 // extensionVersion asks a browser connection for its LBcat version; "" when it does not answer with one in time.
 // An error means the request failed and the client is no longer usable.
-func extensionVersion(c *cli.Client, id string) (string, error) {
-	resp, err := c.RequestWithTimeout(id, cli.ExtCommand{Cmd: "agentWindow.status"}, extensionVersionTimeout)
+func extensionVersion(c *cli.Client, id, cmd string) (string, error) {
+	resp, err := c.RequestWithTimeout(id, cli.ExtCommand{Cmd: cmd}, extensionVersionTimeout)
 	if err != nil {
 		return "", err
 	}
@@ -391,7 +407,7 @@ func checkVersions(cliVersion string, peers []doctorPeer) doctorCheck {
 	browsers := browserPeers(peerIDs(peers))
 	parts := []string{"cli " + cliVersion}
 	var fixes []string
-	cliOld, extOld, unknown := false, false, false
+	cliOld, extOld, unknown, silent := false, false, false, false
 	for _, p := range peers {
 		if !slices.Contains(browsers, p.ID) {
 			continue
@@ -399,6 +415,7 @@ func checkVersions(cliVersion string, peers []doctorPeer) doctorCheck {
 		version := p.ExtensionVersion
 		if version == "" {
 			version = "unknown"
+			silent = true
 		}
 		parts = append(parts, "extension "+version+" ("+p.ID+")")
 		switch cmp, ok := compareVersions(cliVersion, p.ExtensionVersion); {
@@ -416,7 +433,11 @@ func checkVersions(cliVersion string, peers []doctorPeer) doctorCheck {
 	if extOld {
 		fixes = append(fixes, fixUpgradeExt)
 	}
-	if unknown && !cliOld && !extOld {
+	switch {
+	case cliOld || extOld:
+	case silent:
+		fixes = append(fixes, fixNoVersion)
+	case unknown:
 		fixes = append(fixes, "versions could not be compared; update both the CLI and the extension")
 	}
 	check := doctorCheck{Name: "versions", Status: doctorOK, Detail: strings.Join(parts, ", ")}

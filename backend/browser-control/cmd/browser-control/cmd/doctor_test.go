@@ -63,8 +63,8 @@ func TestDoctorLinuxLayoutAllGood(t *testing.T) {
 	writeDoctorFile(t, filepath.Join(home, ".mozilla/native-messaging-hosts", protocol.HostName+".json"),
 		doctorManifest(t, "firefox", shim), 0o644)
 
-	status := `{"cmd":"agentWindow.status","data":{"extensionVersion":"` + protocol.Version + `"}}`
-	startPageCommandDaemon(t, map[string]json.RawMessage{"agentWindow.status": json.RawMessage(status)})
+	status := `{"cmd":"script.status","data":{"extensionVersion":"` + protocol.Version + `"}}`
+	startPageCommandDaemon(t, map[string]json.RawMessage{"script.status": json.RawMessage(status)})
 	checks := runDoctor(doctorEnv{
 		findShim:     func() (string, error) { return shim, nil },
 		manifestDirs: layoutDirs(home, "linux"),
@@ -365,13 +365,42 @@ func TestDoctorVersionsFlagMismatch(t *testing.T) {
 	})
 
 	t.Run("扩展不应答版本查询时报告未知版本", func(t *testing.T) {
-		startPageCommandDaemon(t, map[string]json.RawMessage{"agentWindow.status": nil})
+		startPageCommandDaemon(t, map[string]json.RawMessage{"script.status": nil})
 		peers, err := connectPeers()
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(peers) != 1 || peers[0].ID != "zen-01" || peers[0].ExtensionVersion != "" {
 			t.Fatalf("peers = %+v, want zen-01 with an unknown version", peers)
+		}
+	})
+
+	t.Run("没有 agent 窗口时也能读到扩展版本", func(t *testing.T) {
+		status := `{"cmd":"script.status","data":{"extensionVersion":"4.35.53"}}`
+		startPageCommandDaemon(t, map[string]json.RawMessage{
+			"script.status":      json.RawMessage(status),
+			"agentWindow.status": nil,
+		})
+		peers, err := connectPeers()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(peers) != 1 || peers[0].ExtensionVersion != "4.35.53" {
+			t.Fatalf("peers = %+v, want the version from script.status", peers)
+		}
+	})
+
+	t.Run("旧扩展的脚本状态不带版本时改问 agent 窗口状态", func(t *testing.T) {
+		startPageCommandDaemon(t, map[string]json.RawMessage{
+			"script.status":      json.RawMessage(`{"cmd":"script.status","data":{}}`),
+			"agentWindow.status": json.RawMessage(`{"cmd":"agentWindow.status","data":{"extensionVersion":"4.35.53"}}`),
+		})
+		peers, err := connectPeers()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(peers) != 1 || peers[0].ExtensionVersion != "4.35.53" {
+			t.Fatalf("peers = %+v, want the version from agentWindow.status", peers)
 		}
 	})
 
@@ -391,7 +420,7 @@ func TestDoctorVersionsFlagMismatch(t *testing.T) {
 
 	t.Run("扩展未报告版本时标为未知", func(t *testing.T) {
 		got := checkVersions("4.35.53", []doctorPeer{{ID: "zen-01"}})
-		if got.Status != doctorWarn || !strings.Contains(got.Detail, "extension unknown (zen-01)") {
+		if got.Status != doctorWarn || !strings.Contains(got.Detail, "extension unknown (zen-01)") || got.Fix != fixNoVersion {
 			t.Fatalf("versions = %+v, want warn with an unknown extension version", got)
 		}
 	})

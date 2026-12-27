@@ -1488,7 +1488,7 @@ const handlers: Record<string, Handler> = {
 
   async "script.status"() {
     if (!getScriptStatus) throw new Error("script status not initialized");
-    return { data: await getScriptStatus() };
+    return { data: { ...(await getScriptStatus()), extensionVersion: chrome.runtime.getManifest().version } };
   },
 
   async "script.get"(args) {
