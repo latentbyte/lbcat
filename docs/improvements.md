@@ -11,10 +11,10 @@ users with the next release.
 
 | # | Finding | Evidence | Status |
 | --- | --- | --- | --- |
-| 1 | "Invalid MetaData block" did not say what was missing (old item 6) | new `script.test.ts` cases failed first; the extension names the lines, so the install page and editor do too | done d1a504ab |
+| 1 | "Invalid MetaData block" did not say what was missing (old item 6) | new `script.test.ts` cases failed first; the extension names the lines on push and in the editor; the install page still says "parse script info failed" | done d1a504ab |
 | 2 | A failed `tabs list` printed its error twice (old item 7) | new `client_test.go` case failed first; the log line now appears only for a partial listing | done f35c08c3 |
 | 3 | `doctor` passed with "Allow User Scripts" off (old item 8) | new `doctor_test.go` cases failed first; uses the existing `script.status`, no new permission | done a8089738 |
-| 4 | The Script Sync row overflowed at 390 px (old item 9) | card content 334 px in 321 px before; fields now stack; 1440 px unchanged | done 0844a3be |
+| 4 | The Script Sync row overflowed at 390 px (old item 9) | card content 334 px in 321 px before; fields now stack; at 1440 px the same row, about 8 px lower | done 0844a3be |
 | 5 | The popup entry test timed out at random | 15 of 25 runs failed on a loaded machine: the test's own `import()` compiled the popup inside the 500 ms timeout; same fix in the options entry test | done 289fd47e |
 
 Below the cutline:
@@ -22,6 +22,8 @@ Below the cutline:
 6. A test run can fail with every test passing, when jsdom or a transition timer fires after the file's environment is
    gone (seen once from `ScriptTable.test.tsx`, once from `ConnectionStatusDot.test.tsx`). Recommended: unmount after
    each test in `tests/vitest.setup.ts`, in its own change.
+7. The install page reports a header with missing lines as "parse script info failed" (`src/pages/install/utils.ts`).
+   Recommended: show the same message there.
 
 ## 2026-12-28: silent update failures, `doctor`, mistyped commands, narrow options page
 
@@ -41,10 +43,10 @@ No version bump in this round: it was held for the release already in progress.
 
 Below the cutline (numbering continues from the table):
 
-6. `script push` of a header with only `@name` fails with "Invalid MetaData block" and no reason. Recommended: name the missing lines.
-7. `tabs list` without an agent window prints the error twice, once as a timestamped log line. Recommended: drop the log line.
-8. `bctl doctor` does not check "Allow User Scripts", although `script status` reports it. Recommended: add the check.
-9. With the sidebar collapsed, the Script Sync row in Settings is still cramped at 390 px. Recommended: stack its fields in the next mobile pass.
+6. `script push` of a header with only `@name` fails with "Invalid MetaData block" and no reason. Recommended: name the missing lines. Done in the second pass above.
+7. `tabs list` without an agent window prints the error twice, once as a timestamped log line. Recommended: drop the log line. Done in the second pass above.
+8. `bctl doctor` does not check "Allow User Scripts", although `script status` reports it. Recommended: add the check. Done in the second pass above.
+9. With the sidebar collapsed, the Script Sync row in Settings is still cramped at 390 px. Recommended: stack its fields in the next mobile pass. Done in the second pass above.
 10. A script whose update address can never be fetched is listed as unchecked after every batch check. Recommended: leave it; it has no update path.
 
 ## 2026-12-26: a new user's first script install

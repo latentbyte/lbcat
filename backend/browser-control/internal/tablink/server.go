@@ -118,6 +118,7 @@ func (s *Server) closeOpener(link string) {
 	for {
 		tabs, err := client.ListTabs(ctx, browsercontrol.ListTabsOptions{AllBrowsers: true})
 		if err != nil {
+			log.Printf("listing tabs to close the tab link opener: %v", err)
 			return
 		}
 		closed := false

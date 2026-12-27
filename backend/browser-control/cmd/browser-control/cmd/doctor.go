@@ -59,7 +59,7 @@ const (
 	fixUpgradeCLI  = "update the CLI: `brew upgrade lbcat`, or `just browser-control-install` from an lbcat checkout"
 	fixUpgradeExt  = "update the LBcat extension in the browser (extensions page or add-on store)"
 	fixUserScripts = "Chrome or Edge: on LBcat's details page under extensions, turn on Allow User Scripts " +
-		"(before version 138: turn on Developer mode); Firefox or Zen: press Request Permission in LBcat"
+		"(before Chrome 138 or Edge 144: turn on Developer mode); Firefox or Zen: press Request Permission in LBcat"
 	fixNoVersion = "LBcat did not report its version; older builds do so only once an agent window exists: run `browser-control agent-window create`, then doctor again"
 )
 
