@@ -3,6 +3,28 @@
 Ranked findings from bounded review-and-improve rounds, newest first. Done items carry their commit; items below
 the cutline carry a recommended action. Read this before a new round so it does not repeat work.
 
+## 2026-12-28: silent update failures, `doctor`, mistyped commands, narrow options page
+
+Lens: first use, script updates and `bctl` errors, on a headless Chromium with a throwaway profile at 390 and 1440 px
+and a separate `bctl` daemon. Each fix was reproduced first and has a test that failed before it. Firefox was not run.
+No version bump in this round: it was held for the release already in progress.
+
+| # | Finding | Evidence | Impact | Effort | Risk | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | An offered update that could not be downloaded did nothing: no page on a single check, a silent failure for Update and Update All, a dead title click | `script.ts` `openUpdatePage` swallowed the error; batch update installed an empty entry | high | s | low | done 4dfeae20 |
+| 2 | A batch check left scripts it could not check out of the report, so the rest read as complete | script with a 404 update address was absent from "1 updates required" | high | m | low | done 4e15e009, 2a77a7cb |
+| 3 | `bctl doctor` on a new install said the extension version was unknown and to update both sides | the version came from `agentWindow.status`, which fails without an agent window | medium | s | low: falls back for older LBcat | done 31004881 |
+| 4 | A mistyped subcommand (`bctl script pusj`) printed help and exited 0 | scripts read the typo as success | medium | s | low: a bare group still prints help | done 14b86d65 |
+| 5 | The options sidebar took 170 of 390 px and clipped the content | screenshots at 390 px | medium | s | low: a saved choice wins | done 93871e85 |
+
+Below the cutline (numbering continues from the table):
+
+6. `script push` of a header with only `@name` fails with "Invalid MetaData block" and no reason. Recommended: name the missing lines.
+7. `tabs list` without an agent window prints the error twice, once as a timestamped log line. Recommended: drop the log line.
+8. `bctl doctor` does not check "Allow User Scripts", although `script status` reports it. Recommended: add the check.
+9. With the sidebar collapsed, the Script Sync row in Settings is still cramped at 390 px. Recommended: stack its fields in the next mobile pass.
+10. A script whose update address can never be fetched is listed as unchecked after every batch check. Recommended: leave it; it has no update path.
+
 ## 2026-12-26: a new user's first script install
 
 Lens: walk from a script link to seeing the script run, in a fresh headless Chromium profile at 390 and 1440 px, with
@@ -24,7 +46,7 @@ Below the cutline (numbering continues from the table):
 6. The install page lists `@match` rules under "Script runs in" but not `@include` rules, so a script with only `@include` shows nowhere it runs. Recommended: list both.
 7. A script link clicked within about 0.2 seconds of browser start opens as plain text, before the redirect rules are registered. Recommended: leave it.
 8. The import page shows an empty "Author: " line, and `import_local_success` reads "Suceeded". Recommended: fix both together.
-9. At 390 px the options sidebar takes too much width and the red safety warning on the install page breaks mid-word. Recommended: fix with the next mobile pass.
+9. At 390 px the options sidebar takes too much width and the red safety warning on the install page breaks mid-word. Recommended: fix with the next mobile pass. Sidebar done 93871e85; the warning is still open.
 10. `e2e/install.spec.ts` installs from a public URL that now returns 404. Recommended: serve the script locally.
 11. On browsers the guide cannot name (WebKit-based ones), it says "UNKNOWN". By reading. Recommended: leave it until such a browser is supported.
 12. A fast double-click on Install still installs twice, because the page only locks after the first install returns. Recommended: lock on click.
