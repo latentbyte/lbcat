@@ -1,10 +1,12 @@
 package browsercontrol
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"os"
 	"reflect"
@@ -368,6 +370,21 @@ func TestCollectBrowserTabsReportsAllFailures(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected an error when every browser fails")
+	}
+}
+
+// not parallel: it redirects the standard logger
+func TestCollectBrowserTabsDoesNotLogTheReturnedError(t *testing.T) {
+	var logged bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(previous) })
+
+	_, err := collectBrowserTabs(context.Background(), []BrowserStatus{{ID: "zen-01"}}, func(context.Context, BrowserStatus) ([]model.Tab, error) {
+		return nil, errors.New("browser unavailable")
+	})
+	if err == nil || logged.Len() != 0 {
+		t.Fatalf("err = %v, logged = %q; want the error only returned", err, logged.String())
 	}
 }
 

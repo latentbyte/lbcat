@@ -197,9 +197,7 @@ func collectBrowserTabs(ctx context.Context, targets []BrowserStatus, fetch func
 	var failures []error
 	for i, result := range results {
 		if result.err != nil {
-			failure := fmt.Errorf("%s: %w", targets[i].ID, result.err)
-			failures = append(failures, failure)
-			log.Printf("browser tab listing failed: %v", failure)
+			failures = append(failures, fmt.Errorf("%s: %w", targets[i].ID, result.err))
 			continue
 		}
 		for _, tab := range result.tabs {
@@ -209,6 +207,10 @@ func collectBrowserTabs(ctx context.Context, targets []BrowserStatus, fetch func
 	}
 	if len(failures) == len(targets) {
 		return nil, errors.Join(failures...)
+	}
+	// a partial listing still succeeds, so this is the only trace of the browsers missing from it
+	for _, failure := range failures {
+		log.Printf("browser tab listing failed: %v", failure)
 	}
 	return out, nil
 }
