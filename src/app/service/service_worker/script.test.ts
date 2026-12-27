@@ -634,6 +634,23 @@ describe("检查更新", () => {
       expect(await listed()).toEqual([["blocked", true]]);
     });
 
+    it("静默更新下载或安装失败时，脚本应留在更新列表中而不是从报告里消失", async () => {
+      const { service, install, listed } = await setupBatch(true);
+      install.mockRejectedValue(new Error("install failed"));
+      await service.checkScriptUpdate({ checkType: "system" });
+      expect((await listed()).map(([uuid]: unknown[]) => uuid).sort()).toEqual(["allowed", "blocked"]);
+    });
+
+    it("后台重启丢失检查结果后点更新应报告失败，而不是没有反应", async () => {
+      const { service, installed } = await setupBatch(false);
+      const res = await service.batchUpdateListAction({
+        actionCode: BatchUpdateListActionCode.UPDATE,
+        actionPayload: [{ uuid: "allowed" }],
+      });
+      expect(res).toEqual([{ uuid: "allowed", success: false }]);
+      expect(installed()).toEqual([]);
+    });
+
     it("全部更新应跳过越过规则的脚本并报告原因", async () => {
       const { service, installed, listed } = await setupBatch(false);
       await service.checkScriptUpdate({ checkType: "user" });

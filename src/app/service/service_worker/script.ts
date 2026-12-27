@@ -1195,6 +1195,8 @@ export class ScriptService {
       } catch (e) {
         // 单个脚本下载或安装失败时跳过，不能中断其他脚本的更新，下个周期会再试
         this.logger.error("silence update failed", { uuid, name: entry.script.name }, Logger.E(e));
+        // 留在更新列表中，否则检查报告里看不到它；没有下载地址的脚本不会出现在列表中
+        if (entry.script.downloadUrl) checkResults.push(entry);
       }
     }
 
@@ -1510,7 +1512,8 @@ export class ScriptService {
     } else if (action.actionCode === BatchUpdateListActionCode.UPDATE) {
       const uuids = action.actionPayload.map((entry) => entry.uuid);
       const list = this.scriptUpdateCheck.cacheFull?.list;
-      if (!list) return;
+      // 后台重启后检查结果已丢失，没有代码可装
+      if (!list) return uuids.map((uuid) => ({ uuid, success: false }));
       const data = new Map<string, TBatchUpdateRecord>();
       const set = new Set(uuids);
       for (const entry of list) {

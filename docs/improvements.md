@@ -6,7 +6,9 @@ the cutline carry a recommended action. Read this before a new round so it does 
 ## 2026-12-28: silent update failures, `doctor`, mistyped commands, narrow options page
 
 Lens: first use, script updates and `bctl` errors, on a headless Chromium with a throwaway profile at 390 and 1440 px
-and a separate `bctl` daemon. Each fix was reproduced first and has a test that failed before it. Firefox was not run.
+and a separate `bctl` daemon. Each fix was reproduced first and has a service, component or Go test that failed before it; the batch update page
+itself has no tests (checked in the browser). The review added: a failed silent update and an Update click after the
+background restarted were also silent, and `bctl <group> help` had stopped working; all fixed. Firefox was not run.
 No version bump in this round: it was held for the release already in progress.
 
 | # | Finding | Evidence | Impact | Effort | Risk | Status |

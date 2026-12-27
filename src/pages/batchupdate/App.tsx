@@ -428,7 +428,7 @@ function App() {
               )}
               {mCheckFailed.length > 0 && (
                 <div className="tw-flex tw-flex-row tw-pl-4">
-                  <Text type="warning" className="tw-break-words">
+                  <Text type="warning" className="tw-min-w-0 tw-break-words">
                     {t("updatepage.status_check_failed", {
                       failed: mCheckFailed.length,
                       names: mCheckFailed.join(", "),

@@ -38,6 +38,8 @@ func Execute() error {
 	if rootCmd.ErrOrStderr() == os.Stderr {
 		rootCmd.SetErr(termSafeWriter{stderr{}})
 	}
+	// cobra adds completion during execution, too late for strictGroups
+	rootCmd.InitDefaultCompletionCmd()
 	strictGroups(rootCmd)
 	executed, err := rootCmd.ExecuteC()
 	reportUsage(executed, usage.New(), err == nil)
@@ -55,8 +57,21 @@ const groupAnnotation = "lbcat/group"
 func strictGroups(parent *cobra.Command) {
 	for _, command := range parent.Commands() {
 		if command.HasSubCommands() && !command.Runnable() {
-			command.Args = cobra.NoArgs
-			command.RunE = func(cmd *cobra.Command, _ []string) error { return cmd.Help() }
+			// "<group> help [command]" keeps working as it did before the group could reject arguments
+			command.Args = func(cmd *cobra.Command, args []string) error {
+				if len(args) > 0 && args[0] == "help" {
+					return nil
+				}
+				return cobra.NoArgs(cmd, args)
+			}
+			command.RunE = func(cmd *cobra.Command, args []string) error {
+				if len(args) > 1 {
+					if child, _, err := cmd.Find(args[1:]); err == nil {
+						return child.Help()
+					}
+				}
+				return cmd.Help()
+			}
 			if command.Annotations == nil {
 				command.Annotations = map[string]string{}
 			}

@@ -194,3 +194,24 @@ func TestMistypedSubcommandFails(t *testing.T) {
 		})
 	}
 }
+
+func TestGroupHelpAndCompletionTypos(t *testing.T) {
+	rootCmd.InitDefaultCompletionCmd()
+	strictGroups(rootCmd)
+	script, _, err := rootCmd.Find([]string{"script"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"help"}, {"help", "push"}} {
+		if err := script.ValidateArgs(args); err != nil {
+			t.Fatalf("script %v = %v, want help", args, err)
+		}
+	}
+	completion, _, err := rootCmd.Find([]string{"completion"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := completion.ValidateArgs([]string{"zz"}); err == nil {
+		t.Fatal("completion zz succeeded, want an unknown command error")
+	}
+}
