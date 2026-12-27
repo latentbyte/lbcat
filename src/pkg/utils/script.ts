@@ -45,6 +45,18 @@ export function parseMetadata(code: string): SCMetadata | null {
   return metadata;
 }
 
+// parseMetadata 要求 @name 加至少两种其他声明；错误信息列出补齐所需的行
+function invalidMetadataError(code: string, suggestions: string[]): Error {
+  const header = HEADER_BLOCK.exec(code);
+  if (!header) return new Error(i18n_t("error_metadata_no_header"));
+  const keys = new Set(Array.from(header[2].matchAll(META_LINE), (m) => m[1].toLowerCase()));
+  const missing = keys.has("name") ? [] : ["name"];
+  const short = 3 - keys.size - missing.length;
+  missing.push(...suggestions.filter((key) => !keys.has(key)).slice(0, Math.max(short, 0)));
+  const lines = missing.map((key) => `// @${key}`).join(", ");
+  return new Error(i18n_t("error_metadata_missing_lines", { lines }));
+}
+
 // 从网址取得脚本代码
 export async function fetchScriptBody(url: string, signal?: AbortSignal): Promise<string> {
   const resp = await fetch(url, {
@@ -73,7 +85,7 @@ export const deriveMetaUrl = (url: string) => url.replace("user.js", "meta.js");
 export function parseScriptFromCode(code: string, origin: string, uuid?: string): Script {
   const metadata = parseMetadata(code);
   if (!metadata) {
-    throw new Error(i18n_t("error_metadata_invalid"));
+    throw invalidMetadataError(code, ["version", "match", "namespace"]);
   }
   // 不接受空白name
   if (!metadata.name?.[0]) {
@@ -242,7 +254,7 @@ export async function prepareSubscribeByCode(
   const dao = new SubscribeDAO();
   const metadata = parseMetadata(code);
   if (!metadata) {
-    throw new Error(i18n_t("error_metadata_invalid"));
+    throw invalidMetadataError(code, ["version", "description", "namespace"]);
   }
   if (metadata.name === undefined) {
     throw new Error(i18n_t("error_subscribe_name_required"));

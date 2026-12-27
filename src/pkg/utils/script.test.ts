@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeAll } from "vitest";
+import { initLanguage } from "@App/locales/locales";
 import { parseMetadata, parseScriptFromCode } from "./script";
 import { getMetadataStr, getUserConfigStr } from "./utils";
 import { parseUserConfig } from "./yaml";
@@ -1175,5 +1176,40 @@ console.log('Hello World');
 // ==/UserScript==
 `;
     expect(() => parseScriptFromCode(code, "https://example.com/test.user.js")).toThrow();
+  });
+});
+
+describe("元数据无效时的错误信息", () => {
+  beforeAll(() => initLanguage("en-US"));
+  const header = (...lines: string[]) => ["// ==UserScript==", ...lines, "// ==/UserScript=="].join("\n");
+  const messageOf = (code: string) => {
+    try {
+      parseScriptFromCode(code, "");
+    } catch (e) {
+      return (e as Error).message;
+    }
+    return "";
+  };
+
+  it("只有 @name 时指出还缺的两行", () => {
+    expect(messageOf(header("// @name x"))).toContain("// @version, // @match");
+  });
+
+  it("只差一行时只列一行，且不重复已有的行", () => {
+    const message = messageOf(header("// @name x", "// @version 1.0"));
+    expect(message).toContain("// @match");
+    expect(message).not.toContain("// @version");
+  });
+
+  it("缺少 @name 时指出 @name", () => {
+    const message = messageOf(header("// @version 1.0", "// @match *://*/*"));
+    expect(message).toContain("// @name");
+    expect(message).not.toContain("// @namespace");
+  });
+
+  it("没有头部区块时指出起止行", () => {
+    const message = messageOf("console.log(1)");
+    expect(message).toContain("// ==UserScript==");
+    expect(message).toContain("// ==/UserScript==");
   });
 });
