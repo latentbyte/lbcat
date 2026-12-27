@@ -356,7 +356,8 @@
     "status_n_update": "$0 updates required",
     "status_n_ignored": "$0 updates ignored",
     "status_autoclose": "Auto-closing in $0 seconds",
-    "header_other_update": "Other available updates"
+    "header_other_update": "Other available updates",
+    "download_failed": "Could not download or install {{failed}} update(s). Those scripts are unchanged."
   },
   "downloading_status_text": "Downloading. Received {{bytes}}.",
   "install_page_please_wait": "Please wait",

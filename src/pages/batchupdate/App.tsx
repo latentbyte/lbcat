@@ -146,6 +146,13 @@ function App() {
 
   //   const { t } = useTranslation();
 
+  // 失败数为 0 时不提示
+  const reportDownloadFailed = (failed: number) => {
+    if (failed) Message.error(t("updatepage.download_failed", { failed }));
+  };
+
+  const openScriptUpdate = (uuid: string) => requestOpenUpdatePageByUUID(uuid).catch(() => reportDownloadFailed(1));
+
   const onUpdateClick = async (uuid: string) => {
     if (!uuid) return;
     setTimeClose(-1); // 用户操作，不再倒数，等用户按完用户自行关
@@ -155,7 +162,8 @@ function App() {
       actionPayload: [{ uuid }],
     });
     // 单独更新被域名规则跳过的脚本时，打开确认页由用户决定
-    if (results?.[0]?.hitsDomainRules) await requestOpenUpdatePageByUUID(uuid);
+    if (results?.[0]?.hitsDomainRules) await openScriptUpdate(uuid);
+    else reportDownloadFailed(results?.filter((result) => !result.success).length ?? 0);
     setIsDoingTask(false);
   };
 
@@ -190,6 +198,7 @@ function App() {
     });
     const skipped = results?.filter((result) => result.hitsDomainRules).length;
     if (skipped) Message.warning(t("updatepage.domain_rules_skipped", { skipped }));
+    reportDownloadFailed(results?.filter((result) => !result.success && !result.hitsDomainRules).length ?? 0);
     setIsDoingTask(false);
   };
 
@@ -220,7 +229,7 @@ function App() {
   const openUpdatePage = async (uuid: string) => {
     setTimeClose(-1); // 用户操作，不再倒数，等用户按完用户自行关
     // this.openUpdatePage(script, "system");
-    await requestOpenUpdatePageByUUID(uuid);
+    await openScriptUpdate(uuid);
   };
 
   const onCheckUpdateClick = async () => {

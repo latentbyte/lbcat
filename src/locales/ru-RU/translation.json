@@ -356,7 +356,8 @@
     "status_n_update": "$0 обновлений требуется",
     "status_n_ignored": "$0 обновлений проигнорировано",
     "status_autoclose": "Автоматическое закрытие через $0 сек.",
-    "header_other_update": "Другие доступные обновления"
+    "header_other_update": "Другие доступные обновления",
+    "download_failed": "Не удалось скачать или установить обновления: {{failed}}. Эти скрипты не изменены."
   },
   "downloading_status_text": "Загрузка. Получено {{bytes}}.",
   "install_page_please_wait": "Пожалуйста, подождите",

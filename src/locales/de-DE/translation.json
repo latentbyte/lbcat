@@ -356,7 +356,8 @@
     "status_n_update": "$0 Updates erforderlich",
     "status_n_ignored": "$0 Updates ignoriert",
     "status_autoclose": "Automatisches Schließen in $0 Sekunden",
-    "header_other_update": "Andere verfügbare Updates"
+    "header_other_update": "Andere verfügbare Updates",
+    "download_failed": "{{failed}} Update(s) konnten nicht heruntergeladen oder installiert werden. Diese Skripte bleiben unverändert."
   },
   "downloading_status_text": "Wird heruntergeladen. {{bytes}} empfangen.",
   "install_page_please_wait": "Bitte warten Sie",

@@ -487,6 +487,34 @@ describe("检查更新", () => {
     expect(await dao.get(script.uuid)).toMatchObject({ origin: "", downloadUrl: "", checkUpdateUrl: "" });
   });
 
+  it("发现新版本但下载失败时应报错，而不是什么都不打开", async () => {
+    const { service, script, dao } = createServices();
+    await dao.save({ ...script, ...derived, metadata: { ...script.metadata, version: ["1.0"] } });
+    serve({ [derived.checkUpdateUrl]: code("2.0") });
+    await expect(service.requestCheckUpdate(script.uuid)).rejects.toThrow("fetch script info failed");
+    await expect(service.openUpdatePageByUUID(script.uuid)).rejects.toThrow("fetch script info failed");
+  });
+
+  it("新版本下载失败后点更新应报告失败，不安装任何内容", { timeout: 10_000 }, async () => {
+    const { service, script, dao, config } = createServices();
+    config.setCheckScriptUpdateCycle(3600);
+    await dao.save({ ...script, ...derived, metadata: { ...script.metadata, version: ["1.0"] } });
+    await service.scriptCodeDAO.save({ uuid: script.uuid, code: code("1.0") });
+    serve({ [derived.checkUpdateUrl]: code("2.0") });
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms?: number) => {
+      if ((ms ?? 0) < 10_000) queueMicrotask(fn);
+      return 0;
+    }) as never);
+    const install = vi.spyOn(service, "installByCode");
+    await service.checkScriptUpdate({ checkType: "user" });
+    const res = await service.batchUpdateListAction({
+      actionCode: BatchUpdateListActionCode.UPDATE,
+      actionPayload: [{ uuid: script.uuid }],
+    });
+    expect(res).toEqual([{ uuid: script.uuid, success: false }]);
+    expect(install).not.toHaveBeenCalled();
+  });
+
   it("批量检查时单个脚本失败不影响其他脚本的结果", async () => {
     const { service, script, dao } = createServices();
     const save = (uuid: string, host: string) =>

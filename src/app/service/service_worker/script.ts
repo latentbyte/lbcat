@@ -1030,6 +1030,7 @@ export class ScriptService {
   }
 
   // 打开更新窗口
+  // 下载失败时抛出，调用页面据此告诉用户，否则点了更新什么都不发生
   public async openUpdatePage(script: Script, source: "user" | "system") {
     const { uuid, name, downloadUrl, checkUpdateUrl } = script;
     const logger = this.logger.with({
@@ -1046,6 +1047,7 @@ export class ScriptService {
       openInCurrentTab(`/src/install.html?uuid=${uuid}`);
     } catch (e) {
       logger.error("fetch script info failed", Logger.E(e));
+      throw e;
     }
   }
 
@@ -1317,10 +1319,10 @@ export class ScriptService {
   }
 
   requestCheckUpdate(uuid: string) {
-    return this.checkUpdateAvailable(uuid).then((script) => {
+    return this.checkUpdateAvailable(uuid).then(async (script) => {
       if (script) {
         // 如有更新则打开更新画面进行更新
-        this.openUpdatePage(script, "user");
+        await this.openUpdatePage(script, "user");
         return true;
       }
       return false;
@@ -1522,7 +1524,9 @@ export class ScriptService {
             res.push({ uuid, success: false, hitsDomainRules: true });
             continue;
           }
-          await this.installByCode({ uuid, code: entry?.newCode, upsertBy: "user" });
+          // 下载失败的条目没有代码可装
+          if (!entry) throw new Error("update was not downloaded");
+          await this.installByCode({ uuid, code: entry.newCode, upsertBy: "user" });
           res.push({
             uuid,
             success: true,
