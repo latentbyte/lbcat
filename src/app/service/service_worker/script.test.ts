@@ -515,6 +515,30 @@ describe("检查更新", () => {
     expect(install).not.toHaveBeenCalled();
   });
 
+  it("检查失败的脚本应按名称列出，而不是算作已是最新", { timeout: 10_000 }, async () => {
+    const { service, script, dao, config } = createServices();
+    config.setCheckScriptUpdateCycle(3600);
+    for (const [sort, uuid] of ["broken", "current"].entries()) {
+      await dao.save({
+        ...script,
+        uuid,
+        name: uuid,
+        sort,
+        checkUpdateUrl: `https://${uuid}.test/a.meta.js`,
+        downloadUrl: `https://${uuid}.test/a.user.js`,
+        metadata: { ...script.metadata, version: ["1.0"] },
+      });
+    }
+    serve({ "https://current.test/a.meta.js": code("1.0") });
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms?: number) => {
+      if ((ms ?? 0) < 10_000) queueMicrotask(fn);
+      return 0;
+    }) as never);
+    await service.checkScriptUpdate({ checkType: "user" });
+    const { chunk } = await service.getBatchUpdateRecordLite(0);
+    expect(JSON.parse(chunk)).toMatchObject({ list: [], failed: ["broken"] });
+  });
+
   it("批量检查时单个脚本失败不影响其他脚本的结果", async () => {
     const { service, script, dao } = createServices();
     const save = (uuid: string, host: string) =>

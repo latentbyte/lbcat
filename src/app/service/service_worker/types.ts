@@ -235,6 +235,8 @@ export type TBatchUpdateRecord =
 export type TBatchUpdateRecordObject = {
   checktime?: number;
   list?: TBatchUpdateRecord[];
+  /** 没能检查更新的脚本名 */
+  failed?: string[];
 };
 
 /** 更新状态码 */

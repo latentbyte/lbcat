@@ -357,7 +357,8 @@
     "status_n_ignored": "有 $0 个已忽略的更新",
     "status_autoclose": "$0 秒后自动关闭",
     "header_other_update": "其他可用更新",
-    "download_failed": "有 {{failed}} 个更新下载或安装失败，对应脚本保持不变。"
+    "download_failed": "有 {{failed}} 个更新下载或安装失败，对应脚本保持不变。",
+    "status_check_failed": "有 {{failed}} 个脚本检查失败：{{names}}"
   },
   "downloading_status_text": "正在下载。已接收 {{bytes}}。",
   "install_page_please_wait": "请稍等",

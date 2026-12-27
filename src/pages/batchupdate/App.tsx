@@ -47,6 +47,7 @@ function App() {
   } | null>(null);
 
   const [mStatusText, setStatusText] = useState<string>("");
+  const [mCheckFailed, setCheckFailed] = useState<string[]>([]);
 
   // unit: second
   const [mTimeClose, setTimeClose] = useState<number>(initialTimeForAutoClosePage);
@@ -107,6 +108,7 @@ function App() {
         }
       }
       setRecords({ site, other, ignored });
+      setCheckFailed(batchUpdateRecordObjectLite?.failed || []);
     });
   };
 
@@ -421,6 +423,16 @@ function App() {
                 <div className="tw-flex tw-flex-row tw-indent-4">
                   <Text className="tw-text-gray-700 dark:tw-text-gray-300">
                     {t("updatepage.status_n_update").replace("$0", `${mRecords.site.length + mRecords.other.length}`)}
+                  </Text>
+                </div>
+              )}
+              {mCheckFailed.length > 0 && (
+                <div className="tw-flex tw-flex-row tw-indent-4">
+                  <Text type="warning" className="tw-break-words">
+                    {t("updatepage.status_check_failed", {
+                      failed: mCheckFailed.length,
+                      names: mCheckFailed.join(", "),
+                    })}
                   </Text>
                 </div>
               )}

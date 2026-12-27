@@ -357,7 +357,8 @@
     "status_n_ignored": "Có $0 bản cập nhật bị bỏ qua",
     "status_autoclose": "Tự đóng trong $0 giây",
     "header_other_update": "Các bản cập nhật khác",
-    "download_failed": "Không thể tải xuống hoặc cài đặt {{failed}} bản cập nhật. Các script đó được giữ nguyên."
+    "download_failed": "Không thể tải xuống hoặc cài đặt {{failed}} bản cập nhật. Các script đó được giữ nguyên.",
+    "status_check_failed": "Không thể kiểm tra {{failed}} script: {{names}}"
   },
   "downloading_status_text": "Đang tải xuống. Đã nhận {{bytes}}.",
   "install_page_please_wait": "Vui lòng chờ",

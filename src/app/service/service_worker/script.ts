@@ -823,7 +823,9 @@ export class ScriptService {
     opts: {
       MIN_DELAY: number;
       MAX_DELAY: number;
-    }
+    },
+    // 成功检查到的脚本会从中移除，剩下的是失败或超时的
+    unchecked?: Set<string>
   ) {
     // 检查更新有无
 
@@ -876,6 +878,7 @@ export class ScriptService {
             !script || script.uuid !== uuid || !checkScripts.includes(script)
               ? false
               : await this._checkUpdateAvailable(script, delayFn, abortController.signal);
+          unchecked?.delete(uuid);
           if (!res) return false;
           results.set(uuid, res);
           return res;
@@ -1122,9 +1125,11 @@ export class ScriptService {
             MAX_DELAY: 4200,
           };
 
+    const unchecked = new Set(checkScripts.map((script) => script.uuid));
     const checkScriptsResult = await this.checkUpdatesAvailable(
       checkScripts.map((script) => script.uuid),
-      checkDelay
+      checkDelay,
+      unchecked
     );
     const checkResults = [];
     const slienceUpdates = [];
@@ -1261,6 +1266,7 @@ export class ScriptService {
     this.scriptUpdateCheck.setCacheFull({
       checktime: Date.now(),
       list: batchUpdateRecord,
+      failed: checkScripts.filter((script) => unchecked.has(script.uuid)).map((script) => script.name),
     });
 
     // set CHECKED_BEFORE
