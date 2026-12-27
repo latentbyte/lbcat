@@ -425,3 +425,46 @@ func TestDoctorVersionsFlagMismatch(t *testing.T) {
 		}
 	})
 }
+
+func TestDoctorUserScripts(t *testing.T) {
+	run := func(t *testing.T, data string) []doctorCheck {
+		startPageCommandDaemon(t, map[string]json.RawMessage{
+			"script.status": json.RawMessage(`{"cmd":"script.status","data":` + data + `}`),
+		})
+		return runDoctor(doctorEnv{
+			findShim:     func() (string, error) { return "", os.ErrNotExist },
+			manifestDirs: layoutDirs(t.TempDir(), "linux"),
+			socketPath:   protocol.SocketPath(),
+			connect:      connectPeers,
+		})
+	}
+	find := func(checks []doctorCheck) *doctorCheck {
+		for i := range checks {
+			if checks[i].Name == "user scripts" {
+				return &checks[i]
+			}
+		}
+		return nil
+	}
+
+	t.Run("浏览器未允许用户脚本时给出警告和修复方法", func(t *testing.T) {
+		got := find(run(t, `{"userScriptsApi":false,"extensionVersion":"4.35.53"}`))
+		if got == nil || got.Status != doctorWarn || !strings.Contains(got.Detail, "zen-01") ||
+			!strings.Contains(got.Fix, "Allow User Scripts") {
+			t.Fatalf("user scripts = %+v, want a warning naming zen-01", got)
+		}
+	})
+
+	t.Run("已允许时通过", func(t *testing.T) {
+		got := find(run(t, `{"userScriptsApi":true,"extensionVersion":"4.35.53"}`))
+		if got == nil || got.Status != doctorOK || got.Fix != "" {
+			t.Fatalf("user scripts = %+v, want ok", got)
+		}
+	})
+
+	t.Run("扩展未报告时不检查", func(t *testing.T) {
+		if got := find(run(t, `{"extensionVersion":"4.35.53"}`)); got != nil {
+			t.Fatalf("user scripts = %+v, want no check", got)
+		}
+	})
+}

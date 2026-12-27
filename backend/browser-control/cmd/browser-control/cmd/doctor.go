@@ -45,19 +45,22 @@ type doctorEnv struct {
 	goos         string // picks the install hint
 }
 
-// doctorPeer is a daemon connection; ExtensionVersion is the LBcat version a browser reported, if any
+// doctorPeer is a daemon connection; the other fields are what LBcat in a browser reported, if anything
 type doctorPeer struct {
 	ID               string
 	ExtensionVersion string
+	UserScripts      *bool // nil when not reported
 }
 
 const (
-	fixRunInstall = "run `browser-control install`, then restart the browser"
-	fixUnpacked   = "; for an unpacked Chromium build add `--extension-id <id>`"
-	fixShimFirst  = "install the tools first (see the shim check), then " + fixRunInstall
-	fixUpgradeCLI = "update the CLI: `brew upgrade lbcat`, or `just browser-control-install` from an lbcat checkout"
-	fixUpgradeExt = "update the LBcat extension in the browser (extensions page or add-on store)"
-	fixNoVersion  = "LBcat did not report its version; older builds do so only once an agent window exists: run `browser-control agent-window create`, then doctor again"
+	fixRunInstall  = "run `browser-control install`, then restart the browser"
+	fixUnpacked    = "; for an unpacked Chromium build add `--extension-id <id>`"
+	fixShimFirst   = "install the tools first (see the shim check), then " + fixRunInstall
+	fixUpgradeCLI  = "update the CLI: `brew upgrade lbcat`, or `just browser-control-install` from an lbcat checkout"
+	fixUpgradeExt  = "update the LBcat extension in the browser (extensions page or add-on store)"
+	fixUserScripts = "Chrome or Edge: on LBcat's details page under extensions, turn on Allow User Scripts " +
+		"(before version 138: turn on Developer mode); Firefox or Zen: press Request Permission in LBcat"
+	fixNoVersion = "LBcat did not report its version; older builds do so only once an agent window exists: run `browser-control agent-window create`, then doctor again"
 )
 
 // installToolsFix is the hint for a missing shim, in the words of the user's OS
@@ -96,7 +99,8 @@ var doctorCmd = &cobra.Command{
 	Short: "Check the shim, host manifests, daemon and extension connection",
 	Long: `Runs each setup check in order and prints a fix for the ones that fail:
 the lbcat-shim binary, the native messaging host manifest of every detected
-browser, the daemon socket, and whether a browser with LBcat is connected.
+browser, the daemon socket, whether a browser with LBcat is connected, and
+whether that browser allows user scripts.
 A manifest that names a shim inside a Homebrew version directory is repaired in
 place, because upgrades remove that directory.
 Exits non-zero when a check fails.`,
@@ -152,7 +156,7 @@ func connectPeers() ([]doctorPeer, error) {
 				if c == nil {
 					break
 				}
-				version, err := extensionVersion(c, id, cmd)
+				status, err := extensionStatus(c, id, cmd)
 				if err != nil {
 					c.Close()
 					c = nil
@@ -163,8 +167,11 @@ func connectPeers() ([]doctorPeer, error) {
 					}
 					continue
 				}
-				if version != "" {
-					peer.ExtensionVersion = version
+				if status.UserScriptsAPI != nil {
+					peer.UserScripts = status.UserScriptsAPI
+				}
+				if status.ExtensionVersion != "" {
+					peer.ExtensionVersion = status.ExtensionVersion
 					break
 				}
 			}
@@ -180,22 +187,25 @@ func connectPeers() ([]doctorPeer, error) {
 // a doctor run should not stall on a browser whose extension is asleep or wedged
 const extensionVersionTimeout = 2 * time.Second
 
-// extensionVersion asks a browser connection for its LBcat version; "" when it does not answer with one in time.
-// An error means the request failed and the client is no longer usable.
-func extensionVersion(c *cli.Client, id, cmd string) (string, error) {
+type extensionReport struct {
+	ExtensionVersion string `json:"extensionVersion"`
+	UserScriptsAPI   *bool  `json:"userScriptsApi"`
+}
+
+// extensionStatus asks a browser connection how LBcat is doing; fields stay empty when it does not answer with them
+// in time. An error means the request failed and the client is no longer usable.
+func extensionStatus(c *cli.Client, id, cmd string) (extensionReport, error) {
 	resp, err := c.RequestWithTimeout(id, cli.ExtCommand{Cmd: cmd}, extensionVersionTimeout)
 	if err != nil {
-		return "", err
+		return extensionReport{}, err
 	}
 	var status struct {
-		Data struct {
-			ExtensionVersion string `json:"extensionVersion"`
-		} `json:"data"`
+		Data extensionReport `json:"data"`
 	}
 	if json.Unmarshal(resp, &status) != nil {
-		return "", nil
+		return extensionReport{}, nil
 	}
-	return status.Data.ExtensionVersion, nil
+	return status.Data, nil
 }
 
 func runDoctor(env doctorEnv) []doctorCheck {
@@ -207,6 +217,9 @@ func runDoctor(env doctorEnv) []doctorCheck {
 	checks = append(checks, daemon, extension)
 	if extension.Status == doctorOK {
 		checks = append(checks, checkVersions(protocol.Version, peers))
+		if userScripts, reported := checkUserScripts(peers); reported {
+			checks = append(checks, userScripts)
+		}
 	}
 	return checks
 }
@@ -446,6 +459,29 @@ func checkVersions(cliVersion string, peers []doctorPeer) doctorCheck {
 		check.Fix = strings.Join(fixes, "; ")
 	}
 	return check
+}
+
+// checkUserScripts warns about browsers that do not let LBcat run userscripts; reported is false when none said
+func checkUserScripts(peers []doctorPeer) (check doctorCheck, reported bool) {
+	var allowed, blocked []string
+	for _, p := range peers {
+		switch {
+		case p.UserScripts == nil:
+		case *p.UserScripts:
+			allowed = append(allowed, p.ID)
+		default:
+			blocked = append(blocked, p.ID)
+		}
+	}
+	if len(blocked) > 0 {
+		return doctorCheck{
+			Name:   "user scripts",
+			Status: doctorWarn,
+			Detail: "not allowed in " + strings.Join(blocked, ", ") + ", so no userscript runs there",
+			Fix:    fixUserScripts,
+		}, true
+	}
+	return doctorCheck{Name: "user scripts", Status: doctorOK, Detail: "allowed in " + strings.Join(allowed, ", ")}, len(allowed) > 0
 }
 
 // compareVersions compares plain x.y.z versions; ok is false when either is not one
