@@ -50,19 +50,23 @@ var uncountedCommands = map[string]bool{
 }
 
 // reportUsage counts a user-visible run: app-active whatever the outcome, command-completed only
-// when it succeeded. A help screen (the --help flag, or a
-// group command with no action of its own) is not a command, and neither are cobra's hidden
-// shell-completion commands, which every Tab press runs
+// when it succeeded
 func reportUsage(executed *cobra.Command, reporter *usage.Reporter, succeeded bool) {
-	if executed == nil || executed.Hidden || !executed.Runnable() || executed.Flags().Changed("help") {
-		return
+	if countsAsCommand(executed) {
+		reporter.Report(succeeded)
+	}
+}
+
+// countsAsCommand leaves out help screens (the --help flag, or a group command with no action of its own)
+// and cobra's hidden shell-completion commands, which every Tab press runs
+func countsAsCommand(executed *cobra.Command) bool {
+	if executed == nil || executed.Hidden || !executed.Runnable() || executed.Annotations[groupAnnotation] != "" ||
+		executed.Flags().Changed("help") {
+		return false
 	}
 	path := executed
 	for path.HasParent() && path.Parent().HasParent() {
 		path = path.Parent()
 	}
-	if uncountedCommands[path.Name()] {
-		return
-	}
-	reporter.Report(succeeded)
+	return !uncountedCommands[path.Name()]
 }

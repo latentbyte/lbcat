@@ -172,3 +172,25 @@ func captureStderr(t *testing.T, run func()) string {
 	out, _ := io.ReadAll(reader)
 	return string(out)
 }
+
+func TestMistypedSubcommandFails(t *testing.T) {
+	strictGroups(rootCmd)
+	for _, path := range [][]string{{"script"}, {"page"}, {"page", "monitor"}, {"tabs"}} {
+		group, _, err := rootCmd.Find(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Run(group.CommandPath()+" 打错子命令时应报错", func(t *testing.T) {
+			err := group.ValidateArgs([]string{"pusj"})
+			if !group.Runnable() || err == nil || !strings.Contains(err.Error(), `unknown command "pusj"`) {
+				t.Fatalf("runnable = %v, err = %v, want an unknown command error", group.Runnable(), err)
+			}
+			if err := group.ValidateArgs(nil); err != nil {
+				t.Fatalf("bare group = %v, want help without an error", err)
+			}
+			if countsAsCommand(group) {
+				t.Fatal("a group's help screen must not count as a completed command")
+			}
+		})
+	}
+}

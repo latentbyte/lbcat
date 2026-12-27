@@ -38,12 +38,32 @@ func Execute() error {
 	if rootCmd.ErrOrStderr() == os.Stderr {
 		rootCmd.SetErr(termSafeWriter{stderr{}})
 	}
+	strictGroups(rootCmd)
 	executed, err := rootCmd.ExecuteC()
 	reportUsage(executed, usage.New(), err == nil)
 	if hint := errorHint(err); hint != "" {
 		fmt.Fprintln(os.Stderr, "hint: "+hint)
 	}
 	return err
+}
+
+// groupAnnotation marks a command that only holds subcommands
+const groupAnnotation = "lbcat/group"
+
+// strictGroups makes a mistyped subcommand fail. Cobra prints help and exits 0 for a group with no action of
+// its own, so a script would read the typo as success. A bare group still prints its help
+func strictGroups(parent *cobra.Command) {
+	for _, command := range parent.Commands() {
+		if command.HasSubCommands() && !command.Runnable() {
+			command.Args = cobra.NoArgs
+			command.RunE = func(cmd *cobra.Command, _ []string) error { return cmd.Help() }
+			if command.Annotations == nil {
+				command.Annotations = map[string]string{}
+			}
+			command.Annotations[groupAnnotation] = "true"
+		}
+		strictGroups(command)
+	}
 }
 
 // noBrowsersHint is the next step when the daemon has no browser connection yet
