@@ -69,7 +69,8 @@ const FileSystemParams: React.FC<{
 
   return (
     <>
-      <Space>
+      {/* wrap 让窄屏下的控件换行而不是被挤扁或裁掉 */}
+      <Space wrap>
         {headerContent}
         <Select
           value={fileSystemType}
@@ -105,12 +106,8 @@ const FileSystemParams: React.FC<{
           </Popconfirm>
         )}
       </Space>
-      <Space
-        style={{
-          display: "flex",
-          marginTop: 4,
-        }}
-      >
+      {/* 窄屏时每个字段独占一行 */}
+      <div className="tw-flex tw-flex-col sm:tw-flex-row sm:tw-flex-wrap tw-gap-2 tw-mt-1">
         {Object.keys(fsParam).map((key) => {
           const props = fsParam[key];
           const selectAuth = fsParam?.authType?.options?.[0]; // webDAV
@@ -171,7 +168,7 @@ const FileSystemParams: React.FC<{
             </div>
           );
         })}
-      </Space>
+      </div>
     </>
   );
 };
