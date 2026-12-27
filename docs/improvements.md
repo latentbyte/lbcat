@@ -3,6 +3,26 @@
 Ranked findings from bounded review-and-improve rounds, newest first. Done items carry their commit; items below
 the cutline carry a recommended action. Read this before a new round so it does not repeat work.
 
+## 2026-12-28, second pass: the small items the round below left
+
+Lens: a fixed list, no survey. Each was reproduced first; findings 1 to 3 were checked in a headless Chrome 158 with a
+throwaway profile and a separate `bctl` daemon. No version bump. 1, 4 and the `tabs list` and `doctor` changes reach
+users with the next release.
+
+| # | Finding | Evidence | Status |
+| --- | --- | --- | --- |
+| 1 | "Invalid MetaData block" did not say what was missing (old item 6) | new `script.test.ts` cases failed first; the extension names the lines, so the install page and editor do too | done d1a504ab |
+| 2 | A failed `tabs list` printed its error twice (old item 7) | new `client_test.go` case failed first; the log line now appears only for a partial listing | done f35c08c3 |
+| 3 | `doctor` passed with "Allow User Scripts" off (old item 8) | new `doctor_test.go` cases failed first; uses the existing `script.status`, no new permission | done a8089738 |
+| 4 | The Script Sync row overflowed at 390 px (old item 9) | card content 334 px in 321 px before; fields now stack; 1440 px unchanged | done 0844a3be |
+| 5 | The popup entry test timed out at random | 15 of 25 runs failed on a loaded machine: the test's own `import()` compiled the popup inside the 500 ms timeout; same fix in the options entry test | done 289fd47e |
+
+Below the cutline:
+
+6. A test run can fail with every test passing, when jsdom or a transition timer fires after the file's environment is
+   gone (seen once from `ScriptTable.test.tsx`, once from `ConnectionStatusDot.test.tsx`). Recommended: unmount after
+   each test in `tests/vitest.setup.ts`, in its own change.
+
 ## 2026-12-28: silent update failures, `doctor`, mistyped commands, narrow options page
 
 Lens: first use, script updates and `bctl` errors, on a headless Chromium with a throwaway profile at 390 and 1440 px
