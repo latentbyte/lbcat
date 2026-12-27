@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const usageSpies = vi.hoisted(() => ({
   trackAppActive: vi.fn(async () => false),
@@ -30,14 +30,11 @@ vi.mock("../store/AppContext.tsx", () => ({
   AppProvider: ({ children }: { children?: unknown }) => children,
 }));
 
-describe("options entrypoint", () => {
-  beforeEach(() => {
-    vi.resetModules();
-    usageSpies.trackAppActive.mockClear();
-  });
+// 静态导入：编译整个设置页依赖图的耗时计入文件加载，不占用单个测试的超时时间
+import "./main.tsx";
 
-  it("records app-active on open", async () => {
-    await import("./main.tsx");
+describe("options entrypoint", () => {
+  it("records app-active on open", () => {
     expect(usageSpies.trackAppActive).toHaveBeenCalledTimes(1);
   });
 });
