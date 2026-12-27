@@ -427,7 +427,7 @@ function App() {
                 </div>
               )}
               {mCheckFailed.length > 0 && (
-                <div className="tw-flex tw-flex-row tw-indent-4">
+                <div className="tw-flex tw-flex-row tw-pl-4">
                   <Text type="warning" className="tw-break-words">
                     {t("updatepage.status_check_failed", {
                       failed: mCheckFailed.length,
