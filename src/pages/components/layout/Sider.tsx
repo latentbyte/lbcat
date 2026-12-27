@@ -24,6 +24,7 @@ import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { RiFileCodeLine, RiGuideLine, RiLinkM } from "react-icons/ri";
 import SiderGuide from "./SiderGuide";
+import { initialSiderCollapsed } from "./sider-state";
 import { RouteMenuSync } from "./RouteMenuSync";
 import CustomLink from "../CustomLink";
 import { localePath } from "@App/locales/locales";
@@ -64,7 +65,7 @@ const MENU_ROUTES = [
 
 const Sider: React.FC = () => {
   const [menuSelect, setMenuSelect] = useState(hash);
-  const [collapsed, setCollapsed] = useState(localStorage.collapsed === "true");
+  const [collapsed, setCollapsed] = useState(() => initialSiderCollapsed(localStorage.collapsed, window.innerWidth));
   const [openKeys, setOpenKeys] = useState<string[]>(hash.startsWith("/agent") ? ["/agent"] : []);
   const { t } = useTranslation();
   const guideRef = useRef<{ open: () => void }>(null);
