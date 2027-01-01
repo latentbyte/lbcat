@@ -197,7 +197,7 @@ export class ScriptService {
     // Chrome 84+
     const conditions: chrome.declarativeNetRequest.RuleCondition[] = [
       {
-        regexFilter: "^([^?#]+?\\.user(\\.bg|\\.sub)?\\.js(\\?.*)?)$", // Chrome 84+
+        regexFilter: "^([^?#]+?\\.user(\\.bg|\\.sub)?\\.js)", // Chrome 84+
         resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME], // Chrome 84+
         requestMethods: ["get" as chrome.declarativeNetRequest.RequestMethod], // Chrome 91+
         isUrlFilterCaseSensitive: false, // Chrome 84+
@@ -212,7 +212,7 @@ export class ScriptService {
       },
       {
         regexFilter:
-          "^(https?:\\/\\/github.com\\/[^\\s/?#]+\\/[^\\s/?#]+\\/releases/[^\\s/?#]+/download/[^?#]+?\\.user(\\.bg|\\.sub)?\\.js(\\?.*)?)$",
+          "^(https?:\\/\\/github.com\\/[^\\s/?#]+\\/[^\\s/?#]+\\/releases/[^\\s/?#]+/download/[^?#]+?\\.user(\\.bg|\\.sub)?\\.js)",
         // https://github.com/<user>/<repo>/releases/latest/download/file.user.js
         resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME],
         requestMethods: ["get" as chrome.declarativeNetRequest.RequestMethod], // Chrome 91+
@@ -221,15 +221,14 @@ export class ScriptService {
       },
       {
         regexFilter:
-          "^(https?:\\/\\/gitlab\\.com\\/[^\\s/?#]+\\/[^\\s/?#]+\\/-\\/raw\\/[a-z0-9_/.-]+\\/[^?#]+?\\.user(\\.bg|\\.sub)?\\.js(\\?.*)?)$",
+          "^(https?:\\/\\/gitlab\\.com\\/[^\\s/?#]+\\/[^\\s/?#]+\\/-\\/raw\\/[a-z0-9_/.-]+\\/[^?#]+?\\.user(\\.bg|\\.sub)?\\.js)",
         resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME],
         requestMethods: ["get" as chrome.declarativeNetRequest.RequestMethod], // Chrome 91+
         isUrlFilterCaseSensitive: false,
         requestDomains: ["gitlab.com"], // Chrome 101+
       },
       {
-        regexFilter:
-          "^(https?:\\/\\/github\\.com\\/[^\\/]+\\/[^\\/]+\\/releases\\/[^?#]+?\\.user(\\.bg|\\.sub)?\\.js(\\?.*)?)$",
+        regexFilter: "^(https?:\\/\\/github\\.com\\/[^\\/]+\\/[^\\/]+\\/releases\\/[^?#]+?\\.user(\\.bg|\\.sub)?\\.js)",
         // https://github.com/<user>/<repo>/releases/latest/download/file.user.js
         resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME],
         requestMethods: ["get" as chrome.declarativeNetRequest.RequestMethod], // Chrome 91+
@@ -237,7 +236,7 @@ export class ScriptService {
         requestDomains: ["github.com"], // Chrome 101+
       },
       {
-        regexFilter: "^(https?://github.com/[^\\s/?#]+/[^\\s/?#]+/raw/[a-z]+/[^?#]+?.user(\\.bg|\\.sub)?.js(\\?.*)?)$",
+        regexFilter: "^(https?://github.com/[^\\s/?#]+/[^\\s/?#]+/raw/[a-z]+/[^?#]+?.user(\\.bg|\\.sub)?.js)",
         // https://github.com/<user>/<repo>/raw/refs/heads/main/.../file.user.js
         // https://github.com/<user>/<repo>/raw/<branch>/.../file.user.js
         resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME],
@@ -247,7 +246,7 @@ export class ScriptService {
       },
       {
         regexFilter:
-          "^(https?://gitlab\\.com/[^\\s/?#]+/[^\\s/?#]+/-/raw/[a-z0-9_/.-]+/[^?#]+?\\.user(\\.bg|\\.sub)?\\.js(\\?.*)?)$",
+          "^(https?://gitlab\\.com/[^\\s/?#]+/[^\\s/?#]+/-/raw/[a-z0-9_/.-]+/[^?#]+?\\.user(\\.bg|\\.sub)?\\.js)",
         // https://gitlab.com/<user>/<repo>/-/raw/<branch>/.../file.user.js
         resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME],
         requestMethods: ["get" as chrome.declarativeNetRequest.RequestMethod],
@@ -256,7 +255,7 @@ export class ScriptService {
       },
       {
         regexFilter:
-          "^(https?://gitea\\.com/[^\\s/?#]+/[^\\s/?#]+/raw/[a-z0-9_/.-]+/[^?#]+?\\.user(\\.bg|\\.sub)?\\.js(\\?.*)?)$",
+          "^(https?://gitea\\.com/[^\\s/?#]+/[^\\s/?#]+/raw/[a-z0-9_/.-]+/[^?#]+?\\.user(\\.bg|\\.sub)?\\.js)",
         // https://gitea.com/<user>/<repo>/raw/<branch>/.../file.user.js
         resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME],
         requestMethods: ["get" as chrome.declarativeNetRequest.RequestMethod],
@@ -265,7 +264,7 @@ export class ScriptService {
       },
       {
         regexFilter:
-          "^(https?://bitbucket\\.org/[^\\s/?#]+/[^\\s/?#]+/raw/[a-z0-9_/.-]+/[^?#]+?\\.user(\\.bg|\\.sub)?\\.js(\\?.*)?)$",
+          "^(https?://bitbucket\\.org/[^\\s/?#]+/[^\\s/?#]+/raw/[a-z0-9_/.-]+/[^?#]+?\\.user(\\.bg|\\.sub)?\\.js)",
         // https://bitbucket.org/<user>/<repo>/raw/<branch>/.../file.user.js
         resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME],
         requestMethods: ["get" as chrome.declarativeNetRequest.RequestMethod],
@@ -277,7 +276,7 @@ export class ScriptService {
         ? [
             // SkillScript (.skill.js) 安装检测
             {
-              regexFilter: "^([^?#]+?\\.skill\\.js(\\?.*)?)$",
+              regexFilter: "^([^?#]+?\\.skill\\.js)",
               resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME],
               requestMethods: ["get" as chrome.declarativeNetRequest.RequestMethod],
               isUrlFilterCaseSensitive: false,
@@ -285,7 +284,7 @@ export class ScriptService {
             },
             // Skill 包 (.cat.md) 安装检测
             {
-              regexFilter: "^([^?#]+?\\.cat\\.md(\\?.*)?)$",
+              regexFilter: "^([^?#]+?\\.cat\\.md)",
               resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME],
               requestMethods: ["get" as chrome.declarativeNetRequest.RequestMethod],
               isUrlFilterCaseSensitive: false,
