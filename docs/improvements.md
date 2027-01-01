@@ -7,16 +7,22 @@ the cutline carry a recommended action. Read this before a new round so it does 
 
 Lens: first-script path on the built extension in headless Chrome with a throwaway profile and a local test server
 (open options, install from a link, install by pasting a link, switch on/off, edit, update, remove). Each fix has a
-test that failed first; findings 1-4 were also checked in the built extension. No version bump.
+test that failed first.
 
 | # | Finding | Evidence | Impact | Effort | Status |
 | --- | --- | --- | --- | --- | --- |
-| 1 | A `.user.js` link with a query string (signed URL, token) opened as raw JavaScript instead of the install page, and a naive query suffix in the DNR rules then hit Chrome's 2KB compiled-regex limit, which skipped the release rule and could break link redirects | local `/q.user.js?token=1` stayed raw before; new `script.test.ts` case checks the regex and substitution, built-extension check confirms install page keeps the full URL; follow-up proves all session rules register | high: common signed links never install | s | done bf9846c0, b81e7535 |
-| 2 | Pasting a link that failed to download said `getInstallPageUrl failed` (or nothing useful) instead of the HTTP status or `url is html` | new `script.test.ts` cases for 404 and HTML login page failed first; built-extension Link Import now shows `#1: fetch script info failed: HTTP 404` | medium: user cannot tell why install failed | s | done b1364446 |
-| 3 | Scripts matched on `http://` pages fetched favicons over `https://` (SSL error, no icon) and linked the site as `http://` on `https://` scripts | new `favicons.test.ts` case failed first; built-extension check shows `GET /` and `HEAD /favicon.ico` over http with no failed request | low-medium: missing icon and wrong site link on local/http sites | s | done 9cc327da |
-| 4 | Pasting a `scriptcat.org/script-show-page/...` link while its API was down or returned an error produced no import result dialog, only a rejected promise | new `MainLayout.test.ts` cases failed first; built-extension check with the API aborted now shows `#1: Failed to fetch` in the result dialog | medium: link import silently does nothing | s | done b63276c0 |
+| 1 | Pasting a link that failed to download said `getInstallPageUrl failed` instead of the HTTP status or `url is html` | `script.test.ts` cases for a 404 and an HTML login page | medium: user cannot tell why install failed | s | done b1364446 |
+| 2 | Site icons and site links ignored the scheme a script matches: icons were always fetched over `https://` (none for an http-only site) and links always opened `http://`. Now a site matched by `http://` alone gets http for both; `*://` and mixed matches get https | `favicons.test.ts` cases for http only, `*://` and both orders of a mixed match | low-medium: missing icon or wrong scheme on the site link | s | done 9cc327da, b592e989 |
+| 3 | Pasting a `scriptcat.org/script-show-page/...` link while its API was unreachable hid that reason: the error was swallowed and the page itself was downloaded as if it were a script. Now the site's own message is shown, else `HTTP <status>` or the network error | `MainLayout.test.ts` cases for a network error, a status without a message and a status with one | medium: wrong reason shown | s | done b63276c0, 3ec7a6bf |
 
-Checked and not changed: editing a script and cancelling a save conflict logs an unhandled `SAVE_CANCELED` rejection
+Checked and left alone: the link redirect rules in `script.ts`. This round first reported that `.user.js` links with a
+query string did not open the install page. That was wrong: the old rules, loaded in headless Chrome 159, open it with
+the full address, query and fragment included, because Chrome keeps the part of the address a rule does not match. The
+rewrite (bf9846c0, b81e7535) stopped links with a fragment from opening the install page and was undone. Check any
+change to these rules in a real Chrome: a JavaScript `RegExp` test shows neither how Chrome builds the redirect nor its
+2KB limit per rule, and one rule over that limit makes Chrome reject the whole set.
+
+Also not changed: editing a script and cancelling a save conflict logs an unhandled `SAVE_CANCELED` rejection
 to the console but the UI still works; the install page still says "parse script info failed" for a header with
 missing lines (old cutline item 7); some user-facing strings are hardcoded Chinese or raw English. Firefox and Edge
 were not run; the e2e walk covered desktop headless Chrome at 1440 px.
