@@ -155,8 +155,8 @@ const checkFileNameEqual = (a: string, b: string) => {
 /**
  * 从域名获取favicon
  */
-export async function fetchIconByDomain(domain: string): Promise<string[]> {
-  const url = `https://${domain}`;
+export async function fetchIconByDomain(domain: string, protocol: "http:" | "https:" = "https:"): Promise<string[]> {
+  const url = `${protocol}//${domain}`;
   const icons: string[] = [];
 
   // 设置超时时间（例如 5 秒）
@@ -199,7 +199,11 @@ export async function fetchIconByDomain(domain: string): Promise<string[]> {
  *
  * 各服务说明（包含尺寸、限制、收费、国内可用性等）：
  */
-export async function fetchIconByService(domain: string, service: FaviconService): Promise<string[]> {
+export async function fetchIconByService(
+  domain: string,
+  service: FaviconService,
+  protocol: "http:" | "https:" = "https:"
+): Promise<string[]> {
   switch (service) {
     case "google":
       /**
@@ -248,7 +252,7 @@ export async function fetchIconByService(domain: string, service: FaviconService
        * - 缓存：强烈建议缓存
        * - 特点：最可靠但实现成本高
        */
-      return await fetchIconByDomain(domain);
+      return await fetchIconByDomain(domain, protocol);
   }
 }
 
@@ -272,9 +276,10 @@ export const getScriptFavicon = async (uuid: string, service: FaviconService = "
     domains.map(async (domain) => {
       try {
         if (domain.domain) {
-          const icons = await fetchIconByService(domain.domain, service);
+          const protocol = /^http:\/\//i.test(domain.match) ? "http:" : "https:";
+          const icons = await fetchIconByService(domain.domain, service, protocol);
           const icon = icons.length > 0 ? icons[0] : "";
-          return { match: domain.match, website: "http://" + domain.domain, icon };
+          return { match: domain.match, website: `${protocol}//${domain.domain}`, icon };
         }
       } catch {
         // 忽略错误

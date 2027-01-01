@@ -4,9 +4,11 @@ import {
   parseFaviconsNew,
   fetchIconByService,
   fetchIconByDomain,
+  getScriptFavicon,
   timeoutAbortSignal,
 } from "@App/pages/store/favicons";
 import type { FaviconService } from "@App/pkg/config/config";
+import { ScriptDAO, type Script } from "@App/app/repo/scripts";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 describe("extractFaviconsDomain", () => {
@@ -335,5 +337,58 @@ describe("timeoutAbortSignal", () => {
   it("应该返回AbortSignal", () => {
     const signal = timeoutAbortSignal(5000);
     expect(signal).toBeInstanceOf(AbortSignal);
+  });
+});
+
+describe("getScriptFavicon", () => {
+  beforeEach(async () => {
+    await chrome.storage.local.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("http 匹配的脚本应使用 http 获取图标并生成 http 站点链接", async () => {
+    const script = {
+      uuid: "http-favicon-script",
+      name: "http-favicon",
+      namespace: "tests",
+      type: 1,
+      status: 1,
+      sort: 0,
+      metadata: { match: ["http://127.0.0.1:8080/page*"], grant: ["none"] },
+      createtime: 0,
+      updatetime: 0,
+      checktime: 0,
+      runStatus: "complete",
+    } as Script;
+    await new ScriptDAO().save(script);
+    const fetchMock = vi.fn().mockImplementation((url: string | URL) => {
+      const urlStr = url.toString();
+      if (urlStr === "http://127.0.0.1:8080") {
+        return Promise.resolve(
+          mockHtmlResponse("http://127.0.0.1:8080/", '<html><head><link rel="icon" href="/favicon.ico"></head></html>')
+        );
+      }
+      if (urlStr === "http://127.0.0.1:8080/favicon.ico") {
+        return Promise.resolve({ ok: true, url: urlStr });
+      }
+      return Promise.reject(new Error(`unexpected request: ${urlStr}`));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const records = await getScriptFavicon(script.uuid, "local");
+    expect(records).toEqual([
+      {
+        match: "http://127.0.0.1:8080/page*",
+        website: "http://127.0.0.1:8080",
+        icon: "http://127.0.0.1:8080/favicon.ico",
+      },
+    ]);
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      "http://127.0.0.1:8080",
+      "http://127.0.0.1:8080/favicon.ico",
+    ]);
   });
 });
