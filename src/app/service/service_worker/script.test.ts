@@ -682,3 +682,58 @@ describe("检查更新", () => {
     });
   });
 });
+
+describe("脚本链接安装重定向规则", () => {
+  let messageListenerCount = 0;
+
+  beforeEach(async () => {
+    messageListenerCount = chromeMock.runtime.messageListener.length;
+    await chrome.storage.local.clear();
+  });
+
+  afterEach(() => {
+    chromeMock.runtime.messageListener.splice(messageListenerCount);
+    vi.restoreAllMocks();
+  });
+
+  it("带查询参数的 .user.js 链接应重定向到安装页并保留完整地址", () => {
+    const { service } = createServices();
+    const originalWebNavigation = (chrome as any).webNavigation;
+    const originalUpdateDynamicRules = (chrome.declarativeNetRequest as any).updateDynamicRules;
+    const originalTabIdNone = (chrome.tabs as any).TAB_ID_NONE;
+    let rules: chrome.declarativeNetRequest.Rule[] = [];
+    (chrome as any).webNavigation = { onBeforeNavigate: { addListener: vi.fn() } };
+    (chrome.declarativeNetRequest as any).updateDynamicRules = vi.fn();
+    (chrome.tabs as any).TAB_ID_NONE = -1;
+    const updateSessionRules = vi
+      .spyOn(chrome.declarativeNetRequest, "updateSessionRules")
+      .mockImplementation((options: any) => {
+        rules = options?.addRules || [];
+        return Promise.resolve();
+      });
+
+    try {
+      service.listenerScriptInstall();
+      const target = "https://example.com/hello.user.js?token=1&raw=2";
+      const matched = rules.find((rule) => {
+        const match = new RegExp(`^(?:${rule.condition.regexFilter || ""})$`).exec(target);
+        return match?.[0] === target;
+      });
+      expect(matched).toBeTruthy();
+      const match = new RegExp(`^(?:${matched!.condition.regexFilter || ""})$`).exec(target)!;
+      const redirect = (matched!.action.redirect as { regexSubstitution: string }).regexSubstitution.replace(
+        /\\(\d+)/g,
+        (_, index: string) => match[Number(index)] || ""
+      );
+      expect(redirect).toBe(`${chrome.runtime.getURL("src/install.html")}?url=${target}`);
+    } finally {
+      updateSessionRules.mockRestore();
+      if (originalWebNavigation === undefined) delete (chrome as any).webNavigation;
+      else (chrome as any).webNavigation = originalWebNavigation;
+      if (originalUpdateDynamicRules === undefined) delete (chrome.declarativeNetRequest as any).updateDynamicRules;
+      else (chrome.declarativeNetRequest as any).updateDynamicRules = originalUpdateDynamicRules;
+      if (originalTabIdNone === undefined) delete (chrome.tabs as any).TAB_ID_NONE;
+      else (chrome.tabs as any).TAB_ID_NONE = originalTabIdNone;
+    }
+  });
+});
