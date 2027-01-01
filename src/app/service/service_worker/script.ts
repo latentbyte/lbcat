@@ -364,12 +364,11 @@ export class ScriptService {
   ): Promise<{ success: boolean; msg: string }> {
     try {
       const installPageUrl = await this.getInstallPageUrl(url, options);
-      if (!installPageUrl) throw new Error("getInstallPageUrl failed");
       await openInCurrentTab(installPageUrl);
       return { success: true, msg: "" };
     } catch (err: any) {
       console.error(err);
-      return { success: false, msg: err.message };
+      return { success: false, msg: err?.message || String(err) };
     }
   }
 
@@ -378,13 +377,8 @@ export class ScriptService {
     options: { source: InstallSource; byWebRequest?: boolean }
   ): Promise<string> {
     const uuid = uuidv4();
-    try {
-      await this.openUpdateOrInstallPage(uuid, url, options, false);
-      return `/src/install.html?uuid=${uuid}`;
-    } catch (err: any) {
-      console.error(err);
-      return "";
-    }
+    await this.openUpdateOrInstallPage(uuid, url, options, false);
+    return `/src/install.html?uuid=${uuid}`;
   }
 
   // 直接通过url静默安装脚本

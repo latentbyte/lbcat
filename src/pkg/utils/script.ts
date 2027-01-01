@@ -66,7 +66,7 @@ export async function fetchScriptBody(url: string, signal?: AbortSignal): Promis
     },
   });
   if (resp.status !== 200) {
-    throw new Error("fetch script info failed");
+    throw new Error(`fetch script info failed: HTTP ${resp.status}`);
   }
   if (resp.headers.get("content-type")?.includes("text/html")) {
     throw new Error("url is html");

@@ -737,3 +737,40 @@ describe("脚本链接安装重定向规则", () => {
     }
   });
 });
+
+describe("脚本链接导入错误", () => {
+  let messageListenerCount = 0;
+
+  beforeEach(async () => {
+    messageListenerCount = chromeMock.runtime.messageListener.length;
+    await chrome.storage.local.clear();
+  });
+
+  afterEach(() => {
+    chromeMock.runtime.messageListener.splice(messageListenerCount);
+    vi.restoreAllMocks();
+  });
+
+  it("下载返回 404 时提示 HTTP 状态而不是内部函数名", async () => {
+    const { service } = createServices();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("Not Found", { status: 404, headers: { "content-type": "text/plain" } })
+    );
+    const res = await service.openInstallPageByUrl("https://example.com/missing.user.js", { source: "user" });
+    expect(res.success).toBe(false);
+    expect(res.msg).toContain("HTTP 404");
+    expect(res.msg).not.toContain("getInstallPageUrl");
+  });
+
+  it("链接返回 HTML 页面时提示原因而不是内部函数名", async () => {
+    const { service } = createServices();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("<html><body>login</body></html>", {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      })
+    );
+    const res = await service.openInstallPageByUrl("https://example.com/login", { source: "user" });
+    expect(res).toEqual({ success: false, msg: "url is html" });
+  });
+});
