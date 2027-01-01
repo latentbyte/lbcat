@@ -37,40 +37,40 @@ import { prepareScriptByCode, parseMetadata } from "@App/pkg/utils/script";
 import { parseSkillScriptMetadata } from "@App/pkg/utils/skill_script";
 import { EnableAgent, ProjectIssues } from "@App/app/const";
 import { saveHandle } from "@App/pkg/utils/filehandle-db";
-import { makeBlobURL, openInCurrentTab } from "@App/pkg/utils/utils";
+import { errorMsg, makeBlobURL, openInCurrentTab } from "@App/pkg/utils/utils";
 import ScrollBoundary from "@App/pages/components/layout/ScrollBoundary";
 
 // --- 工具函数移出组件外，避免每次 Render 重新定义 ---
 
-const formatUrl = async (url: string) => {
+export const formatUrl = async (url: string) => {
+  let newUrl: URL;
   try {
-    const newUrl = new URL(url.replace(/\/$/, ""));
-    const { hostname, pathname } = newUrl;
-    // 判断是否为脚本猫脚本页
-    if (hostname === "scriptcat.org" && /script-show-page\/\d+$/.test(pathname)) {
-      const scriptId = pathname.match(/\d+$/)![0];
-      // 请求脚本信息
-      const scriptInfo = await fetch(`https://scriptcat.org/api/v2/scripts/${scriptId}`)
-        .then((res) => {
-          return res.json();
-        })
-        .then((json) => {
-          return json;
-        });
-      const { code, data, msg } = scriptInfo;
-      if (code !== 0) {
-        // 无脚本访问权限
-        return { success: false, msg };
-      } else {
-        // 返回脚本实际安装地址
-        const scriptName = data.name;
-        return `https://scriptcat.org/scripts/code/${scriptId}/${scriptName}.user.js`;
-      }
-    } else {
-      return url;
-    }
+    newUrl = new URL(url.replace(/\/$/, ""));
   } catch {
     return url;
+  }
+  const { hostname, pathname } = newUrl;
+  if (hostname !== "scriptcat.org" || !/script-show-page\/\d+$/.test(pathname)) {
+    return url;
+  }
+  const scriptId = pathname.match(/\d+$/)![0];
+  try {
+    // 请求脚本信息
+    const res = await fetch(`https://scriptcat.org/api/v2/scripts/${scriptId}`);
+    if (!res.ok) {
+      return { success: false, msg: `HTTP ${res.status}` };
+    }
+    const scriptInfo = await res.json();
+    const { code, data, msg } = scriptInfo;
+    if (code !== 0) {
+      // 无脚本访问权限
+      return { success: false, msg };
+    }
+    // 返回脚本实际安装地址
+    const scriptName = data.name;
+    return `https://scriptcat.org/scripts/code/${scriptId}/${scriptName}.user.js`;
+  } catch (err) {
+    return { success: false, msg: errorMsg(err) };
   }
 };
 
