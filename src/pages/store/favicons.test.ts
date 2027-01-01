@@ -391,4 +391,26 @@ describe("getScriptFavicon", () => {
       "http://127.0.0.1:8080/favicon.ico",
     ]);
   });
+
+  it.each([
+    ["*:// 匹配使用 https", ["*://example.com/*"], "https://example.com"],
+    ["先 https 后 http 使用 https", ["https://example.com/*", "http://example.com/*"], "https://example.com"],
+    ["先 http 后 https 使用 https", ["http://example.com/*", "https://example.com/*"], "https://example.com"],
+    ["先 *:// 后 http 使用 https", ["*://example.com/*", "http://example.com/*"], "https://example.com"],
+    ["多条规则都是 http 时使用 http", ["http://example.com/a", "http://example.com/b"], "http://example.com"],
+  ])("%s", async (_title, match, origin) => {
+    const uuid = `favicon-protocol-${match.join("|")}`;
+    await new ScriptDAO().save({ uuid, name: "favicon-protocol", metadata: { match } } as unknown as Script);
+    const fetchMock = vi.fn().mockImplementation((url: string | URL) => {
+      const urlStr = url.toString();
+      if (urlStr === origin) return Promise.resolve(mockHtmlResponse(`${origin}/`, "<html></html>"));
+      return Promise.resolve({ ok: true, url: urlStr });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const records = await getScriptFavicon(uuid, "local");
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ website: origin, icon: `${origin}/favicon.ico` });
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([origin, `${origin}/favicon.ico`]);
+  });
 });

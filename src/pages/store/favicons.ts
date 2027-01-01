@@ -73,6 +73,8 @@ export const extractDomainFromPattern = (pattern: string): string | null => {
   }
 };
 
+const isHttpPattern = (pattern: string) => /^http:\/\//i.test(pattern);
+
 // 从脚本的@match和@include规则中提取域名
 export const extractFaviconsDomain = (matche: string[] = [], include: string[] = []) => {
   // 提取域名
@@ -82,6 +84,9 @@ export const extractFaviconsDomain = (matche: string[] = [], include: string[] =
   for (const pattern of [...matche, ...include]) {
     const domain = extractDomainFromPattern(pattern);
     if (domain) {
+      // 同一域名同时有 http 和其他匹配时，保留非 http 的匹配，以便使用 https
+      const existing = domains.get(domain);
+      if (existing && isHttpPattern(pattern) && !isHttpPattern(existing.match)) continue;
       // 使用match作为key，避免重复
       domains.set(domain, { match: pattern, domain });
     } else {
@@ -276,7 +281,7 @@ export const getScriptFavicon = async (uuid: string, service: FaviconService = "
     domains.map(async (domain) => {
       try {
         if (domain.domain) {
-          const protocol = /^http:\/\//i.test(domain.match) ? "http:" : "https:";
+          const protocol = isHttpPattern(domain.match) ? "http:" : "https:";
           const icons = await fetchIconByService(domain.domain, service, protocol);
           const icon = icons.length > 0 ? icons[0] : "";
           return { match: domain.match, website: `${protocol}//${domain.domain}`, icon };
