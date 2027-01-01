@@ -58,7 +58,9 @@ export const formatUrl = async (url: string) => {
     // 请求脚本信息
     const res = await fetch(`https://scriptcat.org/api/v2/scripts/${scriptId}`);
     if (!res.ok) {
-      return { success: false, msg: `HTTP ${res.status}` };
+      // 优先显示站点返回的原因
+      const body = await res.json().catch(() => null);
+      return { success: false, msg: body?.msg || `HTTP ${res.status}` };
     }
     const scriptInfo = await res.json();
     const { code, data, msg } = scriptInfo;
