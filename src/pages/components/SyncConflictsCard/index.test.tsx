@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { Message } from "@arco-design/web-react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { initLanguage } from "@App/locales/locales";
 import { synchronizeClient } from "@App/pages/store/features/script";
@@ -18,6 +19,10 @@ describe("设置页同步冲突卡片", () => {
   beforeEach(() => {
     vi.spyOn(synchronizeClient, "getConflicts").mockResolvedValue([conflict]);
     vi.spyOn(synchronizeClient, "resolveConflict").mockResolvedValue("resolved");
+    // 全局提示的自动关闭计时器不随组件卸载清除，会留到测试环境销毁之后
+    vi.spyOn(Message, "success").mockImplementation(() => () => {});
+    vi.spyOn(Message, "warning").mockImplementation(() => () => {});
+    vi.spyOn(Message, "error").mockImplementation(() => () => {});
   });
 
   afterEach(() => {
@@ -85,10 +90,11 @@ describe("设置页同步冲突卡片", () => {
 
   it("查看后又有变化时提示并重新读取两份代码", async () => {
     vi.mocked(synchronizeClient.resolveConflict).mockResolvedValue("changed");
-    const { findByRole, findByText } = render(<SyncConflictsCard />);
+    const warning = vi.mocked(Message.warning);
+    const { findByRole } = render(<SyncConflictsCard />);
     fireEvent.click(await findByRole("button", { name: "Keep the cloud copy" }));
     fireEvent.click(await findByRole("button", { name: "确定" }));
-    expect(await findByText(/Nothing was replaced/)).toBeInTheDocument();
+    await waitFor(() => expect(warning).toHaveBeenCalledWith(expect.stringMatching(/Nothing was replaced/)));
     await waitFor(() => expect(synchronizeClient.getConflicts).toHaveBeenCalledTimes(2));
   });
 });
