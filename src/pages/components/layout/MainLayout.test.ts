@@ -1,7 +1,12 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { initLanguage } from "@App/locales/locales";
 import { formatUrl } from "./MainLayout";
 
 describe("formatUrl", () => {
+  beforeAll(() => {
+    initLanguage("en-US");
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -30,6 +35,14 @@ describe("formatUrl", () => {
     await expect(formatUrl("https://scriptcat.org/script-show-page/123")).resolves.toEqual({
       success: false,
       msg: "script not found",
+    });
+  });
+
+  it("scriptcat.org 脚本页接口返回 HTTP 200 且没有原因时应返回导入失败提示", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 1 }), { status: 200 })));
+    await expect(formatUrl("https://scriptcat.org/script-show-page/123")).resolves.toEqual({
+      success: false,
+      msg: "Script Import Failed",
     });
   });
 });

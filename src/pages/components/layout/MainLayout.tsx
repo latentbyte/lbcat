@@ -66,7 +66,7 @@ export const formatUrl = async (url: string) => {
     const { code, data, msg } = scriptInfo;
     if (code !== 0) {
       // 无脚本访问权限
-      return { success: false, msg };
+      return { success: false, msg: msg || i18n.t("script_import_failed") };
     }
     // 返回脚本实际安装地址
     const scriptName = data.name;
