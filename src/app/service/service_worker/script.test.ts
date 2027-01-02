@@ -719,3 +719,71 @@ describe("脚本链接导入错误", () => {
     expect(res).toEqual({ success: false, msg: "url is html" });
   });
 });
+
+describe("脚本安装链接规则", () => {
+  let messageListenerCount = 0;
+
+  beforeEach(async () => {
+    messageListenerCount = chromeMock.runtime.messageListener.length;
+    await chrome.storage.local.clear();
+  });
+
+  afterEach(() => {
+    chromeMock.runtime.messageListener.splice(messageListenerCount);
+    vi.restoreAllMocks();
+  });
+
+  it("单个链接规则被浏览器拒绝时其他规则仍应生效", async () => {
+    (chrome.action as any).setIcon = vi.fn();
+    (chrome.declarativeNetRequest as any).updateDynamicRules = vi.fn((_options: any, callback?: () => void) =>
+      callback?.()
+    );
+    const { service } = createServices();
+    const original = chrome.declarativeNetRequest.updateSessionRules.bind(chrome.declarativeNetRequest);
+    const existing = await chrome.declarativeNetRequest.getSessionRules();
+    await original({ removeRuleIds: existing.map((rule) => rule.id), addRules: [] });
+    (chrome as any).webNavigation = { onBeforeNavigate: { addListener: vi.fn(), removeListener: vi.fn() } };
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    let expectedIds: number[] = [];
+    let badId = 0;
+    vi.spyOn(chrome.declarativeNetRequest, "updateSessionRules").mockImplementation(((
+      options: any,
+      callback?: () => void
+    ) => {
+      if (badId === 0 && options.addRules?.length > 1) {
+        expectedIds = options.addRules.map((rule: any) => rule.id);
+        badId = expectedIds[1];
+      }
+      if (badId && options.addRules?.some((rule: any) => rule.id === badId)) {
+        (chrome.runtime as any).lastError = { message: `Rule ${badId}: regex too large` };
+        try {
+          callback?.();
+        } finally {
+          delete (chrome.runtime as any).lastError;
+        }
+        return undefined;
+      }
+      return (original as any)(options, callback);
+    }) as never);
+    try {
+      service.listenerScriptInstall();
+      await vi.waitFor(async () => {
+        const rules = await chrome.declarativeNetRequest.getSessionRules();
+        expect(rules.length).toBe(expectedIds.length - 1);
+      });
+      const rules = await chrome.declarativeNetRequest.getSessionRules();
+      expect(rules.map((rule) => rule.id)).toEqual(expectedIds.filter((id) => id !== badId));
+      expect(error.mock.calls.some(([msg]) => String(msg).includes("updateSessionRules"))).toBe(true);
+    } finally {
+      delete (chrome as any).webNavigation;
+      delete (chrome.declarativeNetRequest as any).updateDynamicRules;
+      delete (chrome.action as any).setIcon;
+      vi.restoreAllMocks();
+      const rules = await chrome.declarativeNetRequest.getSessionRules();
+      await chrome.declarativeNetRequest.updateSessionRules({
+        removeRuleIds: rules.map((rule) => rule.id),
+        addRules: [],
+      });
+    }
+  });
+});

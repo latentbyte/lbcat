@@ -554,7 +554,7 @@ export function GM_xmlhttpRequest(
           // 处理错误
           const message = msgData.message || "unknown";
           const code = msgData.code;
-          LoggerCore.logger().error("GM_xmlhttpRequest error", {
+          LoggerCore.logger({ uuid: a.scriptRes?.uuid, name: a.scriptRes?.name }).error("GM_xmlhttpRequest error", {
             code: code,
             message,
           });

@@ -341,20 +341,54 @@ export class ScriptService {
         }
       }
     );
-    chrome.declarativeNetRequest.updateSessionRules(
-      {
-        removeRuleIds: [...rules.map((rule) => rule.id)],
-        addRules: rules,
-      },
-      () => {
-        if (chrome.runtime.lastError) {
-          console.error(
-            "chrome.runtime.lastError in chrome.declarativeNetRequest.updateSessionRules:",
-            chrome.runtime.lastError
+    void this.updateInstallLinkSessionRules(rules);
+  }
+
+  private async updateInstallLinkSessionRules(rules: chrome.declarativeNetRequest.Rule[]) {
+    const apply = (options: chrome.declarativeNetRequest.UpdateRuleOptions) =>
+      new Promise<unknown>((resolve) => {
+        let settled = false;
+        const finish = (error?: unknown) => {
+          if (settled) return;
+          settled = true;
+          resolve(error);
+        };
+        let maybePromise: unknown;
+        try {
+          maybePromise = chrome.declarativeNetRequest.updateSessionRules(options, () => {
+            finish(chrome.runtime.lastError || undefined);
+          });
+        } catch (e) {
+          finish(e);
+          return;
+        }
+        if (maybePromise && typeof (maybePromise as Promise<void>).then === "function") {
+          (maybePromise as Promise<void>).then(
+            () => finish(),
+            (e) => finish(e)
           );
         }
+      });
+
+    const batchError = await apply({
+      removeRuleIds: rules.map((rule) => rule.id),
+      addRules: rules,
+    });
+    if (!batchError) return;
+    for (const rule of rules) {
+      const error = await apply({ removeRuleIds: [rule.id], addRules: [rule] });
+      if (error) {
+        console.error("chrome.runtime.lastError in chrome.declarativeNetRequest.updateSessionRules:", error, {
+          ruleId: rule.id,
+          regexFilter: rule.condition.regexFilter,
+        });
+        this.logger.error("update install link session rule failed", {
+          ruleId: rule.id,
+          regexFilter: rule.condition.regexFilter,
+          error: error instanceof Error ? error.message : String(error),
+        });
       }
-    );
+    }
   }
 
   public async openInstallPageByUrl(
