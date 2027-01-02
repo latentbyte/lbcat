@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { type Dispatch, type SetStateAction, useEffect, useMemo, useState } from "react";
 import {
   SCRIPT_STATUS_ENABLE,
   SCRIPT_STATUS_DISABLE,
@@ -14,6 +14,7 @@ import { systemConfig } from "@App/pages/store/global";
 import { parseTags } from "@App/app/repo/metadata";
 import { getCombinedMeta } from "@App/app/service/service_worker/utils";
 import { cacheInstance } from "@App/app/cache";
+import { FaviconDAO } from "@App/app/repo/favicon";
 
 // 组件与工具
 import { type SearchFilterRequest } from "./SearchFilter";
@@ -60,6 +61,26 @@ export type TSelectFilter = {
 
 export type TSelectFilterKeys = keyof TSelectFilter;
 
+const mergeFavoriteResults = (
+  setScriptList: Dispatch<SetStateAction<ScriptLoading[]>>,
+  chunkResults: { uuid: string; fav: NonNullable<ScriptLoading["favorite"]> }[]
+) => {
+  setScriptList((prev) => {
+    const favMap = new Map(chunkResults.map((r) => [r.uuid, r]));
+    let changed = false;
+    const newList = prev.map((s) => {
+      const item = favMap.get(s.uuid);
+      if (item && s.favorite !== item.fav) {
+        changed = true;
+        return { ...s, favorite: item.fav };
+      }
+      return s;
+    });
+    favMap.clear(); // GC
+    return changed ? newList : prev;
+  });
+};
+
 /**
  * 钩子 1: 管理脚本数据的核心逻辑
  */
@@ -80,20 +101,7 @@ export function useScriptDataManagement() {
         const faviconService = await systemConfig.getFaviconService();
         for await (const { chunkResults } of loadScriptFavicons(list, faviconService)) {
           if (!mounted) return;
-          setScriptList((prev) => {
-            const favMap = new Map(chunkResults.map((r) => [r.uuid, r]));
-            let changed = false;
-            const newList = prev.map((s) => {
-              const item = favMap.get(s.uuid);
-              if (item && s.favorite !== item.fav) {
-                changed = true;
-                return { ...s, favorite: item.fav };
-              }
-              return s;
-            });
-            favMap.clear(); // GC
-            return changed ? newList : prev;
-          });
+          mergeFavoriteResults(setScriptList, chunkResults);
         }
       });
     });
@@ -127,6 +135,14 @@ export function useScriptDataManagement() {
           const res = [{ ...installedScript }, ...list];
           res.forEach((s, i) => (s.sort = i));
           return res;
+        });
+        if (!msg.update) return;
+        await cacheInstance.tx("faviconOPFSControl", async () => {
+          await new FaviconDAO().delete(installedScript.uuid);
+          const faviconService = await systemConfig.getFaviconService();
+          for await (const { chunkResults } of loadScriptFavicons([installedScript], faviconService)) {
+            mergeFavoriteResults(setScriptList, chunkResults);
+          }
         });
       },
       deleteScripts(data: TDeleteScript[]) {
